@@ -12,7 +12,7 @@ let state = null;
 let view = 'day';
 let metric = 'bloodpoints'; // what the day, week and month charts show
 let filter = null; // { period, key, start }: only that period's games in Game view
-let shown = PAGE;
+let page = 0;
 const open = new Set();
 
 /* ---------- formatting ---------- */
@@ -146,7 +146,7 @@ const num = (value, cls = '') => el('td', { className: `num ${cls}` }, value);
 function show(period, key, start) {
   view = 'match';
   filter = { period, key, start };
-  shown = PAGE;
+  page = 0;
   render();
 }
 
@@ -182,7 +182,7 @@ function renderAll() {
     el('tbody', {}, ...Stats.byCharacter(state.matches).map((c) => el('tr', {},
       el('td', {}, el('div', { className: 'who' }, portrait(c.character, c.role), el('span', { className: 'strong' }, c.name), el('span', { className: 'dim' }, c.role || ''))),
       num(c.matches.toLocaleString()), num(full(c.average)), num(full(c.total), 'points')))));
-  $('more').hidden = true;
+  $('pages').hidden = true;
 }
 
 function renderPeriods(period) {
@@ -195,7 +195,7 @@ function renderPeriods(period) {
     },
     el('td', {}, el('button', { className: 'link' }, periodName(p.start, period))),
     num(p.matches.toLocaleString()), num(full(p.average)), num(full(p.total), 'points')))));
-  $('more').hidden = true;
+  $('pages').hidden = true;
 }
 
 /** A picture from the stats site. It disappears quietly when it can't load. */
@@ -247,15 +247,58 @@ function toggle(id) {
   render();
 }
 
+const pageRange = (total) => `${(page * PAGE + 1).toLocaleString()}–${Math.min(total, (page + 1) * PAGE).toLocaleString()}`;
+
+/** Buttons for the pages around this one, first and last when there are many, and a box to type a page. */
+function renderPages(total) {
+  const last = Math.ceil(total / PAGE) - 1;
+  $('pages').hidden = last < 1;
+  if (last < 1) return;
+  const go = (to) => {
+    page = to;
+    $('page-input')?.blur();
+    render();
+    $('views').scrollIntoView();
+  };
+  const step = (id, label, to) => el('button', { id, disabled: to < 0 || to > last || to === page, onclick: () => go(to) }, label);
+  const many = last >= 3;
+  const near = Array.from({ length: last + 1 }, (_, n) => n).filter((n) => !many || Math.abs(n - page) <= 1);
+  // A sync can redraw the page while a number is being typed.
+  const old = $('page-input');
+  const typed = old && old === document.activeElement ? old.value : String(page + 1);
+  const input = el('input', {
+    id: 'page-input', value: typed, inputMode: 'numeric', maxLength: 7, autocomplete: 'off', 'aria-label': `Page number, 1 to ${last + 1}`,
+    onfocus: () => input.select(),
+    onkeydown: (e) => {
+      if (e.key !== 'Enter') return;
+      const wanted = Number(input.value.replace(/[\s(),.]/g, '') || NaN);
+      if (Number.isInteger(wanted)) go(Math.min(Math.max(wanted, 1), last + 1) - 1);
+      else { input.value = page + 1; input.select(); }
+    },
+  });
+  $('pages').replaceChildren(...[
+    el('span', { className: 'dim' }, `Games ${pageRange(total)} of ${total.toLocaleString()}`),
+    many ? step('page-first', 'First', 0) : null,
+    step('page-prev', 'Previous', page - 1),
+    ...near.map((n) => el('button', {
+      id: `page-${n + 1}`, className: 'number', 'aria-label': `Page ${n + 1}`, 'aria-current': n === page ? 'page' : 'false', onclick: () => go(n),
+    }, String(n + 1))),
+    step('page-next', 'Next', page + 1),
+    many ? step('page-last', 'Last', last) : null,
+    el('label', { className: 'dim' }, 'Page', input, `of ${last + 1}`),
+  ].filter(Boolean));
+}
+
 function renderMatches() {
   const list = state.matches
     .map((m, i) => ({ m, i }))
     .filter(({ m }) => !filter || Stats.periodKey(m.time, filter.period) === filter.key);
-  const recent = list.slice(0, 30);
-  $('chart-title').textContent = filter
-    ? `Bloodpoints per game, ${periodName(filter.start, filter.period)}${list.length > 30 ? ' (latest 30)' : ''}`
-    : `Bloodpoints per game, latest ${recent.length}`;
-  renderChart(recent.map(({ m }) => ({
+  page = Math.min(page, Math.max(0, Math.ceil(list.length / PAGE) - 1));
+  const onPage = list.slice(page * PAGE, (page + 1) * PAGE);
+  const range = page ? `games ${pageRange(list.length)}` : `latest ${onPage.length}`;
+  $('chart-title').textContent = `Bloodpoints per game, ${filter
+    ? periodName(filter.start, filter.period) + (list.length > PAGE ? ` (${range})` : '') : range}`;
+  renderChart(onPage.map(({ m }) => ({
     value: m.bloodpoints,
     axis: date(m.time, { month: 'short', day: 'numeric' }),
     tip: [bp(m.bloodpoints), when(m.time),
@@ -263,7 +306,7 @@ function renderMatches() {
     pick: () => toggle(m.id),
   })).reverse());
 
-  const rows = list.slice(0, shown).flatMap(({ m, i }) => {
+  const rows = onPage.flatMap(({ m, i }) => {
     const pace = Stats.perHour(state.matches, i, state.gaps);
     const isOpen = open.has(m.id);
     return [
@@ -284,7 +327,7 @@ function renderMatches() {
   $('table').replaceChildren(
     head(['Game'], ['Map'], ['Scores'], ['Time', 1], ['BP per hour', 1], ['Bloodpoints', 1]),
     el('tbody', {}, ...rows));
-  $('more').hidden = list.length <= shown;
+  renderPages(list.length);
 }
 
 /* ---------- page ---------- */
@@ -349,13 +392,12 @@ function renderUpdate(u) {
 }
 
 for (const b of document.querySelectorAll('[data-view]')) {
-  b.addEventListener('click', () => { view = b.dataset.view; filter = null; shown = PAGE; render(); });
+  b.addEventListener('click', () => { view = b.dataset.view; filter = null; page = 0; render(); });
 }
 for (const b of document.querySelectorAll('[data-metric]')) {
   b.addEventListener('click', () => { metric = b.dataset.metric; render(); });
 }
-$('clear-filter').addEventListener('click', () => { filter = null; shown = PAGE; render(); });
-$('more').addEventListener('click', () => { shown += PAGE; render(); });
+$('clear-filter').addEventListener('click', () => { filter = null; page = 0; render(); });
 $('sync').addEventListener('click', () => tracker.sync());
 function openImport() {
   $('paste').value = '';

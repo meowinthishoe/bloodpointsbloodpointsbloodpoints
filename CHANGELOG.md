@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0
+- The game list now has pages of 50 games, with Previous and Next, First and Last when there are more than three pages, and a box to type a page number and press Enter. The chart above it shows the same games as the page you're on.
+- Updating from 1.2.0 or older now lists the changes of every version since then, not just the newest.
+
 ## 1.4.0
 - Games now show up as soon as they end: the app always reads the end-game scoreboard while you play, not only when the stats site is unavailable. Stay on the scoreboard for about five seconds.
 - Each sync cross-checks those games. The stats site's version replaces the one from your screen, so nothing counts twice. Open a game to see whether both numbers agreed.
