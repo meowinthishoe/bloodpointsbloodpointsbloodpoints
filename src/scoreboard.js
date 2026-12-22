@@ -75,8 +75,32 @@ function toPgm(image, r, threshold, textHeight) {
   return Buffer.concat([Buffer.from(`P5\n${w + margin * 2} ${h + margin * 2}\n255\n`), out]);
 }
 
+const inked = (r, g, b) => Math.min(r, g, b) > 150;
+
+/** Bright text runs into the region's border, so digits may be cut off. */
+function touchesBorder(image, r) {
+  const t = Math.max(1, Math.round(r.h / 30));
+  return [
+    { ...r, w: t }, { ...r, x: r.x + r.w - t, w: t },
+    { ...r, h: t }, { ...r, y: r.y + r.h - t, h: t },
+  ].some((edge) => share(image, edge, inked) > 0);
+}
+
+/** Scores are centred in their column. Off centre, the layout is another one and digits may be missing. */
+function isCentred(image, r) {
+  let [first, last] = [-1, -1];
+  for (let x = 0; x < r.w; x += 1) {
+    if (share(image, { ...r, x: r.x + x, w: 1 }, inked) > 0) {
+      if (first < 0) first = x;
+      last = x;
+    }
+  }
+  return first >= 0 && Math.abs(first - (r.w - 1 - last)) <= Math.max(2, 6 * (image.height / 1080));
+}
+
 /** The number in a region, only when it reads the same at every contrast tried. */
 async function readNumber(image, r, textHeight, recognize) {
+  if (touchesBorder(image, r)) return null;
   let result = null;
   for (const threshold of [180, 200, 215]) {
     const text = (await recognize(toPgm(image, r, threshold, textHeight))).replace(/\s/g, '');
@@ -92,14 +116,16 @@ async function readScreen(image, recognize) {
   if (image.height < 700 || image.width < image.height * 1.5) return none;
 
   const digits = balanceDigits(image);
-  const balance = digits && share(image, digits, bright) > 0.05
+  // Nothing may follow the balance, or its last digits lie outside the region.
+  const after = digits && { ...digits, x: digits.x + digits.w, w: Math.round(9 * (image.height / 1080)) };
+  const balance = digits && share(image, digits, bright) > 0.05 && share(image, after, inked) === 0
     ? await readNumber(image, digits, 66, recognize) : null;
 
   const title = share(image, region(image, TITLE), isRed);
   if (title < 0.15 || title > 0.75) return { ...none, balance };
   // Your row is the bright one; everyone else's is dimmed.
   const lit = ROWS.map((row, i) => ({ i, r: region(image, row) })).filter(({ r }) => share(image, r, bright) > 0.04);
-  if (lit.length !== 1) return { ...none, balance };
+  if (lit.length !== 1 || !isCentred(image, lit[0].r)) return { ...none, balance };
   const score = await readNumber(image, lit[0].r, 87, recognize);
   // The killer is always listed last.
   return { score, killer: score === null ? null : lit[0].i === 4, balance };
