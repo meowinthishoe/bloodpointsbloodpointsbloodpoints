@@ -130,7 +130,7 @@ td { padding: 9px 10px; border-bottom: 1px solid var(--line); }
 tr.click { cursor: pointer; }
 tr.click:hover > td, tr.open > td { background: #1b2329; }
 button.link, button.link:hover:not(:disabled) { background: none; border: 0; padding: 0; text-align: left; }
-footer .link { margin-right: auto; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+footer .link { margin-right: 8px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 
 .who { display: flex; align-items: center; gap: 12px; }
 .game > td:first-child > .who::before { content: "▸"; width: 10px; color: var(--muted); }
@@ -185,6 +185,7 @@ kbd { font: inherit; color: var(--ink); background: var(--raised); border: 1px s
 dialog .error { color: var(--ink); min-height: 22px; margin: 6px 0; }
 .error:not(:empty)::before { content: "⚠ "; color: var(--blood); }
 .grow { flex: 1; }
+#status { margin-bottom: 18px; user-select: text; }
 #news { max-height: 55vh; overflow-y: auto; margin-bottom: 16px; }
 #news ul { margin: 6px 0 0; padding-left: 20px; }
 #news li { margin-bottom: 6px; }

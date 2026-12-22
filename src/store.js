@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 
-const EMPTY = { version: 1, historyUrl: null, lastSync: null, gaps: [], matches: [], seenVersion: null, readScreen: true, toldAboutTray: false };
+const EMPTY = { version: 1, historyUrl: null, lastSync: null, siteList: null, gaps: [], matches: [], seenVersion: null, readScreen: true, toldAboutTray: false };
 
 function createStore(file) {
   let data = { ...EMPTY };

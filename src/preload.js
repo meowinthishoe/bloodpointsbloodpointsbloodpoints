@@ -6,6 +6,7 @@ const on = (channel) => (fn) => { ipcRenderer.on(channel, (_e, value) => fn(valu
 contextBridge.exposeInMainWorld('tracker', {
   state: () => ipcRenderer.invoke('state'),
   onState: on('state'),
+  status: () => ipcRenderer.invoke('status'),
   sync: () => ipcRenderer.invoke('sync'),
   openSite: () => ipcRenderer.invoke('open-site'),
   importText: (text) => ipcRenderer.invoke('import-text', text),

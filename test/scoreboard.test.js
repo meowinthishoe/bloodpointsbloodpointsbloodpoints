@@ -55,7 +55,7 @@ before(async () => { reader = await createReader(); });
 after(() => reader.stop());
 
 test('reads the score and balance off a full screen', async () => {
-  assert.deepEqual(await reader.read(shape(screen, 1920, 1080)), { score: 27228, killer: false, balance: 647167 });
+  assert.deepEqual(await reader.read(shape(screen, 1920, 1080)), { board: true, score: 27228, killer: false, balance: 647167 });
 });
 
 test('a window of another shape never gives a number with digits missing', async () => {

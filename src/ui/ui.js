@@ -335,16 +335,18 @@ function renderSync() {
   const { status, added, message } = state.sync;
   const node = $('sync-text');
   const last = state.lastSync ? `Last synced ${when(state.lastSync)}` : '';
-  node.classList.toggle('bad', status === 'error' || status === 'unlinked');
+  node.classList.toggle('bad', ['error', 'unlinked', 'signedout'].includes(status));
   if (status === 'syncing') node.textContent = 'Syncing…';
   else if (status === 'error') node.textContent = message;
   else if (status === 'ok') node.textContent = `${last}, ${added ? `${added} new` : 'nothing new'}`;
   else if (status === 'imported') node.textContent = added ? `Imported ${games(added)}` : 'Those games were already saved';
   else if (status === 'unlinked') node.textContent = 'Your Behaviour account has no game platform linked. On the stats site, press Link Platforms, then reload the page.';
+  else if (status === 'signedout') node.textContent = 'The stats site signed you out.';
   else node.textContent = last;
-  if (state.readingScreen && status !== 'syncing') node.textContent += `${node.textContent ? '. ' : ''}Reading the scoreboard while you play.`;
+  if (state.readingScreen && status !== 'syncing') node.textContent = `${node.textContent.replace(/([^.])$/, '$1.')} Reading the scoreboard while you play.`.trim();
   $('sync').disabled = status === 'syncing';
   $('sync').hidden = !state.linked;
+  $('sync').textContent = status === 'signedout' ? 'Sign in' : 'Sync now';
 }
 
 function render() {
@@ -462,6 +464,43 @@ function showNews(entries, title) {
     el('ul', {}, ...e.changes.map((c) => el('li', {}, c)))]));
   $('news-dialog').showModal();
 }
+
+/* ---------- status ---------- */
+async function renderStatus() {
+  const s = await tracker.status();
+  const { game, picture, board, score, balance, error } = s.seen;
+  const site = [];
+  if (s.sync.status === 'signedout') site.push('You are signed out. Press Sign in at the top.');
+  else if (s.sync.status === 'error') site.push(s.sync.message);
+  if (s.lastSync) site.push(`Last answered ${when(s.lastSync)}.`);
+  else if (!site.length) site.push('Not synced yet.');
+  if (s.siteList) site.push(s.siteList.newest ? `It listed ${games(s.siteList.count)}. The newest started ${when(s.siteList.newest)}.` : 'It listed no games.');
+
+  const screen = [];
+  if (!s.readScreen) screen.push('Turned off. Right-click the icon next to the clock to turn it on.');
+  else if (!game) screen.push('Dead by Daylight has not been open since this app started.');
+  else {
+    screen.push(`Dead by Daylight was last seen ${when(game.time)}, at ${game.width} × ${game.height}.`);
+    if (!picture) screen.push('Its picture comes through black, so nothing can be read. Try another display mode in the game, such as windowed fullscreen.');
+    if (!board) screen.push('No scoreboard has been seen yet.');
+    else if (score && board.time - score.time < 60000) screen.push(`The last scoreboard was seen ${when(board.time)}, with a score of ${full(score.value)}.`);
+    else screen.push(`The last scoreboard was seen ${when(board.time)}, but its score was unclear, so nothing was saved.`);
+    screen.push(balance ? `Your bloodpoint balance was last read ${when(balance.time)}: ${full(balance.value)}.` : 'Your bloodpoint balance has not been read yet.');
+  }
+  if (error) screen.push(`Something went wrong: ${error}`);
+  $('status').replaceChildren(
+    el('h3', {}, 'Stats site'), ...site.map((t) => el('p', {}, t)),
+    el('h3', {}, 'Scoreboard reading'), ...screen.map((t) => el('p', {}, t)));
+}
+let statusTimer;
+$('show-status').addEventListener('click', async () => {
+  await renderStatus();
+  $('status-dialog').showModal();
+  statusTimer = setInterval(renderStatus, 2000);
+});
+$('status-dialog').addEventListener('close', () => clearInterval(statusTimer));
+$('status-close').addEventListener('click', () => $('status-dialog').close());
+
 $('news-close').addEventListener('click', () => $('news-dialog').close());
 $('show-changelog').addEventListener('click', async () => showNews(await tracker.changelog(), 'What\'s new'));
 tracker.news().then((entries) => { if (entries.length) showNews(entries, 'Bloodpoint Tracker was updated'); });

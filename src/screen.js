@@ -10,10 +10,19 @@ const LOOK_FOR_GAME = 15 * 1000;
 const LOOK_AT_GAME = 3000;
 const LOOK_AGAIN = 1500; // while the scoreboard is up, to confirm it before it closes
 
+/** A game drawing straight to the display can come through as a black picture. */
+function isBlack({ data }) {
+  for (let i = 0; i < data.length; i += 4 * 997) {
+    if (Math.max(data[i], data[i + 1], data[i + 2]) > 16) return false;
+  }
+  return true;
+}
+
 const toImage = (img) => ({ ...img.getSize(), data: img.toBitmap() });
 
 function createScreenReader({ onGame, isWanted }) {
   let reader = null;
+  const seen = {}; // For the Status window: when each thing was last seen since the app started.
   const payout = createPayout(onGame);
   const read = async (image) => {
     reader = reader || createReader();
@@ -36,20 +45,33 @@ function createScreenReader({ onGame, isWanted }) {
     const { size, scaleFactor } = screen.getPrimaryDisplay();
     const source = await capture({ width: Math.round(size.width * scaleFactor), height: Math.round(size.height * scaleFactor) });
     if (source && !source.thumbnail.isEmpty()) {
-      const seen = await read(toImage(source.thumbnail));
-      payout.see({ time: Date.now(), ...seen });
-      if (seen.score !== null) return LOOK_AGAIN;
+      const image = toImage(source.thumbnail);
+      const time = Date.now();
+      seen.game = { time, width: image.width, height: image.height };
+      if (isBlack(image)) return LOOK_AT_GAME;
+      seen.picture = { time };
+      const found = await read(image);
+      payout.see({ ...found, time });
+      if (found.balance !== null) seen.balance = { time, value: found.balance };
+      if (found.board) seen.board = { time };
+      if (found.score !== null) seen.score = { time, value: found.score };
+      seen.error = null;
+      if (found.board) return LOOK_AGAIN;
     }
     return LOOK_AT_GAME;
   }
 
   const loop = async () => {
-    const wait = await look().catch(() => LOOK_FOR_GAME);
+    const wait = await look().catch((e) => {
+      seen.error = e.message;
+      return LOOK_FOR_GAME;
+    });
     setTimeout(loop, wait);
   };
 
   return {
     start: loop,
+    seen: () => seen,
     /** Reads one screenshot handed over by the user. */
     readFile: (bytes) => {
       const img = nativeImage.createFromBuffer(Buffer.from(bytes));

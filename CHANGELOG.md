@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1
+- When the stats site signs you out, the app says so and shows a Sign in button. Before, it only said that no match history came back. The scoreboard keeps being read meanwhile.
+- Fixed: a background sync could close while the stats site was renewing your sign-in, which could sign you out.
+- New Status button at the bottom: when the stats site last answered and its newest game, and what the scoreboard reader last saw in the game.
+- Coming back to the window now syncs if the last sync was more than 10 minutes ago.
+
 ## 1.5.0
 - The game list now has pages of 50 games, with Previous and Next, First and Last when there are more than three pages, and a box to type a page number and press Enter. The chart above it shows the same games as the page you're on.
 - Updating from 1.2.0 or older now lists the changes of every version since then, not just the newest.

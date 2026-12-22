@@ -10,6 +10,7 @@ const { createUpdater } = require('./updater');
 const site = require('./site');
 
 const SYNC_EVERY = 60 * 60 * 1000;
+const SYNC_ON_FOCUS = 10 * 60 * 1000; // coming back to the window syncs when the last try is older
 const SYNC_TIMEOUT = 45 * 1000;
 
 let win = null;
@@ -21,6 +22,9 @@ let tray;
 let quitting = false;
 let news = [];
 let running = null;
+let closing = Promise.resolve(); // the last sync's window going away; two at once could clash over the sign-in
+let lastTry = 0;
+let toldSignedOut = false;
 let sync = { status: 'idle' };
 
 const send = (channel, value) => {
@@ -40,13 +44,17 @@ function receive(response, pageUrl, error) {
   try {
     if (error) throw error;
     const saved = store.get();
-    const result = merge(saved.matches, saved.gaps, fromResponse(response));
+    const listed = fromResponse(response);
+    lastTry = Date.now();
+    const result = merge(saved.matches, saved.gaps, listed);
     store.update({
       matches: result.matches,
       gaps: result.gaps,
       lastSync: Date.now(),
+      siteList: { count: listed.length, newest: listed.length ? Math.max(...listed.map((m) => m.time)) : null },
       historyUrl: pageUrl || saved.historyUrl,
     });
+    toldSignedOut = false;
     setSync({ status: 'ok', added: result.added });
     return true;
   } catch (e) {
@@ -93,12 +101,29 @@ function addGame({ time, score, killer, bloodpoints }) {
 
 const onLinked = (linked) => setSync({ status: linked ? 'idle' : 'unlinked' });
 
+function onSignedOut() {
+  setSync({ status: 'signedout' });
+  if (toldSignedOut) return;
+  toldSignedOut = true;
+  tray.displayBalloon?.({
+    title: 'Signed out of the stats site',
+    content: `Open Bloodpoint Tracker and press Sign in.${store.get().readScreen ? ' Your games are still read from the scoreboard.' : ''}`,
+  });
+}
+
+/** What the Status window shows. */
+const status = () => ({
+  sync, lastSync: store.get().lastSync, siteList: store.get().siteList,
+  readScreen: store.get().readScreen, seen: screenReader.seen(), now: Date.now(),
+});
+
 async function openSite() {
   if (siteWin && !siteWin.isDestroyed()) {
     siteWin.show();
     siteWin.focus();
     return;
   }
+  await closing;
   let first = !store.get().matches.length;
   siteWin = await site.createWindow(store.get().historyUrl || site.HOME, {
     show: true,
@@ -118,15 +143,19 @@ function syncNow() {
   if (!historyUrl && !lastSync) return openSite();
   const url = historyUrl || site.HOME;
   if (running) return running;
+  lastTry = Date.now();
   setSync({ status: 'syncing' });
-  running = new Promise((resolve) => {
+  running = closing.then(() => new Promise((resolve) => {
     let hidden = null;
     let finished = false;
     const finish = () => {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
-      if (hidden && !hidden.isDestroyed()) hidden.destroy();
+      const old = hidden;
+      if (old) {
+        closing = old.settled().catch(() => {}).then(() => { if (!old.isDestroyed()) old.destroy(); });
+      }
       running = null;
       resolve();
     };
@@ -137,6 +166,11 @@ function syncNow() {
     site.createWindow(url, {
       show: false,
       onLinked,
+      onSignedOut: () => {
+        if (finished) return;
+        onSignedOut();
+        finish();
+      },
       onHistory: (...args) => {
         if (finished) return;
         receive(...args);
@@ -150,7 +184,7 @@ function syncNow() {
       setSync({ status: 'error', message: e.message });
       finish();
     });
-  });
+  }));
   return running;
 }
 
@@ -197,6 +231,9 @@ function createMain() {
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.loadFile(path.join(__dirname, 'ui', 'index.html'));
   // Closing keeps it running next to the clock, so syncing carries on.
+  win.on('focus', () => {
+    if (state().linked && sync.status !== 'signedout' && Date.now() - lastTry > SYNC_ON_FOCUS) syncNow();
+  });
   win.on('close', (e) => {
     if (quitting) return;
     e.preventDefault();
@@ -214,7 +251,10 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', () => {
     if (win) showMain();
   });
-  app.on('before-quit', () => { quitting = true; });
+  app.on('before-quit', () => {
+    quitting = true;
+    site.flush().catch(() => {});
+  });
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(() => {
     nativeTheme.themeSource = 'dark';
@@ -231,7 +271,8 @@ if (!app.requestSingleInstanceLock()) {
     });
     updater = createUpdater((u) => send('update', u));
     ipcMain.handle('state', () => state());
-    ipcMain.handle('sync', () => syncNow());
+    ipcMain.handle('sync', () => (sync.status === 'signedout' ? openSite() : syncNow()));
+    ipcMain.handle('status', () => status());
     ipcMain.handle('open-site', () => openSite());
     ipcMain.handle('import-text', (_e, text) => importText(text));
     ipcMain.handle('read-screenshot', (_e, bytes) => readScreenshot(bytes));

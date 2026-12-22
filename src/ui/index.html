@@ -62,10 +62,17 @@
 
 <footer>
   <button id="show-changelog" class="link">What's new</button>
+  <button id="show-status" class="link">Status</button>
+  <span class="grow"></span>
   <span id="version"></span>
   <span id="update-text" role="status"></span>
   <button id="update">Check for updates</button>
 </footer>
+<dialog id="status-dialog" aria-labelledby="status-title">
+  <h2 id="status-title">Status</h2>
+  <div id="status"></div>
+  <div class="actions"><span class="grow"></span><button id="status-close" autofocus class="primary">Close</button></div>
+</dialog>
 <dialog id="news-dialog" aria-labelledby="news-title">
   <h2 id="news-title"></h2>
   <div id="news"></div>

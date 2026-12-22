@@ -110,9 +110,9 @@ async function readNumber(image, r, textHeight, recognize) {
   return Number(result);
 }
 
-/** Resolves to { score, killer, balance }; score and balance are null when not on screen or unclear. */
+/** Resolves to { board, score, killer, balance }: `board` is whether the scoreboard is up; the numbers are null when not shown or unclear. */
 async function readScreen(image, recognize) {
-  const none = { score: null, killer: null, balance: null };
+  const none = { board: false, score: null, killer: null, balance: null };
   if (image.height < 700 || image.width < image.height * 1.5) return none;
 
   const digits = balanceDigits(image);
@@ -125,10 +125,10 @@ async function readScreen(image, recognize) {
   if (title < 0.15 || title > 0.75) return { ...none, balance };
   // Your row is the bright one; everyone else's is dimmed.
   const lit = ROWS.map((row, i) => ({ i, r: region(image, row) })).filter(({ r }) => share(image, r, bright) > 0.04);
-  if (lit.length !== 1 || !isCentred(image, lit[0].r)) return { ...none, balance };
+  if (lit.length !== 1 || !isCentred(image, lit[0].r)) return { ...none, board: true, balance };
   const score = await readNumber(image, lit[0].r, 87, recognize);
   // The killer is always listed last.
-  return { score, killer: score === null ? null : lit[0].i === 4, balance };
+  return { board: true, score, killer: score === null ? null : lit[0].i === 4, balance };
 }
 
 /** Starts the text reader. It works offline from files shipped with the app. */

@@ -11,6 +11,7 @@ const HOST = new URL(HOME).host;
 // platform such as "steam".
 const HISTORY = /\/player-stats\/match-history\/games\/dbd\/providers\/[^/?]+/;
 const PROFILE = /^https:\/\/account-backend\.bhvr\.com\/players\/me(\?|$)/;
+const TOKEN = /\/sso\/token(\?|$)/;
 const PARTITION = 'persist:dbd-stats';
 
 const userscript = fs.readFileSync(path.join(__dirname, 'vendor', 'dbd-detailed-match-history.user.js'), 'utf8');
@@ -27,12 +28,16 @@ const webPreferences = { partition: PARTITION, sandbox: true, contextIsolation: 
 
 // Runs in the page, apart from its own scripts. Returns the match history the
 // site keeps in this tab, if any. Otherwise, when asked, opens Match History.
+// Of the sign-in it only reports that there is none.
 const lookInPage = (open) => `(() => {
   if (location.host !== ${JSON.stringify(HOST)}) return null;
   try {
     const { queries } = JSON.parse(sessionStorage.getItem('REACT_QUERY_OFFLINE_CACHE')).clientState;
     const data = queries.find((q) => q.queryKey?.[0] === 'stats.match-history' && q.state?.data)?.state.data;
     if (data) return { data: JSON.stringify(data) };
+  } catch {}
+  try {
+    if (!JSON.parse(localStorage.getItem('auth-store')).state.authToken) return { signedOut: true };
   } catch {}
   if (!${open}) return null;
   const link = [...document.querySelectorAll('a[href]')].find((a) => a.host === location.host
@@ -44,11 +49,13 @@ const lookInPage = (open) => `(() => {
 })()`;
 
 /** Reports the match history that loads in `wc`. Resolves once it is listening. */
-async function watch(wc, onHistory, { opens = 0, onLinked = () => {} } = {}) {
+async function watch(wc, onHistory, { opens = 0, onLinked = () => {}, onSignedOut = () => {} } = {}) {
   const allowed = opens;
   let linked = true;
   let last = null;
   let nextOpen = 0;
+  let signedOut = 0;
+  const renewing = new Set();
   const report = (body, page) => {
     if (body === last) return;
     last = body;
@@ -58,6 +65,8 @@ async function watch(wc, onHistory, { opens = 0, onLinked = () => {} } = {}) {
   const pending = new Map();
   wc.debugger.attach('1.3');
   wc.debugger.on('message', async (_e, method, p) => {
+    if (method === 'Network.requestWillBeSent' && TOKEN.test(p.request.url)) renewing.add(p.requestId);
+    if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') renewing.delete(p.requestId);
     if (method === 'Network.responseReceived' && p.type !== 'Preflight' && p.response.status === 200 && (HISTORY.test(p.response.url) || PROFILE.test(p.response.url))) {
       pending.set(p.requestId, PROFILE.test(p.response.url) ? 'profile' : 'history');
     } else if (method === 'Network.loadingFinished' && pending.has(p.requestId)) {
@@ -86,6 +95,9 @@ async function watch(wc, onHistory, { opens = 0, onLinked = () => {} } = {}) {
   const timer = setInterval(async () => {
     const open = last === null && linked && opens > 0 && Date.now() >= nextOpen && !wc.isLoading();
     const found = await wc.executeJavaScriptInIsolatedWorld(999, [{ code: lookInPage(open) }]).catch(() => null);
+    // Seen a few times in a row: the site may still be starting up.
+    signedOut = found?.signedOut && !wc.isLoading() ? signedOut + 1 : 0;
+    if (signedOut === 3) onSignedOut();
     if (found?.opened) {
       opens -= 1;
       nextOpen = Date.now() + 15000;
@@ -99,6 +111,25 @@ async function watch(wc, onHistory, { opens = 0, onLinked = () => {} } = {}) {
   await wc.debugger.sendCommand('Network.enable');
   await wc.debugger.sendCommand('Page.enable');
   await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: injected });
+
+  /**
+   * Resolves when the window can be closed. The site renews its sign-in with a
+   * key that works once; closing before it stored the next one signs you out.
+   */
+  return async () => {
+    const until = Date.now() + 10000;
+    let quiet = 0;
+    while (quiet < 4 && Date.now() < until && !wc.isDestroyed()) {
+      await new Promise((r) => { setTimeout(r, 250); });
+      quiet = renewing.size ? 0 : quiet + 1;
+    }
+    await flush();
+  };
+}
+
+/** Writes the site's sign-in to disk now, not whenever Chromium gets to it. */
+async function flush() {
+  await session.fromPartition(PARTITION).flushStorageData();
 }
 
 /** Sign-in providers and links may open more windows; those are watched too. */
@@ -112,7 +143,7 @@ function allowPopups(wc, onHistory) {
   });
 }
 
-async function createWindow(url, { show, onHistory, onLinked }) {
+async function createWindow(url, { show, onHistory, onLinked, onSignedOut }) {
   session.fromPartition(PARTITION).setPermissionRequestHandler((_wc, _permission, done) => done(false));
   const win = new BrowserWindow({
     width: 1280, height: 860, show, autoHideMenuBar: true, backgroundColor: '#191919',
@@ -124,9 +155,9 @@ async function createWindow(url, { show, onHistory, onLinked }) {
   // A new window only starts listening once it has a page. Without the blank
   // one first, the match history can arrive before anything is watching.
   await wc.loadURL('about:blank');
-  await watch(wc, onHistory, { opens: 3, onLinked });
+  win.settled = await watch(wc, onHistory, { opens: 3, onLinked, onSignedOut });
   wc.loadURL(url).catch(() => {}); // Load errors show in the window, or as a timeout.
   return win;
 }
 
-module.exports = { HOME, createWindow };
+module.exports = { HOME, createWindow, flush };
