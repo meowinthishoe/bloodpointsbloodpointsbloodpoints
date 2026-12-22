@@ -114,6 +114,25 @@ td.detail { padding: 4px 0 16px 10px; background: #141414; }
 .loadout .split { width: 6px; }
 #more { margin-top: 14px; }
 
+dialog {
+  width: min(600px, calc(100vw - 48px)); padding: 24px; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--axis); border-radius: 10px;
+}
+dialog::backdrop { background: rgba(0, 0, 0, .65); }
+dialog h2 { font-size: 18px; margin-bottom: 4px; }
+dialog h3 { font-size: 14px; font-weight: 600; margin: 16px 0 2px; }
+dialog p { color: var(--muted); }
+kbd { font: inherit; color: var(--ink); background: var(--raised); border: 1px solid var(--axis); border-radius: 4px; padding: 0 5px; }
+.command { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.command code { flex: 1; min-width: 0; overflow-x: auto; padding: 7px 10px; background: var(--page); border-radius: 6px; font: 13px Consolas, monospace; user-select: all; }
+#paste {
+  display: block; width: 100%; height: 110px; margin-top: 16px; padding: 10px; resize: vertical;
+  color: var(--ink); background: var(--page); border: 1px solid var(--axis); border-radius: 6px; font: 13px Consolas, monospace;
+}
+#import-error { color: var(--ink); min-height: 21px; margin: 6px 0; }
+#import-error:not(:empty)::before { content: "⚠ "; color: var(--bad); }
+.grow { flex: 1; }
+
 @media (max-width: 900px) {
   #tiles { grid-template-columns: repeat(3, 1fr); }
   .tile:first-child { grid-column: 1 / -1; }

@@ -56,33 +56,45 @@ function normalise(raw) {
   };
 }
 
-/**
- * Adds a response to the saved matches. The site only returns the most recent
- * matches, so if a response shares none with what is saved, some in between may
- * have been missed; that is recorded as a gap.
- */
-function merge(saved, gaps, response) {
+/** Every game in a response from the stats site. */
+function fromResponse(response) {
   if (!Array.isArray(response)) throw new Error('The stats site sent match history in a format this version does not understand.');
-  const incoming = response.map(normalise).filter(Boolean);
-  if (response.length && !incoming.length) throw new Error('The stats site sent matches in a format this version does not understand.');
+  const matches = response.map(normalise).filter(Boolean);
+  if (response.length && !matches.length) throw new Error('The stats site sent matches in a format this version does not understand.');
+  return matches;
+}
 
+const minute = (m) => Math.floor(m.time / 60000);
+
+/**
+ * Adds games to the saved ones. The site only returns the most recent matches,
+ * so if new ones start after everything saved, some in between may have been
+ * missed; that is recorded as a gap. Games pasted as text (`approx`) are only
+ * known to the minute, so they are matched to synced games by minute.
+ */
+function merge(saved, gaps, incoming) {
   const byId = new Map(saved.map((m) => [m.id, m]));
-  const newestSaved = saved.reduce((t, m) => Math.max(t, m.time), -Infinity);
-  const oldestIncoming = incoming.reduce((t, m) => Math.min(t, m.time), Infinity);
+  const byMinute = new Map(saved.map((m) => [minute(m), m]));
+  const newestSaved = saved.reduce((a, m) => (!a || m.time > a.time ? m : a), null);
+  const oldestIncoming = incoming.reduce((a, m) => (!a || m.time < a.time ? m : a), null);
   const nextGaps = [...gaps];
-  if (saved.length && incoming.length && oldestIncoming > newestSaved) {
-    nextGaps.push({ from: newestSaved, to: oldestIncoming });
+  if (newestSaved && oldestIncoming && minute(oldestIncoming) > minute(newestSaved)) {
+    nextGaps.push({ from: newestSaved.time, to: oldestIncoming.time });
   }
 
   let added = 0;
   for (const m of incoming) {
-    const old = byId.get(m.id);
-    if (!old) added += 1;
+    const twin = byMinute.get(minute(m));
+    if (m.approx && twin) continue; // Already saved, in at least as much detail.
+    const old = byId.get(m.id) || (twin?.approx ? twin : null);
     // Never let a later, emptier response erase a value already saved.
     if (old && m.bloodpoints === null && old.bloodpoints !== null) continue;
+    if (old) byId.delete(old.id);
+    else added += 1;
     byId.set(m.id, m);
+    byMinute.set(minute(m), m);
   }
   return { matches: [...byId.values()].sort((a, b) => b.time - a.time), gaps: nextGaps, added };
 }
 
-module.exports = { normalise, merge };
+module.exports = { fromResponse, merge };

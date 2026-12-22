@@ -241,7 +241,7 @@ function renderSync() {
   if (status === 'syncing') node.textContent = 'Syncing…';
   else if (status === 'error') node.textContent = message;
   else if (status === 'ok') node.textContent = `${last}, ${added ? `${added} new` : 'nothing new'}`;
-  else if (status === 'imported') node.textContent = added ? `Imported ${games(added)}` : 'Every game in that file was already saved';
+  else if (status === 'imported') node.textContent = added ? `Imported ${games(added)}` : 'Those games were already saved';
   else node.textContent = last;
   $('sync').disabled = status === 'syncing';
   $('sync').hidden = !state.linked;
@@ -296,7 +296,26 @@ for (const b of document.querySelectorAll('[data-metric]')) {
 $('clear-filter').addEventListener('click', () => { filter = null; shown = PAGE; render(); });
 $('more').addEventListener('click', () => { shown += PAGE; render(); });
 $('sync').addEventListener('click', () => tracker.sync());
-$('import').addEventListener('click', () => tracker.importFile());
+function openImport() {
+  $('paste').value = '';
+  $('import-error').textContent = '';
+  $('copy-command').textContent = 'Copy';
+  $('import-dialog').showModal();
+  $('paste').focus();
+}
+function importDone({ ok, message }) {
+  $('import-error').textContent = ok ? '' : message;
+  if (ok) $('import-dialog').close();
+}
+$('import').addEventListener('click', openImport);
+$('empty-import').addEventListener('click', openImport);
+$('import-cancel').addEventListener('click', () => $('import-dialog').close());
+$('import-go').addEventListener('click', async () => importDone(await tracker.importText($('paste').value)));
+$('import-file').addEventListener('click', async () => importDone(await tracker.importFile()));
+$('copy-command').addEventListener('click', async () => {
+  await navigator.clipboard.writeText($('command').textContent);
+  $('copy-command').textContent = 'Copied';
+});
 $('open-site').addEventListener('click', () => tracker.openSite());
 $('sign-in').addEventListener('click', () => tracker.openSite());
 

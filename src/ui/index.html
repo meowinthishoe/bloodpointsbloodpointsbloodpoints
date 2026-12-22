@@ -11,7 +11,7 @@
   <h1>Bloodpoint Tracker</h1>
   <p id="sync-text" role="status"></p>
   <div class="actions">
-    <button id="import">Import file</button>
+    <button id="import">Import</button>
     <button id="open-site">Match history site</button>
     <button id="sync" class="primary">Sync now</button>
   </div>
@@ -22,6 +22,7 @@
     <h2>No games saved yet</h2>
     <p>Sign in to the official Dead by Daylight stats site and open <strong>Match History</strong> there. The games it lists, about your last 30, are saved here as soon as that page loads.</p>
     <button id="sign-in" class="primary">Open the stats site</button>
+    <button id="empty-import">Import without signing in here</button>
   </section>
 
   <div id="content" hidden>
@@ -59,6 +60,23 @@
   <span id="update-text" role="status"></span>
   <button id="update">Check for updates</button>
 </footer>
+<dialog id="import-dialog" aria-labelledby="import-title">
+  <h2 id="import-title">Import games</h2>
+  <p>Copy your games from the stats site in your normal browser. You don't need to sign in inside this app.</p>
+  <h3>If you use the DBD Detailed Match History script</h3>
+  <p>Open Match History, press <kbd>Ctrl</kbd>+<kbd>A</kbd> then <kbd>Ctrl</kbd>+<kbd>C</kbd>, and paste below. This has your bloodpoints, scores and times, but not characters or loadouts.</p>
+  <h3>If you don't, or you want full details</h3>
+  <p>Open Match History, press <kbd>F12</kbd>, choose <strong>Console</strong>, run this line, and paste below.</p>
+  <div class="command"><code id="command">copy(sessionStorage.REACT_QUERY_OFFLINE_CACHE)</code><button id="copy-command">Copy</button></div>
+  <textarea id="paste" aria-label="Paste your match history" placeholder="Paste here" spellcheck="false"></textarea>
+  <p id="import-error" role="alert"></p>
+  <div class="actions">
+    <button id="import-file">Choose a file</button>
+    <span class="grow"></span>
+    <button id="import-cancel">Cancel</button>
+    <button id="import-go" class="primary">Import games</button>
+  </div>
+</dialog>
 <div id="tip" role="tooltip" hidden></div>
 <script src="../stats.js"></script>
 <script src="ui.js"></script>

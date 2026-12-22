@@ -20,9 +20,14 @@ Every number comes from the match history that [stats.deadbydaylight.com](https:
 - Matches count towards the day they started, in your computer's time zone. Weeks start on Monday.
 - BP per hour runs from the end of the previous match to the end of this one, and only shows when that is under an hour.
 
-## Importing a file
+## Importing without signing in to the app
 
-If signing in inside the app doesn't work, you can use your normal browser instead. Sign in on the stats site, open the developer tools (F12) and pick the **Network** tab, then open **Match History**. Click the request that starts with `bhvr?lang=`, copy everything in its **Response** tab into a text file, and choose that file with **Import file**. Games you already have aren't counted twice.
+Press **Import** and paste your games from your normal browser, where you're signed in to the stats site:
+
+- **With the [DBD Detailed Match History](https://greasyfork.org/en/scripts/562996-dbd-detailed-match-history) script installed:** open Match History, press Ctrl+A then Ctrl+C, and paste. This includes your bloodpoints, category scores, map and match length, but not characters or loadouts. The script shows a missing value as 0, so a pasted 0 is saved as unknown. Copy on the same computer, or one set to the same time zone.
+- **Without it, or for full details:** open Match History, press F12, choose **Console**, run `copy(sessionStorage.REACT_QUERY_OFFLINE_CACHE)`, and paste. The app keeps only the match history from what you paste.
+
+Games you already have aren't counted twice, and syncing later fills in the details of pasted games.
 
 ## Your data
 

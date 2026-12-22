@@ -52,11 +52,13 @@ async function createWindow(url, { show, onHistory }) {
       }
     }
   });
-  // Not awaited one by one: a brand new page answers these once it starts loading.
-  const ready = ['Network.enable', 'Page.enable'].map((c) => wc.debugger.sendCommand(c));
-  ready.push(wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: injected }));
-  await Promise.race([Promise.all(ready), new Promise((r) => { setTimeout(r, 2000); })]);
-  if (!win.isDestroyed()) wc.loadURL(url).catch(() => {}); // Load errors show in the window, or as a timeout.
+  // A new window answers these only once it has a page. Without the blank one
+  // first, the match history can arrive before anything is listening for it.
+  await wc.loadURL('about:blank');
+  await wc.debugger.sendCommand('Network.enable');
+  await wc.debugger.sendCommand('Page.enable');
+  await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: injected });
+  wc.loadURL(url).catch(() => {}); // Load errors show in the window, or as a timeout.
   return win;
 }
 

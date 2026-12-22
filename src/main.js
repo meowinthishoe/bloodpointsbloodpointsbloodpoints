@@ -2,7 +2,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, dialog, ipcMain, nativeTheme } = require('electron');
-const { merge } = require('./matches');
+const { fromResponse, merge } = require('./matches');
+const { parseImport } = require('./import');
 const { createStore } = require('./store');
 const { createUpdater } = require('./updater');
 const site = require('./site');
@@ -34,7 +35,7 @@ function receive(response, pageUrl, error) {
   try {
     if (error) throw error;
     const saved = store.get();
-    const result = merge(saved.matches, saved.gaps, response);
+    const result = merge(saved.matches, saved.gaps, fromResponse(response));
     store.update({
       matches: result.matches,
       gaps: result.gaps,
@@ -49,19 +50,29 @@ function receive(response, pageUrl, error) {
   }
 }
 
-/** Adds games from match-history JSON saved from the stats site in a browser. */
+/** Adds games pasted or loaded by hand. Returns what to tell the user. */
+function importText(text) {
+  try {
+    const incoming = parseImport(text);
+    const saved = store.get();
+    const { matches, gaps, added } = merge(saved.matches, saved.gaps, incoming);
+    store.update({ matches, gaps });
+    setSync({ status: 'imported', added });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, message: e.message };
+  }
+}
+
 async function importFile() {
   const { canceled, filePaths } = await dialog.showOpenDialog(win, {
     title: 'Import match history', properties: ['openFile'], filters: [{ name: 'Match history', extensions: ['json', 'txt'] }],
   });
-  if (canceled) return;
+  if (canceled) return { ok: false, message: '' };
   try {
-    const saved = store.get();
-    const result = merge(saved.matches, saved.gaps, JSON.parse(fs.readFileSync(filePaths[0], 'utf8')));
-    store.update({ matches: result.matches, gaps: result.gaps });
-    setSync({ status: 'imported', added: result.added });
-  } catch {
-    setSync({ status: 'error', message: 'That file is not match history from the stats site. Nothing was imported.' });
+    return importText(fs.readFileSync(filePaths[0], 'utf8'));
+  } catch (e) {
+    return { ok: false, message: e.message };
   }
 }
 
@@ -143,7 +154,8 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('state', () => state());
     ipcMain.handle('sync', () => syncNow());
     ipcMain.handle('open-site', () => openSite());
-    ipcMain.handle('import', () => importFile());
+    ipcMain.handle('import-text', (_e, text) => importText(text));
+    ipcMain.handle('import-file', () => importFile());
     ipcMain.handle('update-state', () => updater.get());
     ipcMain.handle('update-check', () => updater.check());
     ipcMain.handle('update-download', () => updater.download());

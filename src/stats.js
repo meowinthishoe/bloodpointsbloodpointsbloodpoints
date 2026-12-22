@@ -71,7 +71,8 @@
     const prev = matches[index + 1];
     if (!prev || m.custom || !Number.isFinite(m.bloodpoints)) return null;
     if (m.me.seconds === null || prev.me.seconds === null) return null;
-    if (gaps.some((g) => g.from === prev.time && g.to === m.time)) return null;
+    if (m.approx || prev.approx) return null; // Start times only known to the minute.
+    if (gaps.some((g) => g.from < m.time && g.to > prev.time)) return null;
     const hours = (m.time - prev.time + (m.me.seconds - prev.me.seconds) * 1000) / 3600000;
     return hours > 0 && hours < 1 ? Math.round(m.bloodpoints / hours) : null;
   }

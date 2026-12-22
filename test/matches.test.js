@@ -1,7 +1,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { normalise, merge } = require('../src/matches');
+const { fromResponse, merge: mergeGames } = require('../src/matches');
+
+const merge = (saved, gaps, response) => mergeGames(saved, gaps, fromResponse(response));
+const normalise = (raw) => fromResponse([raw])[0];
 
 const raw = (start, bp, extra = {}) => ({
   matchStat: { matchStartTime: start, map: { name: 'Test map' }, ...extra },
