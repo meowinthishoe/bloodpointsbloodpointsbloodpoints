@@ -23,7 +23,7 @@ const send = (channel, value) => {
 };
 const state = () => {
   const { matches, gaps, lastSync, historyUrl } = store.get();
-  return { matches, gaps, lastSync, linked: Boolean(historyUrl), sync };
+  return { matches, gaps, lastSync, linked: Boolean(historyUrl || lastSync), sync };
 };
 const setSync = (next) => {
   sync = next;
@@ -82,13 +82,23 @@ async function openSite() {
     siteWin.focus();
     return;
   }
-  siteWin = await site.createWindow(store.get().historyUrl || site.HOME, { show: true, onHistory: receive });
+  let first = !store.get().matches.length;
+  siteWin = await site.createWindow(store.get().historyUrl || site.HOME, {
+    show: true,
+    onHistory: (...args) => {
+      if (receive(...args) && first && store.get().matches.length) {
+        first = false;
+        win.focus(); // Show the first games as soon as they arrive.
+      }
+    },
+  });
 }
 
 /** Loads the match history page out of sight and waits for its data. */
 function syncNow() {
-  const url = store.get().historyUrl;
-  if (!url) return openSite();
+  const { historyUrl, lastSync } = store.get();
+  if (!historyUrl && !lastSync) return openSite();
+  const url = historyUrl || site.HOME;
   if (running) return running;
   setSync({ status: 'syncing' });
   running = new Promise((resolve) => {
@@ -161,7 +171,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('update-download', () => updater.download());
     ipcMain.handle('update-install', () => updater.install());
     createMain();
-    const auto = () => { if (store.get().historyUrl) syncNow(); };
+    const auto = () => { if (state().linked) syncNow(); };
     auto();
     setInterval(auto, SYNC_EVERY);
     if (app.isPackaged) updater.check();

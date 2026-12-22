@@ -7,7 +7,9 @@ const { app, BrowserWindow, session } = require('electron');
 
 const HOME = (!app.isPackaged && process.env.BPT_SITE_URL) || 'https://stats.deadbydaylight.com/';
 const HOST = new URL(HOME).host;
-const HISTORY = /\/player-stats\/match-history\/games\/dbd\/providers\/bhvr/;
+// Ends in the account the site reads from: "bhvr" with cross-progression, else a
+// platform such as "steam".
+const HISTORY = /\/player-stats\/match-history\/games\/dbd\/providers\/[^/?]+/;
 const PARTITION = 'persist:dbd-stats';
 
 const userscript = fs.readFileSync(path.join(__dirname, 'vendor', 'dbd-detailed-match-history.user.js'), 'utf8');
@@ -22,19 +24,33 @@ const injected = `if (location.host === ${JSON.stringify(HOST)}) {
 
 const webPreferences = { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false };
 
-async function createWindow(url, { show, onHistory }) {
-  session.fromPartition(PARTITION).setPermissionRequestHandler((_wc, _permission, done) => done(false));
-  const win = new BrowserWindow({
-    width: 1280, height: 860, show, autoHideMenuBar: true, backgroundColor: '#191919',
-    title: 'Dead by Daylight stats', webPreferences,
-  });
-  const wc = win.webContents;
-  if (!show) wc.setAudioMuted(true);
+// Runs in the page, apart from its own scripts. Returns the match history the
+// site keeps in this tab, if any. Otherwise, when asked, opens Match History.
+const lookInPage = (open) => `(() => {
+  if (location.host !== ${JSON.stringify(HOST)}) return null;
+  try {
+    const { queries } = JSON.parse(sessionStorage.getItem('REACT_QUERY_OFFLINE_CACHE')).clientState;
+    const data = queries.find((q) => q.queryKey?.[0] === 'stats.match-history' && q.state?.data)?.state.data;
+    if (data) return { data: JSON.stringify(data) };
+  } catch {}
+  if (!${open}) return null;
+  const link = [...document.querySelectorAll('a[href]')].find((a) => a.host === location.host
+    && (/match-?history/i.test(a.pathname + a.hash) || /^\\s*match history\\s*$/i.test(a.textContent)));
+  if (!link || link.href === location.href) return null;
+  link.target = '_self';
+  link.click();
+  return { opened: true };
+})()`;
 
-  // Sign-in providers may open a popup.
-  wc.setWindowOpenHandler(({ url: target }) => (/^https:/.test(target)
-    ? { action: 'allow', overrideBrowserWindowOptions: { width: 700, height: 800, autoHideMenuBar: true, webPreferences } }
-    : { action: 'deny' }));
+/** Reports the match history that loads in `wc`. Resolves once it is listening. */
+async function watch(wc, onHistory, { opens = 0 } = {}) {
+  let last = null;
+  let nextOpen = 0;
+  const report = (body, page) => {
+    if (body === last) return;
+    last = body;
+    onHistory(JSON.parse(body), page);
+  };
 
   const pending = new Set();
   wc.debugger.attach('1.3');
@@ -46,20 +62,57 @@ async function createWindow(url, { show, onHistory }) {
         const res = await wc.debugger.sendCommand('Network.getResponseBody', { requestId: p.requestId });
         const body = res.base64Encoded ? Buffer.from(res.body, 'base64').toString('utf8') : res.body;
         const page = new URL(wc.getURL());
-        onHistory(JSON.parse(body), page.host === HOST ? page.href : null);
+        report(body, page.host === HOST ? page.href : null);
       } catch (e) {
-        onHistory(null, null, e);
+        if (!wc.isDestroyed()) onHistory(null, null, e);
       }
     }
   });
-  // A new window answers these only once it has a page. Without the blank one
-  // first, the match history can arrive before anything is listening for it.
-  await wc.loadURL('about:blank');
+
+  const timer = setInterval(async () => {
+    const open = last === null && opens > 0 && Date.now() >= nextOpen && !wc.isLoading();
+    const found = await wc.executeJavaScriptInIsolatedWorld(999, [{ code: lookInPage(open) }]).catch(() => null);
+    if (found?.opened) {
+      opens -= 1;
+      nextOpen = Date.now() + 15000;
+    } else if (found?.data && last === null) {
+      // The page address isn't passed on: this data stays in the tab on every page.
+      report(found.data, null);
+    }
+  }, 1500);
+  wc.once('destroyed', () => clearInterval(timer));
+
   await wc.debugger.sendCommand('Network.enable');
   await wc.debugger.sendCommand('Page.enable');
   await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: injected });
+}
+
+/** Sign-in providers and links may open more windows; those are watched too. */
+function allowPopups(wc, onHistory) {
+  wc.setWindowOpenHandler(({ url }) => (/^(https:|about:blank$)/.test(url) || new URL(url).host === HOST
+    ? { action: 'allow', overrideBrowserWindowOptions: { width: 900, height: 800, autoHideMenuBar: true, webPreferences } }
+    : { action: 'deny' }));
+  wc.on('did-create-window', (child) => {
+    allowPopups(child.webContents, onHistory);
+    watch(child.webContents, onHistory).catch(() => {}); // It may close straight away.
+  });
+}
+
+async function createWindow(url, { show, onHistory }) {
+  session.fromPartition(PARTITION).setPermissionRequestHandler((_wc, _permission, done) => done(false));
+  const win = new BrowserWindow({
+    width: 1280, height: 860, show, autoHideMenuBar: true, backgroundColor: '#191919',
+    title: 'Dead by Daylight stats', webPreferences,
+  });
+  const wc = win.webContents;
+  if (!show) wc.setAudioMuted(true);
+  allowPopups(wc, onHistory);
+  // A new window only starts listening once it has a page. Without the blank
+  // one first, the match history can arrive before anything is watching.
+  await wc.loadURL('about:blank');
+  await watch(wc, onHistory, { opens: 3 });
   wc.loadURL(url).catch(() => {}); // Load errors show in the window, or as a timeout.
   return win;
 }
 
-module.exports = { HOME, HOST, createWindow };
+module.exports = { HOME, createWindow };

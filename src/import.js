@@ -67,8 +67,9 @@ function parseImport(text, now = Date.now()) {
   }
   const queries = data?.clientState?.queries;
   if (Array.isArray(queries)) {
-    data = queries.find((q) => Array.isArray(q?.queryKey) && q.queryKey[0] === 'stats.match-history')?.state?.data;
-    if (!data) throw new Error('No match history in there yet. Open Match History on the stats site first, then copy again.');
+    // The rest of this cache, which includes a sign-in token, is dropped here.
+    data = queries.filter((q) => q?.queryKey?.[0] === 'stats.match-history').flatMap((q) => q.state?.data || []);
+    if (!data.length) throw new Error('No match history in there yet. Open Match History on the stats site first, then copy again.');
   }
   return fromResponse(data);
 }

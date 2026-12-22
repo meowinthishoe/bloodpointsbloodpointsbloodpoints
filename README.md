@@ -5,8 +5,8 @@ A Windows app that shows how many bloodpoints you earn in Dead by Daylight per g
 ## Install
 
 1. Download **Bloodpoint-Tracker-Setup-x.y.z.exe** from the [latest release](https://github.com/meowinthishoe/bloodpointsbloodpointsbloodpoints/releases/latest) and run it. The installer isn't code-signed, so Windows may warn you about it: choose **More info**, then **Run anyway**.
-2. In the app, press **Open the stats site**, sign in with your Behaviour account and open **Match History**.
-3. Your last games (about 30) appear in the app. From then on it syncs when it starts and every 15 minutes while open, or when you press **Sync now**.
+2. In the app, press **Open the stats site**, and sign in with your Behaviour account.
+3. The app opens Match History for you and imports your last games (about 30). If nothing happens, open **Match History** there yourself. From then on it syncs when it starts and every 15 minutes while open, or when you press **Sync now**.
 
 To update, use the button at the bottom of the window. The app also checks for updates when it starts.
 
@@ -25,7 +25,7 @@ Every number comes from the match history that [stats.deadbydaylight.com](https:
 Press **Import** and paste your games from your normal browser, where you're signed in to the stats site:
 
 - **With the [DBD Detailed Match History](https://greasyfork.org/en/scripts/562996-dbd-detailed-match-history) script installed:** open Match History, press Ctrl+A then Ctrl+C, and paste. This includes your bloodpoints, category scores, map and match length, but not characters or loadouts. The script shows a missing value as 0, so a pasted 0 is saved as unknown. Copy on the same computer, or one set to the same time zone.
-- **Without it, or for full details:** open Match History, press F12, choose **Console**, run `copy(sessionStorage.REACT_QUERY_OFFLINE_CACHE)`, and paste. The app keeps only the match history from what you paste.
+- **Without it, or for full details:** open Match History, press F12, choose **Console**, run the line the Import window shows you, and paste. It copies only your match history.
 
 Games you already have aren't counted twice, and syncing later fills in the details of pasted games.
 

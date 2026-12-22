@@ -20,7 +20,7 @@
 <main>
   <section id="empty" hidden>
     <h2>No games saved yet</h2>
-    <p>Sign in to the official Dead by Daylight stats site and open <strong>Match History</strong> there. The games it lists, about your last 30, are saved here as soon as that page loads.</p>
+    <p>Open the official Dead by Daylight stats site and sign in. Your last games, about 30, are imported automatically. If nothing happens after you sign in, open <strong>Match History</strong> there.</p>
     <button id="sign-in" class="primary">Open the stats site</button>
     <button id="empty-import">Import without signing in here</button>
   </section>
@@ -67,7 +67,7 @@
   <p>Open Match History, press <kbd>Ctrl</kbd>+<kbd>A</kbd> then <kbd>Ctrl</kbd>+<kbd>C</kbd>, and paste below. This has your bloodpoints, scores and times, but not characters or loadouts.</p>
   <h3>If you don't, or you want full details</h3>
   <p>Open Match History, press <kbd>F12</kbd>, choose <strong>Console</strong>, run this line, and paste below.</p>
-  <div class="command"><code id="command">copy(sessionStorage.REACT_QUERY_OFFLINE_CACHE)</code><button id="copy-command">Copy</button></div>
+  <div class="command"><code id="command">copy(JSON.stringify(JSON.parse(sessionStorage.REACT_QUERY_OFFLINE_CACHE).clientState.queries.filter(q =&gt; q.queryKey[0] === 'stats.match-history').flatMap(q =&gt; q.state.data || [])))</code><button id="copy-command">Copy</button></div>
   <textarea id="paste" aria-label="Paste your match history" placeholder="Paste here" spellcheck="false"></textarea>
   <p id="import-error" role="alert"></p>
   <div class="actions">
