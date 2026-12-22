@@ -8,7 +8,8 @@ const { fromResponse } = require('./matches');
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // "Dec 19, 8:53 PM - Custom Match<tab>Obj Brut": the first line of each game.
-const HEADER = new RegExp(`(${MONTHS.join('|')})\\s(\\d{1,2}),\\s(\\d{1,2}):(\\d{2})\\s(AM|PM)(\\s-\\sCustom Match)?\\s*Obj Brut`, 'g');
+// The site's styling can turn it into capitals.
+const HEADER = new RegExp(`(${MONTHS.join('|')})\\s(\\d{1,2}),\\s(\\d{1,2}):(\\d{2})\\s(AM|PM)(\\s-\\sCustom Match)?\\s*Obj Brut`, 'gi');
 // Four category scores, bloodpoints, match length. Thousands separators vary by language.
 const N = "(\\d[\\d.,'’\\u00a0\\u202f]*)";
 const ROW = new RegExp(`${N}\\t\\s*${N}\\t\\s*${N}\\t\\s*${N}\\t\\s*${N}\\t\\s*(\\d+:\\d{2}|-)`, 'g');
@@ -17,8 +18,9 @@ const digits = (s) => Number(s.replace(/\D/g, ''));
 
 /** The page leaves the year out; its games are recent, so it is the latest one not in the future. */
 function startTime([, month, day, hour, minute, half], now) {
-  const h = (Number(hour) % 12) + (half === 'PM' ? 12 : 0);
-  const at = (year) => new Date(year, MONTHS.indexOf(month), Number(day), h, Number(minute)).getTime();
+  const h = (Number(hour) % 12) + (half.toUpperCase() === 'PM' ? 12 : 0);
+  const index = MONTHS.findIndex((m) => m.toLowerCase() === month.toLowerCase());
+  const at = (year) => new Date(year, index, Number(day), h, Number(minute)).getTime();
   const year = new Date(now).getFullYear();
   return at(year) <= now + 86400000 ? at(year) : at(year - 1);
 }
@@ -29,7 +31,7 @@ function fromText(text, now) {
   return headers.map((header, i) => {
     const block = text.slice(header.index + header[0].length, headers[i + 1]?.index);
     const rows = [...block.matchAll(ROW)];
-    if (!rows.length) throw new Error(`Could not read the game from ${header[0].split(/\s*Obj/)[0]}. Copy the whole page and try again.`);
+    if (!rows.length) throw new Error(`Could not read the game from ${header[0].split(/\s*Obj/i)[0]}. Copy the whole page and try again.`);
     // The script always lists you first, then the other players if the game is expanded.
     const [, a, b, c, d, points, length] = rows[0];
     const last = rows[rows.length - 1];

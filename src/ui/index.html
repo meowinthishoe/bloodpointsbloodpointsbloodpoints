@@ -56,10 +56,24 @@
 </main>
 
 <footer>
+  <button id="show-changelog" class="link">What's new</button>
   <span id="version"></span>
   <span id="update-text" role="status"></span>
   <button id="update">Check for updates</button>
 </footer>
+<dialog id="news-dialog" aria-labelledby="news-title">
+  <h2 id="news-title"></h2>
+  <div id="news"></div>
+  <div class="actions"><span class="grow"></span><button id="news-close" class="primary">Close</button></div>
+</dialog>
+<dialog id="shot-dialog" aria-labelledby="shot-title">
+  <h2 id="shot-title">Add this game</h2>
+  <p id="shot-text"></p>
+  <label>Bloodpoints earned <input id="shot-points" type="number" min="0" step="1"></label>
+  <label>Finished at <input id="shot-time" type="datetime-local"></label>
+  <p id="shot-error" class="error" role="alert"></p>
+  <div class="actions"><span class="grow"></span><button id="shot-cancel">Cancel</button><button id="shot-add" class="primary">Add game</button></div>
+</dialog>
 <dialog id="import-dialog" aria-labelledby="import-title">
   <h2 id="import-title">Import games</h2>
   <p>Copy your games from the stats site in your normal browser. You don't need to sign in inside this app.</p>
@@ -68,10 +82,11 @@
   <h3>If you don't, or you want full details</h3>
   <p>Open Match History, press <kbd>F12</kbd>, choose <strong>Console</strong>, run this line, and paste below.</p>
   <div class="command"><code id="command">copy(JSON.stringify(JSON.parse(sessionStorage.REACT_QUERY_OFFLINE_CACHE).clientState.queries.filter(q =&gt; q.queryKey[0] === 'stats.match-history').flatMap(q =&gt; q.state.data || [])))</code><button id="copy-command">Copy</button></div>
-  <textarea id="paste" aria-label="Paste your match history" placeholder="Paste here" spellcheck="false"></textarea>
-  <p id="import-error" role="alert"></p>
+  <textarea id="paste" aria-label="Paste your match history or a screenshot" placeholder="Paste here. You can also paste a full-screen screenshot of the end-game scoreboard." spellcheck="false"></textarea>
+  <p id="import-error" class="error" role="alert"></p>
   <div class="actions">
-    <button id="import-file">Choose a file</button>
+    <button id="import-file">Choose a file or screenshot</button>
+    <input id="file" type="file" accept=".json,.txt,.png,.jpg,.jpeg" hidden>
     <span class="grow"></span>
     <button id="import-cancel">Cancel</button>
     <button id="import-go" class="primary">Import games</button>

@@ -22,6 +22,11 @@ test('reads your row, the year and the map from a copied page', () => {
   assert.deepEqual([c.time, c.bloodpoints], [at(2026, 11, 30, 12, 0), null]);
 });
 
+test('reads the page when the site shows dates in capitals', () => {
+  const page = PAGE.replace(/^(Jan|Dec).*$/gm, (l) => l.toUpperCase());
+  assert.deepEqual(parseImport(page, now), parseImport(PAGE, now));
+});
+
 test('pasted and synced copies of a game count once, keeping the detailed one', () => {
   const pasted = parseImport(PAGE, now);
   const synced = fromResponse([raw(at(2027, 0, 2, 0, 5, 42), 27000)]);

@@ -70,6 +70,8 @@ function renderTiles(now) {
   }
   const { unknown } = Stats.summarise(state.matches);
   if (unknown) notes.push(el('p', { className: 'warn' }, `${games(unknown)} had no bloodpoints value on the stats site, so only the game count includes ${unknown === 1 ? 'it' : 'them'}.`));
+  const bare = state.matches.filter((m) => m.source === 'screen' && !m.bonuses).length;
+  if (bare) notes.push(el('p', { className: 'warn' }, `${games(bare)} read from the scoreboard ${bare === 1 ? 'counts' : 'count'} without offerings and event bonuses, so totals could be low.`));
   $('notes').replaceChildren(...notes);
 }
 
@@ -221,7 +223,8 @@ function renderMatches() {
       el('tr', { className: 'click', onclick: () => toggle(m.id) },
         el('td', {}, el('button', { className: 'link', 'aria-expanded': String(isOpen), id: `m${m.id}` }, `${isOpen ? '▾' : '▸'} ${when(m.time)}`)),
         el('td', {}, m.me.character?.name || '–', el('span', { className: 'dim' }, m.me.role ? ` ${m.me.role}` : '')),
-        el('td', {}, m.map || '–', m.custom ? el('span', { className: 'dim' }, ' custom game, not counted') : null),
+        el('td', {}, m.map || '–', m.custom ? el('span', { className: 'dim' }, ' custom game, not counted') : null,
+          m.source === 'screen' ? el('span', { className: 'dim' }, m.bonuses ? ' from the scoreboard' : ' from the scoreboard, without bonuses') : null),
         num(duration(m.me.seconds)), num(pace === null ? '–' : full(pace)), num(full(m.bloodpoints), 'strong')),
       isOpen ? el('tr', {}, el('td', { colSpan: 6, className: 'detail' }, detail(m))) : null,
     ].filter(Boolean);
@@ -237,12 +240,14 @@ function renderSync() {
   const { status, added, message } = state.sync;
   const node = $('sync-text');
   const last = state.lastSync ? `Last synced ${when(state.lastSync)}` : '';
-  node.classList.toggle('bad', status === 'error');
+  node.classList.toggle('bad', status === 'error' || status === 'unlinked');
   if (status === 'syncing') node.textContent = 'Syncing…';
   else if (status === 'error') node.textContent = message;
   else if (status === 'ok') node.textContent = `${last}, ${added ? `${added} new` : 'nothing new'}`;
   else if (status === 'imported') node.textContent = added ? `Imported ${games(added)}` : 'Those games were already saved';
+  else if (status === 'unlinked') node.textContent = 'Your Behaviour account has no game platform linked. On the stats site, press Link Platforms, then reload the page.';
   else node.textContent = last;
+  if (state.readingScreen && status !== 'syncing') node.textContent += `${node.textContent ? ' ' : ''}Reading the scoreboard while you play.`;
   $('sync').disabled = status === 'syncing';
   $('sync').hidden = !state.linked;
 }
@@ -311,7 +316,57 @@ $('import').addEventListener('click', openImport);
 $('empty-import').addEventListener('click', openImport);
 $('import-cancel').addEventListener('click', () => $('import-dialog').close());
 $('import-go').addEventListener('click', async () => importDone(await tracker.importText($('paste').value)));
-$('import-file').addEventListener('click', async () => importDone(await tracker.importFile()));
+$('import-file').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', async () => {
+  const [file] = $('file').files;
+  $('file').value = '';
+  if (!file) return;
+  if (/\.(png|jpe?g)$/i.test(file.name)) readShot(file, file.lastModified);
+  else importDone(await tracker.importText(await file.text()));
+});
+$('paste').addEventListener('paste', (e) => {
+  const picture = [...e.clipboardData.files].find((f) => f.type.startsWith('image/'));
+  if (!picture) return;
+  e.preventDefault();
+  readShot(picture, Date.now());
+});
+
+let shot = null;
+async function readShot(file, time) {
+  $('import-error').textContent = '';
+  const read = await tracker.readScreenshot(new Uint8Array(await file.arrayBuffer()));
+  if (!read.ok) { importDone(read); return; }
+  shot = read;
+  $('import-dialog').close();
+  $('shot-text').textContent = `The scoreboard shows ${full(read.score)} for you as ${read.killer ? 'killer' : 'survivor'}. That leaves out offerings and event bonuses, so change the number if you know what you really earned.`;
+  $('shot-points').value = read.score;
+  const local = new Date(time - new Date(time).getTimezoneOffset() * 60000);
+  $('shot-time').value = local.toISOString().slice(0, 16);
+  $('shot-error').textContent = '';
+  $('shot-dialog').showModal();
+}
+$('shot-cancel').addEventListener('click', () => $('shot-dialog').close());
+$('shot-add').addEventListener('click', async () => {
+  const { ok, message } = await tracker.addGame({
+    time: new Date($('shot-time').value).getTime(),
+    bloodpoints: $('shot-points').value === '' ? null : Number($('shot-points').value),
+    score: shot.score,
+    killer: shot.killer,
+  });
+  $('shot-error').textContent = ok ? '' : message;
+  if (ok) $('shot-dialog').close();
+});
+
+function showNews(entries, title) {
+  $('news-title').textContent = title;
+  $('news').replaceChildren(...entries.flatMap((e) => [
+    el('h3', {}, `Version ${e.version}`),
+    el('ul', {}, ...e.changes.map((c) => el('li', {}, c)))]));
+  $('news-dialog').showModal();
+}
+$('news-close').addEventListener('click', () => $('news-dialog').close());
+$('show-changelog').addEventListener('click', async () => showNews(await tracker.changelog(), 'What\'s new'));
+tracker.news().then((entries) => { if (entries.length) showNews(entries, 'Bloodpoint Tracker was updated'); });
 $('copy-command').addEventListener('click', async () => {
   await navigator.clipboard.writeText($('command').textContent);
   $('copy-command').textContent = 'Copied';

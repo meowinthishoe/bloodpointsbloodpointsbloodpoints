@@ -42,6 +42,8 @@ jobs:
         if: steps.v.outputs.new == 'true'
         run: |
           npx electron-builder --win --publish never --config scripts/old-build.config.js
+          powershell -Command "Set-DisplayResolution -Width 1920 -Height 1080 -Force" || true
+          npx install-electron
           node scripts/test-update.js dist-old dist
       - name: Publish
         if: steps.v.outputs.new == 'true'
@@ -50,4 +52,4 @@ jobs:
           gh release create "${{ steps.v.outputs.tag }}" \
             dist/*.exe dist/*.exe.blockmap dist/latest.yml \
             --target "$GITHUB_SHA" --title "Bloodpoint Tracker ${{ steps.v.outputs.tag }}" \
-            --notes "To install or update by hand, download **Bloodpoint-Tracker-Setup** (.exe) below and run it. If the app is already installed, use the update button at the bottom of its window instead."
+            --notes "$(node scripts/release-notes.js)"

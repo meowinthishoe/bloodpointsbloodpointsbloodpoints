@@ -1,0 +1,54 @@
+'use strict';
+// Watches the Dead by Daylight window, and only that window, for the end-game
+// scoreboard. Pictures are read in memory and dropped; nothing is saved or sent.
+const { desktopCapturer, nativeImage, screen } = require('electron');
+const { createReader } = require('./scoreboard');
+const { createPayout } = require('./payout');
+
+const GAME = /^dead\s*by\s*daylight\s*$/i;
+const LOOK_FOR_GAME = 15 * 1000;
+const LOOK_AT_GAME = 2500;
+
+const toImage = (img) => ({ ...img.getSize(), data: img.toBitmap() });
+
+function createScreenReader({ onGame, isWanted }) {
+  let reader = null;
+  const payout = createPayout(onGame);
+  const read = async (image) => {
+    reader = reader || createReader();
+    return (await reader).read(image);
+  };
+
+  async function capture(size) {
+    const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: size });
+    return sources.find((s) => GAME.test(s.name));
+  }
+
+  async function look() {
+    if (!isWanted()) return LOOK_FOR_GAME;
+    if (!await capture({ width: 0, height: 0 })) return LOOK_FOR_GAME;
+    const { size, scaleFactor } = screen.getPrimaryDisplay();
+    const source = await capture({ width: Math.round(size.width * scaleFactor), height: Math.round(size.height * scaleFactor) });
+    if (source && !source.thumbnail.isEmpty()) {
+      payout.see({ time: Date.now(), ...await read(toImage(source.thumbnail)) });
+    }
+    return LOOK_AT_GAME;
+  }
+
+  const loop = async () => {
+    const wait = await look().catch(() => LOOK_FOR_GAME);
+    setTimeout(loop, wait);
+  };
+
+  return {
+    start: loop,
+    /** Reads one screenshot handed over by the user. */
+    readFile: (bytes) => {
+      const img = nativeImage.createFromBuffer(Buffer.from(bytes));
+      if (img.isEmpty()) throw new Error('That picture could not be opened. Use a PNG or JPG.');
+      return read(toImage(img));
+    },
+  };
+}
+
+module.exports = { createScreenReader };

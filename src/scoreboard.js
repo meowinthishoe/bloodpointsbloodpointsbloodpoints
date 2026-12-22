@@ -1,0 +1,124 @@
+'use strict';
+// Reads two numbers off a Dead by Daylight screen: your score on the end-game
+// scoreboard, and your bloodpoint balance at the top right. Anything unclear
+// comes back as null, never as a best guess.
+//
+// Positions are for a 1920x1080 screen at the game's default UI scale, and are
+// scaled by height. The scoreboard hangs off the left edge, the balance off the right.
+const path = require('node:path');
+
+const TITLE = { x: 96, y: 137, w: 134, h: 29 }; // the red word "SCOREBOARD"
+const ROWS = [0, 1, 2, 3, 4].map((i) => ({ x: 785, y: Math.round(285 + i * 120.4), w: 130, h: 58 }));
+const BALANCE = { x: 1360, y: 52, w: 362, h: 34 };
+
+/** `image` is { width, height, data } with 4 bytes per pixel, blue first (Electron's bitmap order). */
+function region(image, box, fromRight = false) {
+  const k = image.height / 1080;
+  const left = fromRight ? image.width - (1920 - box.x) * k : box.x * k;
+  return { x: Math.round(left), y: Math.round(box.y * k), w: Math.round(box.w * k), h: Math.round(box.h * k) };
+}
+
+const isRed = (r, g, b) => r > 130 && g < 70 && b < 80 && r - Math.max(g, b) > 90;
+
+function share(image, r, test) {
+  let hits = 0;
+  for (let y = r.y; y < r.y + r.h; y += 1) {
+    for (let x = r.x; x < r.x + r.w; x += 1) {
+      const i = (y * image.width + x) * 4;
+      if (test(image.data[i + 2], image.data[i + 1], image.data[i])) hits += 1;
+    }
+  }
+  return hits / (r.w * r.h);
+}
+
+const bright = (r, g, b) => Math.min(r, g, b) > 200;
+
+/** Where the balance's digits are: right of its red icon. */
+function balanceDigits(image) {
+  const r = region(image, BALANCE, true);
+  if (r.x < 0) return null;
+  const redIn = (x) => share(image, { x, y: r.y, w: 1, h: r.h }, isRed);
+  for (let x = r.x + r.w - 1; x > r.x; x -= 1) {
+    if (redIn(x) > 0.2) {
+      const w = r.x + r.w - x - 2;
+      return w > r.h ? { x: x + 2, y: r.y, w, h: r.h } : null;
+    }
+  }
+  return null;
+}
+
+/** Black text on white with a margin, as a PGM file, sized for the text reader. */
+function toPgm(image, r, threshold, textHeight) {
+  const scale = textHeight / r.h;
+  const margin = 20;
+  const w = Math.round(r.w * scale);
+  const h = Math.round(r.h * scale);
+  const out = Buffer.alloc((w + margin * 2) * (h + margin * 2), 255);
+  const level = (x, y) => {
+    const px = Math.min(Math.max(x, r.x), r.x + r.w - 1);
+    const py = Math.min(Math.max(y, r.y), r.y + r.h - 1);
+    const i = (py * image.width + px) * 4;
+    return Math.min(image.data[i], image.data[i + 1], image.data[i + 2]);
+  };
+  for (let y = 0; y < h; y += 1) {
+    for (let x = 0; x < w; x += 1) {
+      const sx = r.x + (x + 0.5) / scale - 0.5;
+      const sy = r.y + (y + 0.5) / scale - 0.5;
+      const [x0, y0] = [Math.floor(sx), Math.floor(sy)];
+      const [fx, fy] = [sx - x0, sy - y0];
+      const v = (level(x0, y0) * (1 - fx) + level(x0 + 1, y0) * fx) * (1 - fy)
+        + (level(x0, y0 + 1) * (1 - fx) + level(x0 + 1, y0 + 1) * fx) * fy;
+      const ink = Math.min(1, Math.max(0, (v - threshold + 50) / 50));
+      out[(y + margin) * (w + margin * 2) + x + margin] = Math.round(255 * (1 - ink));
+    }
+  }
+  return Buffer.concat([Buffer.from(`P5\n${w + margin * 2} ${h + margin * 2}\n255\n`), out]);
+}
+
+/** The number in a region, only when it reads the same at every contrast tried. */
+async function readNumber(image, r, textHeight, recognize) {
+  let result = null;
+  for (const threshold of [180, 200, 215]) {
+    const text = (await recognize(toPgm(image, r, threshold, textHeight))).replace(/\s/g, '');
+    if (!/^\d{1,7}$/.test(text) || (result !== null && text !== result)) return null;
+    result = text;
+  }
+  return Number(result);
+}
+
+/** Resolves to { score, killer, balance }; score and balance are null when not on screen or unclear. */
+async function readScreen(image, recognize) {
+  const none = { score: null, killer: null, balance: null };
+  if (image.height < 700 || image.width < image.height * 1.5) return none;
+
+  const digits = balanceDigits(image);
+  const balance = digits && share(image, digits, bright) > 0.05
+    ? await readNumber(image, digits, 66, recognize) : null;
+
+  const title = share(image, region(image, TITLE), isRed);
+  if (title < 0.15 || title > 0.75) return { ...none, balance };
+  // Your row is the bright one; everyone else's is dimmed.
+  const lit = ROWS.map((row, i) => ({ i, r: region(image, row) })).filter(({ r }) => share(image, r, bright) > 0.04);
+  if (lit.length !== 1) return { ...none, balance };
+  const score = await readNumber(image, lit[0].r, 87, recognize);
+  // The killer is always listed last.
+  return { score, killer: score === null ? null : lit[0].i === 4, balance };
+}
+
+/** Starts the text reader. It works offline from files shipped with the app. */
+async function createReader() {
+  const { createWorker } = require('tesseract.js');
+  const unpacked = (p) => p.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked');
+  const worker = await createWorker('eng', 1, {
+    workerPath: unpacked(require.resolve('tesseract.js/src/worker-script/node/index.js')),
+    langPath: unpacked(path.join(path.dirname(require.resolve('@tesseract.js-data/eng/package.json')), '4.0.0_best_int')),
+    cacheMethod: 'none',
+  });
+  await worker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '7' });
+  return {
+    read: (image) => readScreen(image, async (pgm) => (await worker.recognize(pgm)).data.text),
+    stop: () => worker.terminate(),
+  };
+}
+
+module.exports = { createReader };

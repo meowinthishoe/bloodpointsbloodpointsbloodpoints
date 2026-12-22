@@ -6,19 +6,33 @@ A Windows app that shows how many bloodpoints you earn in Dead by Daylight per g
 
 1. Download **Bloodpoint-Tracker-Setup-x.y.z.exe** from the [latest release](https://github.com/meowinthishoe/bloodpointsbloodpointsbloodpoints/releases/latest) and run it. The installer isn't code-signed, so Windows may warn you about it: choose **More info**, then **Run anyway**.
 2. In the app, press **Open the stats site**, and sign in with your Behaviour account.
-3. The app opens Match History for you and imports your last games (about 30). If nothing happens, open **Match History** there yourself. From then on it syncs when it starts and every 15 minutes while open, or when you press **Sync now**.
+3. The app opens Match History for you and imports your last games (about 30). If nothing happens, open **Match History** there yourself. From then on it syncs when it starts and every hour, or when you press **Sync now**. If the site says no platform is linked, press **Link Platforms** there first.
 
-To update, use the button at the bottom of the window. The app also checks for updates when it starts.
+Closing the window keeps the app running next to the clock. Right-click its icon to quit, or to have it start with Windows.
+
+The app checks for updates each time it starts, and when you press **Check for updates** at the bottom of the window. After an update it shows what changed; see also [CHANGELOG.md](CHANGELOG.md).
 
 ## Where the numbers come from
 
-Every number comes from the match history that [stats.deadbydaylight.com](https://stats.deadbydaylight.com/) sends for your account. Nothing is estimated.
+Every number comes from the match history that [stats.deadbydaylight.com](https://stats.deadbydaylight.com/) sends for your account. Nothing is estimated. These totals include offerings and event bonuses. The one exception is games read from your screen, described below.
 
 - The site only lists your most recent matches (30 at the time of writing). The app saves each one, so your history grows from the first sync onwards. Older matches can't be recovered.
 - If you play more matches between syncs than the site lists, the app warns you that some may be missing.
 - A match with no bloodpoints value shows "–" and is left out of totals. Custom matches are listed but not counted.
 - Matches count towards the day they started, in your computer's time zone. Weeks start on Monday.
 - BP per hour runs from the end of the previous match to the end of this one, and only shows when that is under an hour.
+
+## Without the stats site
+
+While the stats site isn't set up or isn't answering, the app reads your score from the end-game scoreboard instead. Leave it running, and stay on the scoreboard for about five seconds after each game.
+
+- The scoreboard leaves out offerings (cakes, streamers) and event bonuses. The app works out what you were really paid from how much your bloodpoint balance rose: the balance in the menu or lobby before the match, against the balance after it. Anything else the game pays out at the same moment, such as a finished challenge, is included.
+- If it can't measure that, for example because the app was started mid-match, it saves the plain score and marks the game "without bonuses".
+- It needs the game in fullscreen or borderless mode at a 16:9 or wider resolution, the default UI scale, and a normal five-player match. If a number is unclear it records nothing.
+- It only looks at the Dead by Daylight window. Pictures are never saved or sent. You can turn it off from the icon next to the clock.
+- When the same games arrive from the stats site later, they replace the ones read from the screen.
+
+You can also add a single game by pasting or choosing a full-screen screenshot of the scoreboard in **Import**.
 
 ## Importing without signing in to the app
 
@@ -45,4 +59,4 @@ npm start
 npm test
 ```
 
-To release a new version, raise `version` in `package.json` on the default branch. The [release workflow](.github/workflows/release.yml) builds the installer, tests installing and updating on Windows, and publishes it.
+To release a new version, add an entry to `CHANGELOG.md` and raise `version` in `package.json` on the default branch. The [release workflow](.github/workflows/release.yml) builds the installer, tests installing and updating on Windows, and publishes it.

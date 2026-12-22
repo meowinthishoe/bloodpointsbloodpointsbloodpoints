@@ -1,8 +1,9 @@
 'use strict';
 // Windows only. Installs an older build, then presses the app's own update
-// button and checks the new version really gets installed.
+// button and checks the new version really gets installed. Also checks that the
+// installed app reads the scoreboard, from a screenshot and from the game window.
 // Usage: node scripts/test-update.js <folder with old setup> <folder with new setup>
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -32,6 +33,19 @@ async function main() {
   const app = await _electron.launch({ executablePath: exe });
   const page = await app.firstWindow();
   const button = (name) => page.getByRole('button', { name, exact: true }).click({ timeout: 90000 });
+  // The packaged text reader works, offline and from the installed files.
+  await page.evaluate(() => document.getElementById('empty-import').click());
+  await page.setInputFiles('#file', path.join(__dirname, '..', 'test', 'fixtures', 'scoreboard.png'));
+  await page.getByText('The scoreboard shows 27,228').waitFor({ timeout: 60000 });
+  log('read the scoreboard screenshot');
+  await page.click('#shot-cancel');
+  // It also notices the game by itself and records the scoreboard once.
+  spawn('npx electron scripts/fake-game.js', { shell: true, stdio: 'inherit' });
+  const all = page.locator('.tile').last();
+  await all.getByText('27,228', { exact: true }).waitFor({ timeout: 70000 });
+  await page.waitForTimeout(8000);
+  assert.match(await all.innerText(), /\b1 game\b/);
+  log('read the scoreboard from the game window');
   try {
     await button('Download update'); // The app checks by itself on start.
     await button('Restart and update');

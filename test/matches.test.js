@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { fromResponse, merge: mergeGames } = require('../src/matches');
+const { addScreenGame, fromResponse, merge: mergeGames } = require('../src/matches');
 
 const merge = (saved, gaps, response) => mergeGames(saved, gaps, fromResponse(response));
 const normalise = (raw) => fromResponse([raw])[0];
@@ -44,4 +44,15 @@ test('an unknown format is an error, an empty history is not', () => {
   assert.throws(() => merge([], [], { error: 'x' }));
   assert.throws(() => merge([], [], [{ foo: 1 }]));
   assert.equal(merge([], [], []).added, 0);
+});
+
+test('a game read off the screen gives way to the same game from the stats site', () => {
+  const end = (1000 + 600) * 1000; // raw() games last 600 seconds
+  const screen = addScreenGame([], { time: end + 30000, score: 20000, killer: false, paid: null });
+  assert.equal(screen[0].bonuses, false);
+  const both = merge(screen, [], [raw(1000, 90000)]);
+  assert.deepEqual(both.matches.map((m) => m.bloodpoints), [90000]);
+  // A later game the site doesn't have yet stays.
+  const later = addScreenGame(both.matches, { time: end + 3600000, score: 5000, killer: true, paid: 15000 });
+  assert.deepEqual(later.map((m) => m.bloodpoints), [15000, 90000]);
 });

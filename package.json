@@ -1,7 +1,7 @@
 {
   "name": "bloodpoint-tracker",
   "productName": "Bloodpoint Tracker",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Tracks the bloodpoints you earn in Dead by Daylight per game, day, week and month.",
   "author": "meowinthishoe",
   "private": true,
@@ -19,7 +19,15 @@
     "appId": "io.github.meowinthishoe.bloodpointtracker",
     "files": [
       "src/**/*",
-      "package.json"
+      "build/icon.png",
+      "CHANGELOG.md",
+      "package.json",
+      "!node_modules/tesseract.js/dist/**",
+      "!node_modules/@tesseract.js-data/eng/4.0.0/**",
+      "!node_modules/tesseract.js-core/*.wasm.js",
+      "!node_modules/tesseract.js-core/tesseract-core.{js,wasm}",
+      "!node_modules/tesseract.js-core/tesseract-core-simd.{js,wasm}",
+      "!node_modules/tesseract.js-core/tesseract-core-relaxedsimd.{js,wasm}"
     ],
     "win": {
       "target": [
@@ -41,7 +49,10 @@
       "provider": "github",
       "owner": "meowinthishoe",
       "repo": "bloodpointsbloodpointsbloodpoints"
-    }
+    },
+    "asarUnpack": [
+      "node_modules/**"
+    ]
   },
   "devDependencies": {
     "electron": "^45.8.2",
@@ -49,6 +60,8 @@
     "playwright-core": "^1.66.1"
   },
   "dependencies": {
-    "electron-updater": "^6.8.11"
+    "@tesseract.js-data/eng": "^1.0.0",
+    "electron-updater": "^6.8.11",
+    "tesseract.js": "^7.0.0"
   }
 }

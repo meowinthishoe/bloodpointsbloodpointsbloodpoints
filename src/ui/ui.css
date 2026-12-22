@@ -103,7 +103,8 @@ td { padding: 9px 10px; border-bottom: 1px solid var(--grid); }
 .dim { color: var(--muted); }
 tr.click { cursor: pointer; }
 tr.click:hover td { background: var(--raised); }
-td button.link { background: none; border: 0; padding: 0; text-align: left; }
+button.link { background: none; border: 0; padding: 0; text-align: left; }
+footer .link { margin-right: auto; color: var(--muted); text-decoration: underline; }
 td.detail { padding: 4px 0 16px 10px; background: #141414; }
 .detail table { font-size: 13px; }
 .detail tr:last-child td { border-bottom: 0; }
@@ -129,9 +130,14 @@ kbd { font: inherit; color: var(--ink); background: var(--raised); border: 1px s
   display: block; width: 100%; height: 110px; margin-top: 16px; padding: 10px; resize: vertical;
   color: var(--ink); background: var(--page); border: 1px solid var(--axis); border-radius: 6px; font: 13px Consolas, monospace;
 }
-#import-error { color: var(--ink); min-height: 21px; margin: 6px 0; }
-#import-error:not(:empty)::before { content: "⚠ "; color: var(--bad); }
+dialog .error { color: var(--ink); min-height: 21px; margin: 6px 0; }
+.error:not(:empty)::before { content: "⚠ "; color: var(--bad); }
 .grow { flex: 1; }
+#news { max-height: 55vh; overflow-y: auto; margin-bottom: 16px; }
+#news ul { margin: 6px 0 0; padding-left: 20px; }
+#news li { margin-bottom: 6px; }
+dialog label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+dialog input { font: inherit; width: 230px; padding: 6px 10px; color: var(--ink); background: var(--page); border: 1px solid var(--axis); border-radius: 6px; }
 
 @media (max-width: 900px) {
   #tiles { grid-template-columns: repeat(3, 1fr); }

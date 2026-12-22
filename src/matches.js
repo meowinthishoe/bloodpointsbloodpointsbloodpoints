@@ -74,7 +74,7 @@ const minute = (m) => Math.floor(m.time / 60000);
  */
 function merge(saved, gaps, incoming) {
   const byId = new Map(saved.map((m) => [m.id, m]));
-  const byMinute = new Map(saved.map((m) => [minute(m), m]));
+  const byMinute = new Map(saved.filter((m) => m.source !== 'screen').map((m) => [minute(m), m]));
   const newestSaved = saved.reduce((a, m) => (!a || m.time > a.time ? m : a), null);
   const oldestIncoming = incoming.reduce((a, m) => (!a || m.time < a.time ? m : a), null);
   const nextGaps = [...gaps];
@@ -94,7 +94,50 @@ function merge(saved, gaps, incoming) {
     byId.set(m.id, m);
     byMinute.set(minute(m), m);
   }
-  return { matches: [...byId.values()].sort((a, b) => b.time - a.time), gaps: nextGaps, added };
+  const matches = dropScreenCopies([...byId.values()]).sort((a, b) => b.time - a.time);
+  return { matches, gaps: nextGaps, added };
 }
 
-module.exports = { fromResponse, merge };
+/** A game read off the screen. `paid` is null when bonuses couldn't be measured. */
+function fromScreen({ time, score, killer, paid }) {
+  const bloodpoints = paid ?? score;
+  return {
+    id: `s${time}`,
+    time, // when the scoreboard was seen, not when the match started
+    source: 'screen',
+    bonuses: paid !== null,
+    map: null,
+    custom: false,
+    bloodpoints,
+    me: {
+      role: killer === null ? null : killer ? 'killer' : 'survivor',
+      character: null, status: null, bloodpoints, seconds: null, scores: [],
+      perks: [], offering: null, power: null, addOns: [],
+    },
+    others: [],
+  };
+}
+
+/** Drops games read off the screen once the same game is known from the stats site. */
+function dropScreenCopies(matches) {
+  const ends = matches.filter((m) => m.source !== 'screen')
+    .map((m) => m.time + (m.me.seconds || 0) * 1000).sort((a, b) => b - a);
+  const copies = new Set();
+  for (const m of matches.filter((x) => x.source === 'screen').sort((a, b) => a.time - b.time)) {
+    // The scoreboard belongs to the latest game that had ended by then.
+    const i = ends.findIndex((end) => end <= m.time + 60000 && m.time - end < 45 * 60000);
+    if (i >= 0) {
+      ends.splice(i, 1);
+      copies.add(m);
+    }
+  }
+  return matches.filter((m) => !copies.has(m));
+}
+
+/** Saves a game read off the screen, replacing an earlier reading of it. */
+function addScreenGame(matches, game) {
+  const next = [fromScreen(game), ...matches.filter((m) => m.id !== `s${game.time}`)];
+  return dropScreenCopies(next).sort((a, b) => b.time - a.time);
+}
+
+module.exports = { fromResponse, merge, addScreenGame };

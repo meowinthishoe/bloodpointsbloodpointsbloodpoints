@@ -10,6 +10,7 @@ const HOST = new URL(HOME).host;
 // Ends in the account the site reads from: "bhvr" with cross-progression, else a
 // platform such as "steam".
 const HISTORY = /\/player-stats\/match-history\/games\/dbd\/providers\/[^/?]+/;
+const PROFILE = /^https:\/\/account-backend\.bhvr\.com\/players\/me(\?|$)/;
 const PARTITION = 'persist:dbd-stats';
 
 const userscript = fs.readFileSync(path.join(__dirname, 'vendor', 'dbd-detailed-match-history.user.js'), 'utf8');
@@ -43,7 +44,9 @@ const lookInPage = (open) => `(() => {
 })()`;
 
 /** Reports the match history that loads in `wc`. Resolves once it is listening. */
-async function watch(wc, onHistory, { opens = 0 } = {}) {
+async function watch(wc, onHistory, { opens = 0, onLinked = () => {} } = {}) {
+  const allowed = opens;
+  let linked = true;
   let last = null;
   let nextOpen = 0;
   const report = (body, page) => {
@@ -52,25 +55,36 @@ async function watch(wc, onHistory, { opens = 0 } = {}) {
     onHistory(JSON.parse(body), page);
   };
 
-  const pending = new Set();
+  const pending = new Map();
   wc.debugger.attach('1.3');
   wc.debugger.on('message', async (_e, method, p) => {
-    if (method === 'Network.responseReceived' && p.type !== 'Preflight' && p.response.status === 200 && HISTORY.test(p.response.url)) {
-      pending.add(p.requestId);
-    } else if (method === 'Network.loadingFinished' && pending.delete(p.requestId)) {
+    if (method === 'Network.responseReceived' && p.type !== 'Preflight' && p.response.status === 200 && (HISTORY.test(p.response.url) || PROFILE.test(p.response.url))) {
+      pending.set(p.requestId, PROFILE.test(p.response.url) ? 'profile' : 'history');
+    } else if (method === 'Network.loadingFinished' && pending.has(p.requestId)) {
+      const kind = pending.get(p.requestId);
+      pending.delete(p.requestId);
       try {
         const res = await wc.debugger.sendCommand('Network.getResponseBody', { requestId: p.requestId });
         const body = res.base64Encoded ? Buffer.from(res.body, 'base64').toString('utf8') : res.body;
+        if (kind === 'profile') {
+          // Only whether a game platform is linked; the rest is ignored.
+          const { accounts } = JSON.parse(body);
+          const now = !Array.isArray(accounts) || accounts.length > 0;
+          if (now && !linked) opens = allowed;
+          if (now !== linked) onLinked(now);
+          linked = now;
+          return;
+        }
         const page = new URL(wc.getURL());
         report(body, page.host === HOST ? page.href : null);
       } catch (e) {
-        if (!wc.isDestroyed()) onHistory(null, null, e);
+        if (kind === 'history' && !wc.isDestroyed()) onHistory(null, null, e);
       }
     }
   });
 
   const timer = setInterval(async () => {
-    const open = last === null && opens > 0 && Date.now() >= nextOpen && !wc.isLoading();
+    const open = last === null && linked && opens > 0 && Date.now() >= nextOpen && !wc.isLoading();
     const found = await wc.executeJavaScriptInIsolatedWorld(999, [{ code: lookInPage(open) }]).catch(() => null);
     if (found?.opened) {
       opens -= 1;
@@ -98,7 +112,7 @@ function allowPopups(wc, onHistory) {
   });
 }
 
-async function createWindow(url, { show, onHistory }) {
+async function createWindow(url, { show, onHistory, onLinked }) {
   session.fromPartition(PARTITION).setPermissionRequestHandler((_wc, _permission, done) => done(false));
   const win = new BrowserWindow({
     width: 1280, height: 860, show, autoHideMenuBar: true, backgroundColor: '#191919',
@@ -110,7 +124,7 @@ async function createWindow(url, { show, onHistory }) {
   // A new window only starts listening once it has a page. Without the blank
   // one first, the match history can arrive before anything is watching.
   await wc.loadURL('about:blank');
-  await watch(wc, onHistory, { opens: 3 });
+  await watch(wc, onHistory, { opens: 3, onLinked });
   wc.loadURL(url).catch(() => {}); // Load errors show in the window, or as a timeout.
   return win;
 }
