@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://assets.live.bhvraccount.com">
+<title>Bloodpoint Tracker</title>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<header>
+  <h1>Bloodpoint Tracker</h1>
+  <p id="sync-text" role="status"></p>
+  <div class="actions">
+    <button id="import">Import file</button>
+    <button id="open-site">Match history site</button>
+    <button id="sync" class="primary">Sync now</button>
+  </div>
+</header>
+
+<main>
+  <section id="empty" hidden>
+    <h2>No games saved yet</h2>
+    <p>Sign in to the official Dead by Daylight stats site and open <strong>Match History</strong> there. The games it lists, about your last 30, are saved here as soon as that page loads.</p>
+    <button id="sign-in" class="primary">Open the stats site</button>
+  </section>
+
+  <div id="content" hidden>
+    <section id="tiles" aria-label="Totals"></section>
+    <div id="notes"></div>
+
+    <div class="tabs" role="group" aria-label="Show totals per">
+      <button data-view="match">Game</button>
+      <button data-view="day">Day</button>
+      <button data-view="week">Week</button>
+      <button data-view="month">Month</button>
+      <button id="clear-filter" hidden></button>
+    </div>
+
+    <section class="card">
+      <div class="chart-head">
+        <h2 id="chart-title"></h2>
+        <div id="metrics" class="tabs" role="group" aria-label="Chart shows">
+          <button data-metric="bloodpoints">Bloodpoints</button>
+          <button data-metric="games">Games</button>
+        </div>
+      </div>
+      <div id="chart"></div>
+    </section>
+
+    <section class="card">
+      <table id="table"></table>
+      <button id="more" hidden>Show more games</button>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <span id="version"></span>
+  <span id="update-text" role="status"></span>
+  <button id="update">Check for updates</button>
+</footer>
+<div id="tip" role="tooltip" hidden></div>
+<script src="../stats.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

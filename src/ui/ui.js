@@ -1,0 +1,311 @@
+'use strict';
+/* global Stats, tracker */
+const $ = (id) => document.getElementById(id);
+const PAGE = 50;
+const PERIODS = {
+  day: { count: 30, title: 'per day, last 30 days', head: 'Day' },
+  week: { count: 16, title: 'per week, last 16 weeks', head: 'Week' },
+  month: { count: 12, title: 'per month, last 12 months', head: 'Month' },
+};
+
+let state = null;
+let view = 'day';
+let metric = 'bloodpoints'; // what the day, week and month charts show
+let filter = null; // { period, key, start }: only that period's games in Game view
+let shown = PAGE;
+const open = new Set();
+
+/* ---------- formatting ---------- */
+const full = (n) => (n === null ? '–' : Math.round(n).toLocaleString());
+const bp = (n) => (n === null ? 'Unknown' : `${full(n)} BP`);
+const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
+const date = (t, o) => new Date(t).toLocaleDateString(undefined, o);
+const games = (n) => `${n.toLocaleString()} ${n === 1 ? 'game' : 'games'}`;
+const when = (t) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const duration = (s) => (s === null ? '–' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
+
+function periodName(start, period) {
+  if (period === 'month') return date(start, { month: 'long', year: 'numeric' });
+  if (period === 'week') return `Week of ${date(start, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+  return date(start, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+/** Element builder. Text from the site only ever goes in as text. */
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
+    else if (k in node) node[k] = v;
+    else node.setAttribute(k, v);
+  }
+  node.append(...children.filter((c) => c !== null && c !== undefined));
+  return node;
+}
+
+/* ---------- totals ---------- */
+function tile(label, matches) {
+  const s = Stats.summarise(matches);
+  return el('div', { className: 'tile' },
+    el('span', { className: 'label' }, label),
+    el('span', { className: 'value' }, full(s.total)),
+    el('span', { className: 'games' }, s.matches ? games(s.matches) : 'No games saved'),
+    s.average === null ? null : el('span', { className: 'sub' }, `${full(s.average)} per game`));
+}
+
+function renderTiles(now) {
+  const inside = (period) => {
+    const key = Stats.periodKey(now, period);
+    return state.matches.filter((m) => Stats.periodKey(m.time, period) === key);
+  };
+  $('tiles').replaceChildren(
+    tile('Today', inside('day')),
+    tile('This week', inside('week')),
+    tile('This month', inside('month')),
+    tile('All saved games', state.matches));
+
+  const notes = [el('p', {}, `Saved history starts ${when(state.matches[state.matches.length - 1].time)}. Weeks start on Monday.`)];
+  for (const g of state.gaps.slice(-3)) {
+    notes.push(el('p', { className: 'warn' },
+      `Games between ${when(g.from)} and ${when(g.to)} may be missing. The stats site no longer listed them, so totals for those days could be low.`));
+  }
+  const { unknown } = Stats.summarise(state.matches);
+  if (unknown) notes.push(el('p', { className: 'warn' }, `${games(unknown)} had no bloodpoints value on the stats site, so only the game count includes ${unknown === 1 ? 'it' : 'them'}.`));
+  $('notes').replaceChildren(...notes);
+}
+
+/* ---------- chart ---------- */
+function niceStep(max) {
+  const rough = max / 4;
+  const mag = 10 ** Math.floor(Math.log10(rough));
+  return [1, 2, 2.5, 5, 10].map((n) => n * mag).find((n) => n >= rough);
+}
+
+function showTip(target, lines) {
+  const tip = $('tip');
+  tip.replaceChildren(el('strong', {}, lines[0]), ...lines.slice(1).map((l) => el('span', {}, l)));
+  tip.hidden = false;
+  const b = target.getBoundingClientRect();
+  const t = tip.getBoundingClientRect();
+  tip.style.left = `${Math.min(Math.max(8, b.left + b.width / 2 - t.width / 2), innerWidth - t.width - 8)}px`;
+  tip.style.top = `${Math.max(8, b.top - t.height - 6)}px`;
+}
+const hideTip = () => { $('tip').hidden = true; };
+
+function bar(fraction) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  const rect = document.createElementNS(NS, 'rect');
+  // Runs past the baseline and is clipped there: round top, square foot.
+  svg.setAttribute('aria-hidden', 'true');
+  rect.setAttribute('width', '100%');
+  rect.setAttribute('height', `${fraction * 100}%`);
+  rect.setAttribute('y', `${(1 - fraction) * 100}%`);
+  rect.setAttribute('rx', '4');
+  const foot = rect.cloneNode();
+  foot.setAttribute('height', `${fraction * 50}%`);
+  foot.setAttribute('y', `${(1 - fraction * 0.5) * 100}%`);
+  foot.setAttribute('rx', '0');
+  svg.append(rect, foot);
+  return svg;
+}
+
+function renderChart(points) {
+  hideTip();
+  const max = Math.max(0, ...points.map((p) => p.value || 0));
+  const step = max ? Math.max(1, niceStep(max)) : 0; // Values are whole numbers.
+  const top = step ? Math.ceil(max / step) * step : 1;
+  const plot = el('div', { className: 'plot' });
+  for (let v = step; step && v <= top; v += step) {
+    const line = el('div', { className: 'grid' }, el('span', {}, compact.format(v)));
+    line.style.bottom = `${(v / top) * 100}%`;
+    plot.append(line);
+  }
+  const every = Math.ceil(points.length / 8);
+  const bars = el('div', { className: 'bars' });
+  points.forEach((p, i) => {
+    const tip = () => showTip(slot, p.tip);
+    const slot = el('button', {
+      className: 'slot', 'aria-label': p.tip.join(', '), onclick: p.pick,
+      onpointerenter: tip, onpointerleave: hideTip, onfocus: tip, onblur: hideTip,
+    });
+    if (p.value) slot.append(bar(p.value / top));
+    if ((points.length - 1 - i) % every === 0) slot.append(el('span', { className: 'x' }, p.axis));
+    bars.append(slot);
+  });
+  plot.append(bars);
+  $('chart').replaceChildren(plot);
+}
+
+/* ---------- tables ---------- */
+const head = (...cells) => el('thead', {}, el('tr', {}, ...cells.map(([t, num]) => el('th', { className: num ? 'num' : '', scope: 'col' }, t))));
+const num = (value, cls = '') => el('td', { className: `num ${cls}` }, value);
+
+function show(period, key, start) {
+  view = 'match';
+  filter = { period, key, start };
+  shown = PAGE;
+  render();
+}
+
+function renderPeriods(period) {
+  const { count, title, head: name } = PERIODS[period];
+  $('chart-title').textContent = `${metric === 'games' ? 'Games' : 'Bloodpoints'} ${title}`;
+  renderChart(Stats.timeline(state.matches, period, count, Date.now()).map((p) => ({
+    value: metric === 'games' ? p.matches : p.total,
+    axis: date(p.start, period === 'month' ? { month: 'short' } : { month: 'short', day: 'numeric' }),
+    tip: p.matches
+      ? [...(metric === 'games' ? [games(p.matches), bp(p.total)] : [bp(p.total), games(p.matches)]), periodName(p.start, period)]
+      : ['No games saved', periodName(p.start, period)],
+    pick: () => { if (p.matches) show(period, p.key, p.start); },
+  })));
+  $('table').replaceChildren(
+    head([name], ['Games', 1], ['Average per game', 1], ['Bloodpoints', 1]),
+    el('tbody', {}, ...Stats.groupBy(state.matches, period).map((p) => el('tr', {
+      className: 'click', onclick: () => show(period, p.key, p.start),
+    },
+    el('td', {}, el('button', { className: 'link' }, periodName(p.start, period))),
+    num(p.matches.toLocaleString()), num(full(p.average)), num(full(p.total), 'strong')))));
+  $('more').hidden = true;
+}
+
+function icon(it) {
+  const img = el('img', { alt: it.name || '', loading: 'lazy' });
+  if (it.image) img.src = it.image.startsWith('https') ? it.image : `https://assets.live.bhvraccount.com/${it.image}`;
+  return el('span', { className: 'icon', title: it.name || '' }, img);
+}
+
+function loadout(p) {
+  const groups = [p.perks, [p.offering], [p.power, ...p.addOns]].map((g) => g.filter(Boolean)).filter((g) => g.length);
+  return el('div', { className: 'loadout' }, ...groups.flatMap((g, i) => [i ? el('span', { className: 'split' }) : null, ...g.map(icon)]));
+}
+
+function detail(m) {
+  const row = (p, you) => el('tr', {},
+    el('td', { className: you ? 'strong' : '' }, `${p.character?.name || 'Unknown character'}${you ? ' (you)' : ''}`),
+    el('td', { className: 'dim' }, p.status?.name || ''),
+    el('td', {}, loadout(p)),
+    ...[0, 1, 2, 3].map((i) => el('td', { className: 'num', title: p.scores[i]?.name || '' }, full(p.scores[i]?.value ?? null))),
+    num(duration(p.seconds)), num(full(p.bloodpoints), 'strong'));
+  const others = [...m.others].sort((a, b) => (a.role === 'killer') - (b.role === 'killer'));
+  return el('table', {},
+    head(['Player'], ['Result'], ['Loadout'], ['Obj / Brut', 1], ['Surv / Dev', 1], ['Alt / Hunt', 1], ['Bold / Sac', 1], ['Time', 1], ['Bloodpoints', 1]),
+    el('tbody', {}, row(m.me, true), ...others.map((p) => row(p, false))));
+}
+
+function toggle(id) {
+  if (!open.delete(id)) open.add(id);
+  render();
+}
+
+function renderMatches() {
+  const list = state.matches
+    .map((m, i) => ({ m, i }))
+    .filter(({ m }) => !filter || Stats.periodKey(m.time, filter.period) === filter.key);
+  const recent = list.slice(0, 30);
+  $('chart-title').textContent = filter
+    ? `Bloodpoints per game, ${periodName(filter.start, filter.period)}${list.length > 30 ? ' (latest 30)' : ''}`
+    : `Bloodpoints per game, latest ${recent.length}`;
+  renderChart(recent.map(({ m }) => ({
+    value: m.bloodpoints,
+    axis: date(m.time, { month: 'short', day: 'numeric' }),
+    tip: [bp(m.bloodpoints), when(m.time),
+      [m.me.character?.name, m.map].filter(Boolean).join(', '), m.custom ? 'Custom game, not counted' : ''].filter(Boolean),
+    pick: () => toggle(m.id),
+  })).reverse());
+
+  const rows = list.slice(0, shown).flatMap(({ m, i }) => {
+    const pace = Stats.perHour(state.matches, i, state.gaps);
+    const isOpen = open.has(m.id);
+    return [
+      el('tr', { className: 'click', onclick: () => toggle(m.id) },
+        el('td', {}, el('button', { className: 'link', 'aria-expanded': String(isOpen), id: `m${m.id}` }, `${isOpen ? '▾' : '▸'} ${when(m.time)}`)),
+        el('td', {}, m.me.character?.name || '–', el('span', { className: 'dim' }, m.me.role ? ` ${m.me.role}` : '')),
+        el('td', {}, m.map || '–', m.custom ? el('span', { className: 'dim' }, ' custom game, not counted') : null),
+        num(duration(m.me.seconds)), num(pace === null ? '–' : full(pace)), num(full(m.bloodpoints), 'strong')),
+      isOpen ? el('tr', {}, el('td', { colSpan: 6, className: 'detail' }, detail(m))) : null,
+    ].filter(Boolean);
+  });
+  $('table').replaceChildren(
+    head(['Game'], ['Character'], ['Map'], ['Time', 1], ['BP per hour', 1], ['Bloodpoints', 1]),
+    el('tbody', {}, ...rows));
+  $('more').hidden = list.length <= shown;
+}
+
+/* ---------- page ---------- */
+function renderSync() {
+  const { status, added, message } = state.sync;
+  const node = $('sync-text');
+  const last = state.lastSync ? `Last synced ${when(state.lastSync)}` : '';
+  node.classList.toggle('bad', status === 'error');
+  if (status === 'syncing') node.textContent = 'Syncing…';
+  else if (status === 'error') node.textContent = message;
+  else if (status === 'ok') node.textContent = `${last}, ${added ? `${added} new` : 'nothing new'}`;
+  else if (status === 'imported') node.textContent = added ? `Imported ${games(added)}` : 'Every game in that file was already saved';
+  else node.textContent = last;
+  $('sync').disabled = status === 'syncing';
+  $('sync').hidden = !state.linked;
+}
+
+function render() {
+  if (!state) return;
+  renderSync();
+  const any = state.matches.length > 0;
+  $('empty').hidden = any;
+  $('content').hidden = !any;
+  if (!any) return;
+  const focus = document.activeElement?.id;
+  renderTiles(Date.now());
+  for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
+  $('metrics').hidden = view === 'match';
+  for (const b of document.querySelectorAll('[data-metric]')) b.setAttribute('aria-pressed', String(b.dataset.metric === metric));
+  $('clear-filter').hidden = !(view === 'match' && filter);
+  if (filter) $('clear-filter').textContent = `${periodName(filter.start, filter.period)} ✕`;
+  if (view === 'match') renderMatches();
+  else renderPeriods(view);
+  if (focus) $(focus)?.focus({ preventScroll: true });
+}
+
+function renderUpdate(u) {
+  const views = {
+    idle: ['', 'Check for updates', tracker.checkUpdate],
+    dev: ['Updates only work in the installed app.', 'Check for updates', tracker.checkUpdate],
+    checking: ['Checking…', 'Check for updates', null],
+    current: ['You have the latest version.', 'Check for updates', tracker.checkUpdate],
+    available: [`Version ${u.next} is available.`, 'Download update', tracker.downloadUpdate],
+    downloading: [`Downloading ${u.percent}%`, 'Download update', null],
+    ready: [`Version ${u.next} is ready.`, 'Restart and update', tracker.installUpdate],
+    error: [`Update failed: ${u.message}`, 'Try again', tracker.checkUpdate],
+  };
+  const [text, label, action] = views[u.status];
+  $('version').textContent = `Version ${u.version}`;
+  $('update-text').textContent = text;
+  $('update-text').classList.toggle('bad', u.status === 'error');
+  $('update').textContent = label;
+  $('update').disabled = !action;
+  $('update').classList.toggle('primary', u.status === 'available' || u.status === 'ready');
+  $('update').onclick = action && (() => action());
+}
+
+for (const b of document.querySelectorAll('[data-view]')) {
+  b.addEventListener('click', () => { view = b.dataset.view; filter = null; shown = PAGE; render(); });
+}
+for (const b of document.querySelectorAll('[data-metric]')) {
+  b.addEventListener('click', () => { metric = b.dataset.metric; render(); });
+}
+$('clear-filter').addEventListener('click', () => { filter = null; shown = PAGE; render(); });
+$('more').addEventListener('click', () => { shown += PAGE; render(); });
+$('sync').addEventListener('click', () => tracker.sync());
+$('import').addEventListener('click', () => tracker.importFile());
+$('open-site').addEventListener('click', () => tracker.openSite());
+$('sign-in').addEventListener('click', () => tracker.openSite());
+
+tracker.onState((s) => { state = s; render(); });
+tracker.onUpdate(renderUpdate);
+tracker.state().then((s) => { state = s; render(); });
+tracker.updateState().then(renderUpdate);
+// Keeps "Today" honest when the app stays open past midnight.
+let day = Stats.periodKey(Date.now(), 'day');
+setInterval(() => {
+  const now = Stats.periodKey(Date.now(), 'day');
+  if (now !== day) { day = now; render(); }
+}, 60000);

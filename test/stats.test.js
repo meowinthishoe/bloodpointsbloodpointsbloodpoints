@@ -1,0 +1,43 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { periodKey, summarise, groupBy, timeline, perHour } = require('../src/stats');
+
+const at = (...a) => new Date(...a).getTime();
+
+test('weeks start on Monday and cross month and year ends', () => {
+  assert.equal(periodKey(at(2026, 11, 21, 0, 0), 'week'), '2026-12-21'); // Monday
+  assert.equal(periodKey(at(2026, 11, 27, 23, 59), 'week'), '2026-12-21'); // Sunday
+  assert.equal(periodKey(at(2027, 0, 2, 12), 'week'), '2026-12-28');
+});
+
+test('days and months use local time', () => {
+  assert.equal(periodKey(at(2026, 0, 5, 23, 59), 'day'), '2026-01-05');
+  assert.equal(periodKey(at(2026, 0, 31, 23, 59), 'month'), '2026-01-01');
+});
+
+test('missing is unknown, a real 0 counts, custom matches do not', () => {
+  const s = summarise([{ bloodpoints: 30000 }, { bloodpoints: null }, { bloodpoints: 0 }, { bloodpoints: 9999, custom: true }]);
+  assert.deepEqual(s, { matches: 3, unknown: 1, total: 30000, average: 15000 });
+  assert.equal(summarise([{ bloodpoints: null }]).total, null);
+});
+
+test('tables skip empty periods, the timeline keeps them without a total', () => {
+  const m = [
+    { time: at(2026, 11, 1, 10), bloodpoints: 1 },
+    { time: at(2026, 11, 3, 10), bloodpoints: 2 },
+    { time: at(2026, 11, 3, 11), bloodpoints: 3 },
+  ];
+  assert.deepEqual(groupBy(m, 'day').map((x) => [x.key, x.total]), [['2026-12-03', 5], ['2026-12-01', 1]]);
+  assert.deepEqual(timeline(m, 'day', 3, at(2026, 11, 3, 23)).map((x) => x.total), [1, null, 5]);
+  assert.deepEqual(timeline(m, 'month', 2, at(2026, 11, 31)).map((x) => x.key), ['2026-11-01', '2026-12-01']);
+});
+
+test('per hour runs from match end to match end, under an hour only', () => {
+  const m = (min, seconds, bloodpoints) => ({ time: min * 60000, bloodpoints, me: { seconds } });
+  const list = [m(200, 600, 5), m(30, 600, 30000), m(0, 600, 1)];
+  assert.equal(perHour(list, 1), 60000);
+  assert.equal(perHour(list, 0), null);
+  assert.equal(perHour(list, 2), null);
+  assert.equal(perHour(list, 1, [{ from: 0, to: 30 * 60000 }]), null);
+});

@@ -1,0 +1,54 @@
+{
+  "name": "bloodpoint-tracker",
+  "productName": "Bloodpoint Tracker",
+  "version": "1.0.0",
+  "description": "Tracks the bloodpoints you earn in Dead by Daylight per game, day, week and month.",
+  "author": "meowinthishoe",
+  "private": true,
+  "main": "src/main.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/meowinthishoe/bloodpointsbloodpointsbloodpoints.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "dist": "electron-builder --win --publish never"
+  },
+  "build": {
+    "appId": "io.github.meowinthishoe.bloodpointtracker",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Bloodpoint-Tracker-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "meowinthishoe",
+      "repo": "bloodpointsbloodpointsbloodpoints"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}
