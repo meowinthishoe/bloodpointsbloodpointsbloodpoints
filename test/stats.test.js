@@ -41,3 +41,16 @@ test('per hour runs from match end to match end, under an hour only', () => {
   assert.equal(perHour(list, 2), null);
   assert.equal(perHour(list, 1, [{ from: 0, to: 30 * 60000 }]), null);
 });
+
+test('the whole history picks a readable bucket and starts at the first game', () => {
+  const { bests, byCharacter, fullTimeline } = require('../src/stats');
+  const m = (time, bloodpoints, name, custom) => ({ time, bloodpoints, custom, me: { role: 'survivor', character: name && { name } } });
+  const now = at(2026, 11, 22, 12);
+  const list = [m(now, 5, 'A'), m(at(2026, 11, 20, 9), 7, 'B'), m(at(2026, 11, 20, 10), 1, 'A'), m(at(2026, 11, 19), 99, 'B', true)];
+  assert.deepEqual([fullTimeline(list, now).period, fullTimeline(list, now).points.length], ['day', 4]);
+  assert.equal(fullTimeline([m(at(2026, 8, 1), 1)], now).period, 'week');
+  assert.equal(fullTimeline([m(at(2024, 0, 31), 1)], now).points[0].key, '2024-01-01');
+  assert.deepEqual([bests(list).game.bloodpoints, bests(list).day.total], [7, 8]);
+  assert.deepEqual([bests([m(now, null)]).game, bests([]).day], [null, null]);
+  assert.deepEqual(byCharacter(list).map((c) => [c.name, c.matches, c.total]), [['A', 2, 6], ['B', 1, 7]]);
+});

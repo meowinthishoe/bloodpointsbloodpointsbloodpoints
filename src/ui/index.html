@@ -2,12 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://assets.live.bhvraccount.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://assets.live.bhvraccount.com">
 <title>Bloodpoint Tracker</title>
 <link rel="stylesheet" href="ui.css">
 </head>
 <body>
 <header>
+  <svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 40C256 40 104 218 104 324a152 152 0 0 0 304 0C408 218 256 40 256 40Z"/><path class="bars" d="M188 330h32v66h-32zM240 286h32v110h-32zM292 242h32v154h-32z"/></svg>
   <h1>Bloodpoint Tracker</h1>
   <p id="sync-text" role="status"></p>
   <div class="actions">
@@ -29,18 +30,19 @@
     <section id="tiles" aria-label="Totals"></section>
     <div id="notes"></div>
 
-    <div class="tabs" role="group" aria-label="Show totals per">
+    <div id="views" class="tabs" role="group" aria-label="Show totals per">
       <button data-view="match">Game</button>
       <button data-view="day">Day</button>
       <button data-view="week">Week</button>
       <button data-view="month">Month</button>
+      <button data-view="all">All</button>
       <button id="clear-filter" hidden></button>
     </div>
 
     <section class="card">
       <div class="chart-head">
         <h2 id="chart-title"></h2>
-        <div id="metrics" class="tabs" role="group" aria-label="Chart shows">
+        <div id="metrics" class="switch" role="group" aria-label="Chart shows">
           <button data-metric="bloodpoints">Bloodpoints</button>
           <button data-metric="games">Games</button>
         </div>
@@ -48,7 +50,10 @@
       <div id="chart"></div>
     </section>
 
+    <section id="bests" aria-label="Your records" hidden></section>
+
     <section class="card">
+      <h2 id="table-title" hidden>By character</h2>
       <table id="table"></table>
       <button id="more" hidden>Show more games</button>
     </section>

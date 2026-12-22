@@ -77,5 +77,37 @@
     return hours > 0 && hours < 1 ? Math.round(m.bloodpoints / hours) : null;
   }
 
-  return { periodStart, periodKey, summarise, groupBy, timeline, perHour };
+  /** Everything from the first game to `now`, by day, week or month so it stays readable. */
+  function fullTimeline(matches, now) {
+    const first = Math.min(...matches.map((m) => m.time));
+    const count = (period) => {
+      let n = 1;
+      while (periodStart(now, period, 1 - n).getTime() > first) n += 1;
+      return n;
+    };
+    const period = count('month') > 18 ? 'month' : count('day') > 45 ? 'week' : 'day';
+    return { period, points: timeline(matches, period, count(period), now) };
+  }
+
+  /** The best single game and best day, or null before any bloodpoints are known. */
+  function bests(matches) {
+    const known = matches.filter((m) => !m.custom && Number.isFinite(m.bloodpoints));
+    const top = (list, value) => list.reduce((a, x) => (!a || value(x) > value(a) ? x : a), null);
+    return { game: top(known, (m) => m.bloodpoints), day: top(groupBy(known, 'day'), (d) => d.total) };
+  }
+
+  /** Totals per character played, most games first. Games without a known character are left out. */
+  function byCharacter(matches) {
+    const groups = new Map();
+    for (const m of matches) {
+      const name = m.me.character?.name;
+      if (!name || m.custom) continue;
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(m);
+    }
+    return [...groups].map(([name, list]) => ({ name, role: list[0].me.role, character: list[0].me.character, ...summarise(list) }))
+      .sort((a, b) => b.matches - a.matches || (b.total || 0) - (a.total || 0));
+  }
+
+  return { periodStart, periodKey, summarise, groupBy, timeline, fullTimeline, bests, byCharacter, perHour };
 });

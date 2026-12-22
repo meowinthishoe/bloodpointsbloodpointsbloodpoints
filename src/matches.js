@@ -49,6 +49,7 @@ function normalise(raw) {
     id: String(start),
     time: start * 1000,
     map: text(raw.matchStat.map?.name),
+    mapImage: text(raw.matchStat.map?.image?.path),
     custom: raw.matchStat.isCustomMatch === true,
     bloodpoints: me.bloodpoints,
     me,

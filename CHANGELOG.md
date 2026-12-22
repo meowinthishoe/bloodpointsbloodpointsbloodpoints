@@ -1,6 +1,9 @@
 # Changelog
 
 ## 1.3.0
+- New look, with character portraits and map pictures from the stats site. Games you saved before this version get their map picture if they're still in your last 30.
+- New All tab: your whole saved history in one chart, your best game and best day, survivor and killer averages, and totals for each character.
+- Each game shows its four score categories as small meters. Gold means you maxed that category out at 10,000.
 - When the stats site isn't available, the app reads the end-game scoreboard while you play. It works out cakes, streamers and event bonuses from how much your bloodpoint balance went up.
 - You can add a game from a screenshot of the scoreboard: choose the file in Import, or paste it there.
 - This list of changes now pops up after each update. You can also open it from the bottom of the window.

@@ -150,10 +150,9 @@ function show(period, key, start) {
   render();
 }
 
-function renderPeriods(period) {
-  const { count, title, head: name } = PERIODS[period];
+function renderTimeline(points, period, title) {
   $('chart-title').textContent = `${metric === 'games' ? 'Games' : 'Bloodpoints'} ${title}`;
-  renderChart(Stats.timeline(state.matches, period, count, Date.now()).map((p) => ({
+  renderChart(points.map((p) => ({
     value: metric === 'games' ? p.matches : p.total,
     axis: date(p.start, period === 'month' ? { month: 'short' } : { month: 'short', day: 'numeric' }),
     tip: p.matches
@@ -161,34 +160,76 @@ function renderPeriods(period) {
       : ['No games saved', periodName(p.start, period)],
     pick: () => { if (p.matches) show(period, p.key, p.start); },
   })));
+}
+
+function renderAll() {
+  const { period, points } = Stats.fullTimeline(state.matches, Date.now());
+  renderTimeline(points, period, `per ${period}, all saved games`);
+
+  const { game, day } = Stats.bests(state.matches);
+  const roles = ['survivor', 'killer'].map((role) => [role, Stats.summarise(state.matches.filter((m) => m.me.role === role))]);
+  const card = (label, value, sub, pick) => el(pick ? 'button' : 'div', { className: 'best', onclick: pick },
+    el('span', { className: 'label' }, label), el('span', { className: 'value' }, value), el('span', { className: 'sub' }, sub));
+  $('bests').replaceChildren(...[
+    game && card('Best game', full(game.bloodpoints), [game.me.character?.name, when(game.time)].filter(Boolean).join(', '),
+      () => { open.add(game.id); show('day', Stats.periodKey(game.time, 'day'), Stats.periodStart(game.time, 'day').getTime()); }),
+    day && card('Best day', full(day.total), `${periodName(day.start, 'day')}, ${games(day.matches)}`, () => show('day', day.key, day.start)),
+    ...roles.map(([role, r]) => r.matches && card(`As ${role}`, games(r.matches), r.average === null ? '' : `${full(r.average)} per game`)),
+  ].filter(Boolean));
+
+  $('table').replaceChildren(
+    head(['Character'], ['Games', 1], ['Average per game', 1], ['Bloodpoints', 1]),
+    el('tbody', {}, ...Stats.byCharacter(state.matches).map((c) => el('tr', {},
+      el('td', {}, el('div', { className: 'who' }, portrait(c.character, c.role), el('span', { className: 'strong' }, c.name), el('span', { className: 'dim' }, c.role || ''))),
+      num(c.matches.toLocaleString()), num(full(c.average)), num(full(c.total), 'points')))));
+  $('more').hidden = true;
+}
+
+function renderPeriods(period) {
+  const { count, title, head: name } = PERIODS[period];
+  renderTimeline(Stats.timeline(state.matches, period, count, Date.now()), period, title);
   $('table').replaceChildren(
     head([name], ['Games', 1], ['Average per game', 1], ['Bloodpoints', 1]),
     el('tbody', {}, ...Stats.groupBy(state.matches, period).map((p) => el('tr', {
       className: 'click', onclick: () => show(period, p.key, p.start),
     },
     el('td', {}, el('button', { className: 'link' }, periodName(p.start, period))),
-    num(p.matches.toLocaleString()), num(full(p.average)), num(full(p.total), 'strong')))));
+    num(p.matches.toLocaleString()), num(full(p.average)), num(full(p.total), 'points')))));
   $('more').hidden = true;
 }
 
-function icon(it) {
-  const img = el('img', { alt: it.name || '', loading: 'lazy' });
-  if (it.image) img.src = it.image.startsWith('https') ? it.image : `https://assets.live.bhvraccount.com/${it.image}`;
-  return el('span', { className: 'icon', title: it.name || '' }, img);
+/** A picture from the stats site. It disappears quietly when it can't load. */
+function picture(path, alt = '') {
+  const img = el('img', { alt, loading: 'lazy', onerror: () => img.remove() });
+  if (path) img.src = path.startsWith('https') ? path : `https://assets.live.bhvraccount.com/${path}`;
+  return path ? img : null;
+}
+const icon = (kind) => (it) => el('span', { className: `icon ${kind}`, title: it.name || '' }, picture(it.image, it.name || ''));
+const portrait = (character, role) => el('span', { className: `portrait ${role || ''}` }, picture(character?.image));
+
+/** Four small meters, one per score category. Each category tops out at 10,000. */
+function meters(scores) {
+  if (!scores.length) return null;
+  return el('div', { className: 'meters' }, ...scores.map((s) => {
+    const fill = el('i', { className: s.value >= 10000 ? 'full' : '' });
+    fill.style.width = `${Math.min(100, (s.value || 0) / 100)}%`;
+    return el('span', { title: `${s.name ? `${s.name}: ` : ''}${full(s.value)}` }, fill);
+  }));
 }
 
 function loadout(p) {
-  const groups = [p.perks, [p.offering], [p.power, ...p.addOns]].map((g) => g.filter(Boolean)).filter((g) => g.length);
-  return el('div', { className: 'loadout' }, ...groups.flatMap((g, i) => [i ? el('span', { className: 'split' }) : null, ...g.map(icon)]));
+  const groups = [['perk', p.perks], ['offering', [p.offering]], ['item', [p.power, ...p.addOns]]]
+    .map(([kind, list]) => list.filter(Boolean).map(icon(kind))).filter((g) => g.length);
+  return el('div', { className: 'loadout' }, ...groups.flatMap((g, i) => [i ? el('span', { className: 'split' }) : null, ...g]));
 }
 
 function detail(m) {
-  const row = (p, you) => el('tr', {},
-    el('td', { className: you ? 'strong' : '' }, `${p.character?.name || 'Unknown character'}${you ? ' (you)' : ''}`),
+  const row = (p, you) => el('tr', { className: `${p.role || ''} ${you ? 'you' : ''}` },
+    el('td', {}, el('div', { className: 'who' }, portrait(p.character, p.role), el('span', { className: you ? 'strong' : '' }, `${p.character?.name || 'Unknown character'}${you ? ' (you)' : ''}`))),
     el('td', { className: 'dim' }, p.status?.name || ''),
     el('td', {}, loadout(p)),
-    ...[0, 1, 2, 3].map((i) => el('td', { className: 'num', title: p.scores[i]?.name || '' }, full(p.scores[i]?.value ?? null))),
-    num(duration(p.seconds)), num(full(p.bloodpoints), 'strong'));
+    ...[0, 1, 2, 3].map((i) => el('td', { className: `num ${p.scores[i]?.value >= 10000 ? 'gold' : ''}`, title: p.scores[i]?.name || '' }, full(p.scores[i]?.value ?? null))),
+    num(duration(p.seconds)), num(full(p.bloodpoints), 'points'));
   const others = [...m.others].sort((a, b) => (a.role === 'killer') - (b.role === 'killer'));
   return el('table', {},
     head(['Player'], ['Result'], ['Loadout'], ['Obj / Brut', 1], ['Surv / Dev', 1], ['Alt / Hunt', 1], ['Bold / Sac', 1], ['Time', 1], ['Bloodpoints', 1]),
@@ -220,17 +261,22 @@ function renderMatches() {
     const pace = Stats.perHour(state.matches, i, state.gaps);
     const isOpen = open.has(m.id);
     return [
-      el('tr', { className: 'click', onclick: () => toggle(m.id) },
-        el('td', {}, el('button', { className: 'link', 'aria-expanded': String(isOpen), id: `m${m.id}` }, `${isOpen ? '▾' : '▸'} ${when(m.time)}`)),
-        el('td', {}, m.me.character?.name || '–', el('span', { className: 'dim' }, m.me.role ? ` ${m.me.role}` : '')),
-        el('td', {}, m.map || '–', m.custom ? el('span', { className: 'dim' }, ' custom game, not counted') : null,
-          m.source === 'screen' ? el('span', { className: 'dim' }, m.bonuses ? ' from the scoreboard' : ' from the scoreboard, without bonuses') : null),
-        num(duration(m.me.seconds)), num(pace === null ? '–' : full(pace)), num(full(m.bloodpoints), 'strong')),
+      el('tr', { className: `click game ${isOpen ? 'open' : ''}`, onclick: () => toggle(m.id) },
+        el('td', {}, el('div', { className: 'who' }, portrait(m.me.character, m.me.role),
+          el('div', {},
+            el('button', { className: 'link strong', 'aria-expanded': String(isOpen), id: `m${m.id}` }, m.me.character?.name || when(m.time)),
+            el('div', { className: 'dim' }, [m.me.character ? when(m.time) : null, m.me.role].filter(Boolean).join(', '))))),
+        el('td', {}, el('div', { className: 'who' }, el('span', { className: 'map' }, picture(m.mapImage)),
+          el('div', {}, m.map || (m.source === 'screen' ? 'From the scoreboard' : '–'),
+            m.custom ? el('div', { className: 'dim' }, 'Custom game, not counted') : null,
+            m.source === 'screen' && !m.bonuses ? el('div', { className: 'dim' }, 'Without bonuses') : null))),
+        el('td', {}, meters(m.me.scores)),
+        num(duration(m.me.seconds)), num(pace === null ? '–' : full(pace)), num(full(m.bloodpoints), 'points')),
       isOpen ? el('tr', {}, el('td', { colSpan: 6, className: 'detail' }, detail(m))) : null,
     ].filter(Boolean);
   });
   $('table').replaceChildren(
-    head(['Game'], ['Character'], ['Map'], ['Time', 1], ['BP per hour', 1], ['Bloodpoints', 1]),
+    head(['Game'], ['Map'], ['Scores'], ['Time', 1], ['BP per hour', 1], ['Bloodpoints', 1]),
     el('tbody', {}, ...rows));
   $('more').hidden = list.length <= shown;
 }
@@ -266,7 +312,11 @@ function render() {
   for (const b of document.querySelectorAll('[data-metric]')) b.setAttribute('aria-pressed', String(b.dataset.metric === metric));
   $('clear-filter').hidden = !(view === 'match' && filter);
   if (filter) $('clear-filter').textContent = `${periodName(filter.start, filter.period)} ✕`;
+  $('bests').hidden = view !== 'all';
+  $('table-title').hidden = view !== 'all';
+  $('chart').classList.toggle('games', view !== 'match' && metric === 'games');
   if (view === 'match') renderMatches();
+  else if (view === 'all') renderAll();
   else renderPeriods(view);
   if (focus) $(focus)?.focus({ preventScroll: true });
 }

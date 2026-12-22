@@ -42,7 +42,22 @@ async function main() {
   // It also notices the game by itself and records the scoreboard once.
   spawn('npx electron scripts/fake-game.js', { shell: true, stdio: 'inherit' });
   const all = page.locator('.tile').last();
-  await all.getByText('27,228', { exact: true }).waitFor({ timeout: 70000 });
+  try {
+    await all.getByText('27,228', { exact: true }).waitFor({ timeout: 50000 });
+  } catch (e) {
+    log('what the app can see:', JSON.stringify(await app.evaluate(async ({ desktopCapturer, screen }) => {
+      const list = async (types, size) => (await desktopCapturer.getSources({ types, thumbnailSize: size })).map((s) => {
+        const { width, height } = s.thumbnail.getSize();
+        const data = s.thumbnail.toBitmap();
+        const at = (x, y) => [...data.subarray((Math.round(y * height) * width + Math.round(x * width)) * 4).subarray(0, 4)];
+        // The red title, your score's row and the balance, as fractions of the screen.
+        return { name: s.name, width, height, pixels: width ? [at(0.06, 0.14), at(0.44, 0.29), at(0.87, 0.063)] : null };
+      });
+      const { size, scaleFactor } = screen.getPrimaryDisplay();
+      return { size, scaleFactor, names: await list(['window'], { width: 0, height: 0 }), windows: await list(['window'], size), screens: await list(['screen'], size) };
+    })));
+    throw e;
+  }
   await page.waitForTimeout(8000);
   assert.match(await all.innerText(), /\b1 game\b/);
   log('read the scoreboard from the game window');

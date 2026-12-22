@@ -45,7 +45,7 @@ Games you already have aren't counted twice, and syncing later fills in the deta
 
 ## Your data
 
-Your matches are stored only on your computer, in `%APPDATA%\bloodpoint-tracker\matches.json`. The app never sees your password; you type it into the official site.
+The app loads character, perk and map pictures from the stats site's picture server. Your matches are stored only on your computer, in `%APPDATA%\bloodpoint-tracker\matches.json`. The app never sees your password; you type it into the official site.
 
 ## Credits
 
