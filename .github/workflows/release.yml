@@ -41,8 +41,7 @@ jobs:
       - name: Check that installing and the update button work
         if: steps.v.outputs.new == 'true'
         run: |
-          npx electron-builder --win --publish never -c.extraMetadata.version=0.0.1 \
-            -c.directories.output=dist-old -c.publish.provider=generic -c.publish.url=http://localhost:8099
+          npx electron-builder --win --publish never --config scripts/old-build.config.js
           node scripts/test-update.js dist-old dist
       - name: Publish
         if: steps.v.outputs.new == 'true'
