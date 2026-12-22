@@ -74,10 +74,11 @@ function renderTiles(now) {
 }
 
 /* ---------- chart ---------- */
+/** Gridline spacing. Whole numbers only: there is no half a game. */
 function niceStep(max) {
   const rough = max / 4;
   const mag = 10 ** Math.floor(Math.log10(rough));
-  return [1, 2, 2.5, 5, 10].map((n) => n * mag).find((n) => n >= rough);
+  return [1, 2, 2.5, 5, 10].map((n) => n * mag).find((n) => n >= rough && Number.isInteger(n));
 }
 
 function showTip(target, lines) {
@@ -112,7 +113,7 @@ function bar(fraction) {
 function renderChart(points) {
   hideTip();
   const max = Math.max(0, ...points.map((p) => p.value || 0));
-  const step = max ? Math.max(1, niceStep(max)) : 0; // Values are whole numbers.
+  const step = max ? niceStep(max) : 0;
   const top = step ? Math.ceil(max / step) * step : 1;
   const plot = el('div', { className: 'plot' });
   for (let v = step; step && v <= top; v += step) {
