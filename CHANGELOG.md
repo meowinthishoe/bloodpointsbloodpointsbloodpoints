@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0
+- Games now show up as soon as they end: the app always reads the end-game scoreboard while you play, not only when the stats site is unavailable. Stay on the scoreboard for about five seconds.
+- Each sync cross-checks those games. The stats site's version replaces the one from your screen, so nothing counts twice. Open a game to see whether both numbers agreed.
+- You can turn scoreboard reading off by right-clicking the icon next to the clock.
+
 ## 1.3.0
 - New look, with character portraits and map pictures from the stats site. Games you saved before this version get their map picture if they're still in your last 30.
 - New All tab: your whole saved history in one chart, your best game and best day, survivor and killer averages, and totals for each character.

@@ -22,15 +22,15 @@ Every number comes from the match history that [stats.deadbydaylight.com](https:
 - Matches count towards the day they started, in your computer's time zone. Weeks start on Monday.
 - BP per hour runs from the end of the previous match to the end of this one, and only shows when that is under an hour.
 
-## Without the stats site
+## Reading the scoreboard
 
-While the stats site isn't set up or isn't answering, the app reads your score from the end-game scoreboard instead. Leave it running, and stay on the scoreboard for about five seconds after each game.
+The app also reads your score from the end-game scoreboard, so a game shows up as soon as it ends instead of at the next sync. It works without the stats site too. Leave it running, and stay on the scoreboard for about five seconds after each game.
 
 - The scoreboard leaves out offerings (cakes, streamers) and event bonuses. The app works out what you were really paid from how much your bloodpoint balance rose: the balance in the menu or lobby before the match, against the balance after it. Anything else the game pays out at the same moment, such as a finished challenge, is included.
 - If it can't measure that, for example because the app was started mid-match, it saves the plain score and marks the game "without bonuses".
 - It needs the game in fullscreen or borderless mode at a 16:9 or wider resolution, the default UI scale, and a normal five-player match. If a number is unclear it records nothing.
 - It only looks at the Dead by Daylight window. Pictures are never saved or sent. You can turn it off from the icon next to the clock.
-- When the same games arrive from the stats site later, they replace the ones read from the screen.
+- When the same game arrives from the stats site, the site's version replaces the one read from the screen, so it counts once. Open the game to see whether both numbers agreed. Games are paired by score and by when they ended.
 
 You can also add a single game by pasting or choosing a full-screen screenshot of the scoreboard in **Import**.
 

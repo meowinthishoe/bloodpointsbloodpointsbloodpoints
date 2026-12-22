@@ -76,7 +76,9 @@ const minute = (m) => Math.floor(m.time / 60000);
 function merge(saved, gaps, incoming) {
   const byId = new Map(saved.map((m) => [m.id, m]));
   const byMinute = new Map(saved.filter((m) => m.source !== 'screen').map((m) => [minute(m), m]));
-  const newestSaved = saved.reduce((a, m) => (!a || m.time > a.time ? m : a), null);
+  // Games read off the screen don't prove that nothing was missed around them.
+  const known = saved.filter((m) => m.source !== 'screen');
+  const newestSaved = (known.length ? known : saved).reduce((a, m) => (!a || m.time > a.time ? m : a), null);
   const oldestIncoming = incoming.reduce((a, m) => (!a || m.time < a.time ? m : a), null);
   const nextGaps = [...gaps];
   if (newestSaved && oldestIncoming && minute(oldestIncoming) > minute(newestSaved)) {
@@ -92,11 +94,13 @@ function merge(saved, gaps, incoming) {
     if (old && m.bloodpoints === null && old.bloodpoints !== null) continue;
     if (old) byId.delete(old.id);
     else added += 1;
-    byId.set(m.id, m);
-    byMinute.set(minute(m), m);
+    const next = old?.screen ? { ...m, screen: old.screen } : m;
+    byId.set(m.id, next);
+    byMinute.set(minute(m), next);
   }
-  const matches = dropScreenCopies([...byId.values()]).sort((a, b) => b.time - a.time);
-  return { matches, gaps: nextGaps, added };
+  const { matches, pairs } = pairScreenGames([...byId.values()]);
+  // A game that was already read off the screen isn't new.
+  return { matches: matches.sort((a, b) => b.time - a.time), gaps: nextGaps, added: Math.max(0, added - pairs) };
 }
 
 /** A game read off the screen. `paid` is null when bonuses couldn't be measured. */
@@ -107,6 +111,7 @@ function fromScreen({ time, score, killer, paid }) {
     time, // when the scoreboard was seen, not when the match started
     source: 'screen',
     bonuses: paid !== null,
+    score,
     map: null,
     custom: false,
     bloodpoints,
@@ -119,26 +124,51 @@ function fromScreen({ time, score, killer, paid }) {
   };
 }
 
-/** Drops games read off the screen once the same game is known from the stats site. */
-function dropScreenCopies(matches) {
-  const ends = matches.filter((m) => m.source !== 'screen')
-    .map((m) => m.time + (m.me.seconds || 0) * 1000).sort((a, b) => b - a);
-  const copies = new Set();
-  for (const m of matches.filter((x) => x.source === 'screen').sort((a, b) => a.time - b.time)) {
-    // The scoreboard belongs to the latest game that had ended by then.
-    const i = ends.findIndex((end) => end <= m.time + 60000 && m.time - end < 45 * 60000);
-    if (i >= 0) {
-      ends.splice(i, 1);
-      copies.add(m);
-    }
+/** The scoreboard's score for a game from the stats site, or null when a category is missing. */
+function siteScore(m) {
+  const values = m.me.scores.map((s) => s.value);
+  return values.length && !values.includes(null) ? values.reduce((a, b) => a + b, 0) : null;
+}
+
+const endOf = (m) => m.time + (m.me.seconds || 0) * 1000;
+
+/**
+ * Pairs games read off the screen with the same games from the stats site. The
+ * site's version is kept and remembers the reading in `screen`, so neither can
+ * be paired twice. A game the site doesn't have yet stays as it was read.
+ */
+function pairScreenGames(matches) {
+  const fromSite = matches.filter((m) => m.source !== 'screen');
+  const newest = Math.max(0, ...fromSite.map((m) => m.time));
+  const paired = new Map();
+  const drop = new Set();
+  for (const s of matches.filter((m) => m.source === 'screen').sort((a, b) => a.time - b.time)) {
+    // 1.3.0 didn't save the score apart from the total.
+    const score = s.score ?? (s.bonuses ? null : s.bloodpoints);
+    const near = fromSite
+      .filter((m) => !m.screen && !paired.has(m) && s.time - endOf(m) >= -60000 && s.time - endOf(m) < 45 * 60000)
+      .sort((a, b) => endOf(b) - endOf(a));
+    const same = near.find((m) => score !== null && siteScore(m) === score)
+      || near.find((m) => s.time - endOf(m) < 3 * 60000)
+      // The site already lists a later game, so it must list this one too.
+      || (newest > s.time ? near[0] : null);
+    if (!same) continue;
+    drop.add(s);
+    paired.set(same, {
+      ...same,
+      // A total the site left out can come from the screen, if that included the bonuses.
+      bloodpoints: same.bloodpoints ?? (s.bonuses ? s.bloodpoints : null),
+      screen: { time: s.time, score, bloodpoints: s.bloodpoints, bonuses: s.bonuses },
+    });
   }
-  return matches.filter((m) => !copies.has(m));
+  return { matches: matches.filter((m) => !drop.has(m)).map((m) => paired.get(m) || m), pairs: drop.size };
 }
 
 /** Saves a game read off the screen, replacing an earlier reading of it. */
 function addScreenGame(matches, game) {
-  const next = [fromScreen(game), ...matches.filter((m) => m.id !== `s${game.time}`)];
-  return dropScreenCopies(next).sort((a, b) => b.time - a.time);
+  const others = matches.filter((m) => m.id !== `s${game.time}`)
+    .map((m) => (m.screen?.time === game.time ? { ...m, screen: undefined } : m));
+  return pairScreenGames([fromScreen(game), ...others]).matches.sort((a, b) => b.time - a.time);
 }
 
 module.exports = { fromResponse, merge, addScreenGame };

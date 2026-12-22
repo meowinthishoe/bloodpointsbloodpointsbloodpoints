@@ -26,11 +26,9 @@ let sync = { status: 'idle' };
 const send = (channel, value) => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, value);
 };
-/** The scoreboard is only read while the stats site isn't delivering. */
-const wantsScreen = () => store.get().readScreen && (!store.get().lastSync || ['error', 'unlinked'].includes(sync.status));
 const state = () => {
   const { matches, gaps, lastSync, historyUrl } = store.get();
-  return { matches, gaps, lastSync, linked: Boolean(historyUrl || lastSync), sync, readingScreen: wantsScreen() };
+  return { matches, gaps, lastSync, linked: Boolean(historyUrl || lastSync), sync, readingScreen: store.get().readScreen };
 };
 const setSync = (next) => {
   sync = next;
@@ -173,7 +171,7 @@ function createTray() {
     { label: 'Sync now', click: () => syncNow() },
     { type: 'separator' },
     {
-      label: 'Read the scoreboard when the stats site is unavailable',
+      label: 'Read the scoreboard after each game',
       type: 'checkbox',
       checked: store.get().readScreen,
       click: (item) => { store.update({ readScreen: item.checked }); send('state', state()); },
@@ -225,7 +223,7 @@ if (!app.requestSingleInstanceLock()) {
     if (!store.isNew) news = changesSince(changelog, store.get().seenVersion, app.getVersion());
     if (store.get().seenVersion !== app.getVersion()) store.update({ seenVersion: app.getVersion() });
     screenReader = createScreenReader({
-      isWanted: wantsScreen,
+      isWanted: () => store.get().readScreen,
       onGame: (game) => {
         store.update({ matches: addScreenGame(store.get().matches, game) });
         send('state', state());

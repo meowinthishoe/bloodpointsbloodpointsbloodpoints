@@ -7,7 +7,8 @@ const { createPayout } = require('./payout');
 
 const GAME = /^dead\s*by\s*daylight\s*$/i;
 const LOOK_FOR_GAME = 15 * 1000;
-const LOOK_AT_GAME = 2500;
+const LOOK_AT_GAME = 3000;
+const LOOK_AGAIN = 1500; // while the scoreboard is up, to confirm it before it closes
 
 const toImage = (img) => ({ ...img.getSize(), data: img.toBitmap() });
 
@@ -35,7 +36,9 @@ function createScreenReader({ onGame, isWanted }) {
     const { size, scaleFactor } = screen.getPrimaryDisplay();
     const source = await capture({ width: Math.round(size.width * scaleFactor), height: Math.round(size.height * scaleFactor) });
     if (source && !source.thumbnail.isEmpty()) {
-      payout.see({ time: Date.now(), ...await read(toImage(source.thumbnail)) });
+      const seen = await read(toImage(source.thumbnail));
+      payout.see({ time: Date.now(), ...seen });
+      if (seen.score !== null) return LOOK_AGAIN;
     }
     return LOOK_AT_GAME;
   }

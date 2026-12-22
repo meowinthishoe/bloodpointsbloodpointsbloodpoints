@@ -231,9 +231,15 @@ function detail(m) {
     ...[0, 1, 2, 3].map((i) => el('td', { className: `num ${p.scores[i]?.value >= 10000 ? 'gold' : ''}`, title: p.scores[i]?.name || '' }, full(p.scores[i]?.value ?? null))),
     num(duration(p.seconds)), num(full(p.bloodpoints), 'points'));
   const others = [...m.others].sort((a, b) => (a.role === 'killer') - (b.role === 'killer'));
-  return el('table', {},
+  const { screen } = m;
+  const check = screen && el('p', { className: 'check' }, !screen.bonuses
+    ? `The scoreboard showed ${full(screen.score)}. Its bonuses couldn't be measured, so there was no total to compare.`
+    : m.me.bloodpoints === null ? `The stats site had no total for this game. ${full(screen.bloodpoints)} was measured on your screen.`
+      : screen.bloodpoints === m.me.bloodpoints ? 'Checked: your screen and the stats site show the same bloodpoints.'
+        : `Your screen gave ${full(screen.bloodpoints)}, the stats site ${full(m.me.bloodpoints)}. The stats site's number is used.`);
+  return el('div', {}, el('table', {},
     head(['Player'], ['Result'], ['Loadout'], ['Obj / Brut', 1], ['Surv / Dev', 1], ['Alt / Hunt', 1], ['Bold / Sac', 1], ['Time', 1], ['Bloodpoints', 1]),
-    el('tbody', {}, row(m.me, true), ...others.map((p) => row(p, false))));
+    el('tbody', {}, row(m.me, true), ...others.map((p) => row(p, false)))), check);
 }
 
 function toggle(id) {
@@ -293,7 +299,7 @@ function renderSync() {
   else if (status === 'imported') node.textContent = added ? `Imported ${games(added)}` : 'Those games were already saved';
   else if (status === 'unlinked') node.textContent = 'Your Behaviour account has no game platform linked. On the stats site, press Link Platforms, then reload the page.';
   else node.textContent = last;
-  if (state.readingScreen && status !== 'syncing') node.textContent += `${node.textContent ? ' ' : ''}Reading the scoreboard while you play.`;
+  if (state.readingScreen && status !== 'syncing') node.textContent += `${node.textContent ? '. ' : ''}Reading the scoreboard while you play.`;
   $('sync').disabled = status === 'syncing';
   $('sync').hidden = !state.linked;
 }
