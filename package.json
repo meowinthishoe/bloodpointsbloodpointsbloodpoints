@@ -24,10 +24,7 @@
       "package.json",
       "!node_modules/tesseract.js/dist/**",
       "!node_modules/@tesseract.js-data/eng/4.0.0/**",
-      "!node_modules/tesseract.js-core/*.wasm.js",
-      "!node_modules/tesseract.js-core/tesseract-core.{js,wasm}",
-      "!node_modules/tesseract.js-core/tesseract-core-simd.{js,wasm}",
-      "!node_modules/tesseract.js-core/tesseract-core-relaxedsimd.{js,wasm}"
+      "!node_modules/tesseract.js-core/*.wasm.js"
     ],
     "win": {
       "target": [

@@ -16,7 +16,12 @@ function createScreenReader({ onGame, isWanted }) {
   const payout = createPayout(onGame);
   const read = async (image) => {
     reader = reader || createReader();
-    return (await reader).read(image);
+    try {
+      return await (await reader).read(image);
+    } catch (e) {
+      reader = null; // Start afresh next time.
+      throw new Error('The text reader stopped working. Try again.', { cause: e });
+    }
   };
 
   async function capture(size) {

@@ -113,6 +113,7 @@ async function createReader() {
     workerPath: unpacked(require.resolve('tesseract.js/src/worker-script/node/index.js')),
     langPath: unpacked(path.join(path.dirname(require.resolve('@tesseract.js-data/eng/package.json')), '4.0.0_best_int')),
     cacheMethod: 'none',
+    errorHandler: () => {}, // Without one it throws outside the promise, which also rejects.
   });
   await worker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '7' });
   return {
