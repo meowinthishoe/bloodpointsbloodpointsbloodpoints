@@ -11,9 +11,13 @@ function readChangelog() {
   });
 }
 
-/** What changed since `seen`. Without it, only the current version's entry. */
+// The last version that didn't record which changes were shown.
+const BEFORE_POPUP = '1.2.0';
+
+/** Every version's changes since `seen`, newest first. */
 function changesSince(entries, seen, current) {
   if (seen === current) return [];
+  seen = seen || BEFORE_POPUP;
   const until = entries.findIndex((e) => e.version === seen);
   return until > 0 ? entries.slice(0, until) : entries.filter((e) => e.version === current);
 }
