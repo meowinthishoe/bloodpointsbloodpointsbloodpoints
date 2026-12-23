@@ -66,22 +66,24 @@ const isPlayer = (p) => Boolean(p) && ['scores', 'perks', 'addOns'].every((k) =>
   && p.scores.every(Boolean) && [...p.perks, ...p.addOns, p.character, p.status, p.offering, p.power].every(isItem)
   && (p.seconds === null || isNumber(p.seconds));
 const isGame = (m) => Boolean(m) && typeof m.id === 'string' && isNumber(m.time) && Math.abs(m.time) < 8e15
-  && isText(m.map) && isText(m.mapImage)
+  && isText(m.map) && isText(m.mapImage) && isText(m.note)
   && (m.bloodpoints === null || isNumber(m.bloodpoints))
   && isPlayer(m.me) && Array.isArray(m.others) && m.others.every(isPlayer);
 
-/** The games and gaps of a backup, or null when `data` isn't one. All or nothing, so a damaged file can't do harm. */
+/** The games, gaps and balances of a backup, or null when `data` isn't one. All or nothing, so a damaged file can't do harm. */
 function fromBackup(data) {
   if (!Array.isArray(data?.matches)) return null;
   const gaps = data.gaps || [];
-  if (!data.matches.every(isGame) || !Array.isArray(gaps) || !gaps.every((g) => isNumber(g?.from) && isNumber(g?.to))) {
+  const balances = data.balances || []; // older backups have none
+  if (!data.matches.every(isGame) || !Array.isArray(gaps) || !gaps.every((g) => isNumber(g?.from) && isNumber(g?.to))
+    || !Array.isArray(balances) || !balances.every((b) => isNumber(b?.time) && isNumber(b?.value))) {
     throw new Error('This backup is damaged, so nothing was imported.');
   }
   if (!data.matches.length) throw new Error('This backup has no games in it.');
-  return { matches: data.matches.map(share), gaps };
+  return { matches: data.matches.map(share), gaps, balances };
 }
 
-/** Returns a list of games, or { matches, gaps } for a backup. */
+/** Returns a list of games, or { matches, gaps, balances } for a backup. */
 function parseImport(text, now = Date.now()) {
   const trimmed = String(text).trim();
   if (!/^[[{]/.test(trimmed)) return fromText(trimmed, now);

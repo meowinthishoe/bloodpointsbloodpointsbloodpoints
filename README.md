@@ -34,6 +34,15 @@ The app also reads your score from the end-game scoreboard, so a game shows up a
 
 You can also add a single game by pasting or choosing a full-screen screenshot of the scoreboard in **Import**.
 
+## Insights, goals and notes
+
+- **Insights** compares characters, maps, offerings, perks and the killers you faced. BP per hour divides all bloodpoints by all the time they took, using only games where that time is known. Rows with fewer than 5 games are listed apart, because one lucky game says little.
+- Escapes and kills use the result the stats site gives for each player. A result the app doesn't recognise is left out, and the Insights tab names it. Kills need the usual four survivors, and someone who disconnected doesn't count as a kill.
+- **Goals** and **Recap picture** are at the bottom of the window. The picture is made on your computer and only goes where you paste or save it.
+- Open a game to give it a **note**. The search box in the Game tab finds notes too.
+- **Balance** shows the bloodpoints the scoreboard reader sees in the game's menus. It misses what happens while the app is closed.
+- A session ends when you take a break of an hour. The message about it comes five minutes after you close the game, and needs scoreboard reading.
+
 ## Importing without signing in to the app
 
 Press **Import** and paste your games from your normal browser, where you're signed in to the stats site:
@@ -45,9 +54,16 @@ Games you already have aren't counted twice, and syncing later fills in the deta
 
 ## Your data
 
-The app loads character, perk and map pictures from the stats site's picture server. Your matches are stored only on your computer, in `%APPDATA%\bloodpoint-tracker\matches.json`. The app never sees your password; you type it into the official site.
+The app loads character, perk and map pictures from the stats site's picture server. Your matches are stored only on your computer, in `%APPDATA%\bloodpoint-tracker\matches.json`. Your balance is kept beside them in `balances.json`. The app never sees your password; you type it into the official site.
 
-The stats site forgets older games, so your computer has the only full copy. Press **Export** at the bottom of the window to save a backup, and choose that file in **Import** to bring the games back, on this computer or another. Games you already have aren't counted twice. **Export** can also save a spreadsheet (CSV) with one line per game.
+The stats site forgets older games, so your computer has the only full copy. That is why the app backs it up by itself:
+
+- It saves one file per day you play to `Documents\Bloodpoint Tracker`, and updates that day's file every hour if something changed.
+- It keeps the last 10, and one per month for a year. It never touches other files in that folder.
+- Choose the folder in **Settings**. A folder that OneDrive, Google Drive or Dropbox syncs also protects you against a broken disk; the app itself never uploads anything.
+- If the newest backup has more games than the app, for example after reinstalling Windows, the app offers to restore it, and makes no new backups until you do.
+
+You can also press **Export** at the bottom of the window to save a backup, and choose that file in **Import** to bring the games back, on this computer or another. Games you already have aren't counted twice. **Export** can also save a spreadsheet (CSV) with one line per game.
 
 ## Credits
 

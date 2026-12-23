@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.8.0
+- New Insights tab: which characters, maps, offerings and perks earn you the most per game and per hour, how often you escape and how many you kill with each, and how you do against each killer. Click a row to see its games.
+- Automatic backups: every day you play, the app saves a copy of all your games to a folder in your Documents. Choose another folder in Settings, such as one OneDrive syncs. If the app ever loses games, it offers to bring them back.
+- Search and filter your games in the Game tab: by character, map, perk, killer faced or note, and by role, bloodpoints and dates.
+- Notes: open a game to add one, such as "2x event" or "with friends". Click a note to see every game that has it.
+- Goals: set bloodpoints to earn per day, per week or from now on, and see about how many games are left. Press Goals at the bottom.
+- New Balance tab: your bloodpoints as the game shows them, and how much came in and was spent each day. The app warns you near the cap of 2,000,000.
+- A few minutes after you close the game, a message sums up your session. The top of the window shows your last session too.
+- Recap picture: your week, month or year as a picture to share. Press Recap picture at the bottom.
+- The Day, Week, Month and All charts can also show your escape rate and your kills per game.
+
 ## 1.7.1
 - Fixed: the stats site could sign you out during a sync. When it renewed your sign-in, a late answer to a request with the old one made it throw away the new one. Requests now wait for the renewal.
 

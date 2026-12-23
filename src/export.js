@@ -2,7 +2,7 @@
 // The saved games as a file: a backup this app can import again, or a table
 // for a spreadsheet.
 
-const toBackup = ({ matches, gaps }) => JSON.stringify({ app: 'bloodpoint-tracker', version: 1, gaps, matches });
+const toBackup = ({ matches, gaps, balances }) => JSON.stringify({ app: 'bloodpoint-tracker', version: 1, gaps, balances, matches });
 
 const pad = (n) => String(n).padStart(2, '0');
 function localTime(time) {
@@ -30,6 +30,7 @@ const COLUMNS = {
   'Boldness / Sacrifice': (m) => m.me.scores[3]?.value,
   Custom: (m) => (m.custom ? 'yes' : 'no'),
   Source: (m) => (m.source === 'screen' ? `scoreboard${m.bonuses ? '' : ', without bonuses'}` : m.approx ? 'pasted' : 'stats site'),
+  Note: (m) => m.note,
 };
 
 /** Newest first, like the app. Starts with a byte order mark, or Excel garbles accents. */

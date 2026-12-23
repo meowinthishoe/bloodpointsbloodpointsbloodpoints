@@ -90,6 +90,40 @@ function normalise(raw) {
   };
 }
 
+// The site has no fixed list of results, so these look for words in the name,
+// or else in the icon's file name, which stays English in other languages.
+const OUTCOMES = {
+  escaped: /escap/i,
+  left: /disconnect|abandon|\bleft\b/i,
+  died: /sacrific|kill|dead|died|death|bled|bleed|mori\b|execut/i,
+};
+
+/** 'escaped', 'died' or 'left' for a survivor. Null when it isn't clear, never a guess. */
+function outcome(p) {
+  if (p.role !== 'survivor' || !p.status) return null;
+  for (const words of [p.status.name, p.status.image?.split('/').pop()]) {
+    const found = words && Object.keys(OUTCOMES).find((key) => OUTCOMES[key].test(words));
+    if (found) return found;
+  }
+  return null;
+}
+
+/** How many survivors died in a game you played as killer. Null unless it had the usual four, all with a clear result. */
+function kills(m) {
+  if (m.me.role !== 'killer') return null;
+  const ends = m.others.filter((p) => p.role === 'survivor').map(outcome);
+  return ends.length === 4 && !ends.includes(null) ? ends.filter((e) => e === 'died').length : null;
+}
+
+/** The killer you played against, or null. */
+function faced(m) {
+  const killers = m.me.role === 'survivor' ? m.others.filter((p) => p.role === 'killer') : [];
+  return killers.length === 1 ? killers[0].character : null;
+}
+
+/** `m` with the note of an older copy of the same game, unless it has its own. */
+const keepNote = (m, old) => (old?.note && !m.note ? { ...m, note: old.note } : m);
+
 /** Every game in a response from the stats site. */
 function fromResponse(response) {
   if (!Array.isArray(response)) throw new Error('The stats site sent match history in a format this version does not understand.');
@@ -128,7 +162,7 @@ function merge(saved, gaps, incoming) {
     const old = byId.get(m.id) || (twin?.approx ? twin : null);
     // Never let a later, emptier response erase a value already saved.
     if (old && m.bloodpoints === null && old.bloodpoints !== null) continue;
-    const next = old?.screen ? { ...m, screen: old.screen } : m;
+    const next = keepNote(old?.screen ? { ...m, screen: old.screen } : m, old);
     if (old && isDeepStrictEqual(old, next)) continue;
     changed = true;
     if (old) byId.delete(old.id);
@@ -194,7 +228,7 @@ function pairScreenGames(matches) {
     if (!same) continue;
     drop.add(s);
     paired.set(same, {
-      ...same,
+      ...keepNote(same, s),
       // A total the site left out can come from the screen, if that included the bonuses.
       bloodpoints: same.bloodpoints ?? (s.bonuses ? s.bloodpoints : null),
       screen: { time: s.time, score, bloodpoints: s.bloodpoints, bonuses: s.bonuses },
@@ -207,7 +241,19 @@ function pairScreenGames(matches) {
 function addScreenGame(matches, game) {
   const others = matches.filter((m) => m.id !== `s${game.time}`)
     .map((m) => (m.screen?.time === game.time ? { ...m, screen: undefined } : m));
-  return pairScreenGames([fromScreen(game), ...others]).matches.sort((a, b) => b.time - a.time);
+  const read = keepNote(fromScreen(game), matches.find((m) => m.id === `s${game.time}`));
+  return pairScreenGames([read, ...others]).matches.sort((a, b) => b.time - a.time);
+}
+
+/** The list with the note of one game changed, or removed when `text` is empty. The same list when that game isn't there. */
+function setNote(matches, id, text) {
+  const note = text.trim();
+  if (!matches.some((m) => m.id === id && (m.note || '') !== note)) return matches;
+  return matches.map((m) => {
+    if (m.id !== id) return m;
+    const { note: _old, ...rest } = m;
+    return note ? { ...rest, note } : rest;
+  });
 }
 
 /**
@@ -225,15 +271,22 @@ function restore(saved, gaps, backup) {
   }
   const [base, rest] = start(backup.matches) < start(saved) ? [backup.matches, saved] : [saved, backup.matches];
   const { matches, gaps: nextGaps } = merge(loose(base), allGaps, loose(rest));
-  return { matches: [...matches].sort((a, b) => b.time - a.time), gaps: nextGaps, added: Math.max(0, matches.length - saved.length) };
+  // Notes changed since the backup stay as they are now.
+  const notes = new Map(saved.filter((m) => m.note).map((m) => [m.id, m.note]));
+  const all = matches.map((m) => (notes.has(m.id) && notes.get(m.id) !== m.note ? { ...m, note: notes.get(m.id) } : m));
+  return { matches: all.sort((a, b) => b.time - a.time), gaps: nextGaps, added: Math.max(0, matches.length - saved.length) };
 }
 
 /** What the window needs to list and count a game. The rest is asked for when a game is opened. */
-function brief({ id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, me }) {
+function brief(m) {
+  const { id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, me } = m;
   return {
-    id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx,
-    me: { role: me.role, character: me.character, status: me.status, seconds: me.seconds, scores: me.scores },
+    id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, kills: kills(m), faced: faced(m),
+    me: {
+      role: me.role, character: me.character, status: me.status, seconds: me.seconds, scores: me.scores,
+      perks: me.perks, offering: me.offering, outcome: outcome(me),
+    },
   };
 }
 
-module.exports = { fromResponse, merge, restore, addScreenGame, share, brief };
+module.exports = { fromResponse, merge, restore, addScreenGame, setNote, share, brief };
