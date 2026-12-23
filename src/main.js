@@ -15,6 +15,7 @@ const SYNC_EVERY = 60 * 60 * 1000;
 const SYNC_ON_FOCUS = 10 * 60 * 1000; // coming back to the window syncs when the last try is older
 const SYNC_TIMEOUT = 45 * 1000;
 const UPDATE_EVERY = 24 * 60 * 60 * 1000;
+const HEADER = 55; // height of the page's header without its bottom line, as in ui.css
 const UNLOAD_AFTER = 60 * 1000; // a closed window stays loaded this long, so reopening it soon is instant
 
 let win = null; // null while the app only runs next to the clock
@@ -290,39 +291,59 @@ function showMain() {
   win.focus();
 }
 
+const startsHidden = { args: ['--hidden'] };
+/** The switches in the Settings window and in the icon's menu. */
+const SETTINGS = {
+  readScreen: {
+    label: 'Read the scoreboard after each game',
+    get: () => store.get().readScreen,
+    set: (on) => { store.update({ readScreen: on }); sendState(); },
+  },
+  startWithWindows: {
+    label: 'Start with Windows',
+    get: () => app.getLoginItemSettings(startsHidden).openAtLogin,
+    set: (on) => app.setLoginItemSettings({ ...startsHidden, openAtLogin: on }),
+  },
+};
+const settings = () => Object.fromEntries(Object.entries(SETTINGS).map(([name, s]) => [name, s.get()]));
+
+/** Changes a setting, and shows what it now really is in both places. */
+function setSetting(name, on) {
+  if (!Object.hasOwn(SETTINGS, name)) return;
+  SETTINGS[name].set(on === true);
+  setTrayMenu();
+  send('settings', settings());
+}
+
+function setTrayMenu() {
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Open', click: showMain },
+    { label: 'Sync now', click: () => syncNow() },
+    { type: 'separator' },
+    ...Object.entries(SETTINGS).map(([name, { label, get }]) => ({
+      label, type: 'checkbox', checked: get(), click: (item) => setSetting(name, item.checked),
+    })),
+    { type: 'separator' },
+    { label: 'Quit', click: () => app.quit() },
+  ]));
+}
+
 function createTray() {
   const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'icon.png'));
   tray = new Tray(icon.resize({ width: 32, height: 32 }));
   tray.setToolTip('Bloodpoint Tracker');
   tray.on('click', showMain);
   tray.on('balloon-click', showMain);
-  const startsHidden = { args: ['--hidden'] };
-  tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Open', click: showMain },
-    { label: 'Sync now', click: () => syncNow() },
-    { type: 'separator' },
-    {
-      label: 'Read the scoreboard after each game',
-      type: 'checkbox',
-      checked: store.get().readScreen,
-      click: (item) => { store.update({ readScreen: item.checked }); sendState(); },
-    },
-    {
-      label: 'Start with Windows',
-      type: 'checkbox',
-      checked: app.getLoginItemSettings(startsHidden).openAtLogin,
-      click: (item) => app.setLoginItemSettings({ ...startsHidden, openAtLogin: item.checked }),
-    },
-    { type: 'separator' },
-    { label: 'Quit', click: () => app.quit() },
-  ]));
+  setTrayMenu();
 }
 
 function createMain() {
   win = new BrowserWindow({
     width: 1180, height: 860, minWidth: 760, minHeight: 560,
     name: 'main', windowStatePersistence: true, // Opens where it was left.
-    backgroundColor: '#0b0b0b', autoHideMenuBar: true, title: 'Bloodpoint Tracker',
+    backgroundColor: '#0b0f12', autoHideMenuBar: true, title: 'Bloodpoint Tracker',
+    // The page's own header is the title bar, with the window buttons drawn over its right end.
+    titleBarStyle: 'hidden', titleBarOverlay: { color: '#0d1216', symbolColor: '#9babb5', height: HEADER },
     webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, spellcheck: false },
   });
   win.on('closed', () => {
@@ -388,6 +409,8 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('export', (_e, kind) => exportGames(kind));
     ipcMain.handle('sync', () => (sync.status === 'signedout' ? openSite() : syncNow()));
     ipcMain.handle('status', () => status());
+    ipcMain.handle('settings', () => settings());
+    ipcMain.handle('set-setting', (_e, name, on) => setSetting(name, on));
     ipcMain.handle('open-site', () => openSite());
     ipcMain.handle('import-text', (_e, text) => importText(text));
     ipcMain.handle('read-screenshot', (_e, bytes) => readScreenshot(bytes));

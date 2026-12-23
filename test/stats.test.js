@@ -24,6 +24,14 @@ test('missing is unknown, a real 0 counts, custom matches do not', () => {
   assert.equal(summarise([{ bloodpoints: null }]).total, null);
 });
 
+test('a list splits by the role played, without custom games or empty roles', () => {
+  const m = (role, bloodpoints, custom) => ({ time: at(2026, 11, 1, 10), bloodpoints, custom, me: { role } });
+  const list = [m('killer', 5), m('survivor', 1), m('killer', null), m(null, 9), m('survivor', 99, true)];
+  assert.deepEqual(Stats.split(list).map((r) => [r.role, r.matches, r.total]), [['survivor', 1, 1], ['killer', 2, 5], ['unknown', 1, 9]]);
+  assert.deepEqual(Stats.split([m('killer', 5)]).map((r) => r.role), ['killer']);
+  assert.deepEqual(groupBy(list, 'day')[0].list, list);
+});
+
 test('tables skip empty periods, the timeline keeps them without a total', () => {
   const m = [
     { time: at(2026, 11, 1, 10), bloodpoints: 1 },

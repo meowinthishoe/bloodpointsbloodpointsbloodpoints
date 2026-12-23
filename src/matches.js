@@ -232,7 +232,7 @@ function restore(saved, gaps, backup) {
 function brief({ id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, me }) {
   return {
     id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx,
-    me: { role: me.role, character: me.character, seconds: me.seconds, scores: me.scores },
+    me: { role: me.role, character: me.character, status: me.status, seconds: me.seconds, scores: me.scores },
   };
 }
 
