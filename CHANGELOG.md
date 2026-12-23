@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.5
+- The Stats tab now says so when it can't get your numbers because the stats site window is open. Close that window and they are fetched straight away.
+- Fixed: closing that window very quickly could leave the Stats tab without numbers until a later sync.
+
 ## 1.9.4
 - Fixed: the Stats tab showed 0 escapes, 0% and no characters or perks. The stats site only gives those for each game mode, so the app now gets every mode and adds them up.
 - You can also pick one game mode in the Stats tab.

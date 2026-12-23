@@ -508,7 +508,7 @@ function rateTile(label, rate, sub) {
 }
 
 function renderStats() {
-  const { siteStats, statsProblem, readingStats, linked } = state;
+  const { siteStats, statsProblem, readingStats, siteOpen, linked } = state;
   for (const [name, now] of [['side', side], ['span', span], ['stat-list', statList]]) {
     for (const b of document.querySelectorAll(`[data-${name}]`)) b.setAttribute('aria-pressed', String(b.getAttribute(`data-${name}`) === now));
   }
@@ -545,7 +545,8 @@ function renderStats() {
     readingStats ? el('p', { role: 'status' }, 'Getting your numbers since September 2020 from the stats site. This can take up to a minute.') : !linked ? warning(el('span', {}, 'Sign in to the stats site to see your numbers since September 2020. ', el('button', { className: 'link', onclick: () => tracker.openSite() }, 'Open the stats site')))
       : statsProblem === 'none' ? warning('The stats site has no statistics for your account yet. After you link a platform, they can take a day to show up there.')
         : statsProblem ? warning(`The statistics of the stats site could not be read: ${statsProblem}. The app tries again at the next sync, or when you press Sync now.`)
-          : el('p', {}, 'Your numbers since September 2020 show up here after the next sync with the stats site.')]));
+          : siteOpen ? warning('Close the stats site window to get your numbers since September 2020. The app can only fetch them while that window is closed.')
+            : el('p', {}, 'Your numbers since September 2020 show up here after the next sync with the stats site.')]));
 
   const shown = picked?.[span][side];
   $('totals').hidden = !shown;
@@ -1249,7 +1250,7 @@ async function receive({ matches, ...rest }) {
   // An unchanged object arrives as a new copy each time. Keep the old one, so nothing is redrawn for it.
   for (const k of ['goals', 'behind', 'gaps']) if (old && JSON.stringify(old[k]) === JSON.stringify(rest[k])) rest[k] = old[k];
   state = { ...old, ...rest, matches: matches || old.matches };
-  const redraw = ['goals', 'behind', 'gaps', 'balances', 'siteStats', 'statsProblem', 'readingStats', 'linked'].some((k) => old?.[k] !== state[k]);
+  const redraw = ['goals', 'behind', 'gaps', 'balances', 'siteStats', 'statsProblem', 'readingStats', 'siteOpen', 'linked'].some((k) => old?.[k] !== state[k]);
   if (!matches && !redraw) { renderSync(); return; }
   await Promise.all([...open.keys()].map(load));
   render();
