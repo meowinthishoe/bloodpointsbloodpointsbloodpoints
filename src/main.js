@@ -65,7 +65,7 @@ const state = () => {
   const { behind } = backups.state();
   const { stats } = siteStats.get();
   const result = {
-    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, goals, cap: CAP, capWarning, statsProblem, readingStats,
+    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, goals, cap: CAP, capWarning, statsProblem, readingStats, siteOpen: siteIsOpen(),
     behind: behind && { count: behind.count, time: behind.time },
   };
   if (matches !== sent.matches) result.matches = matches.map(brief);
@@ -297,10 +297,12 @@ async function createSiteWindow() {
     },
   });
   siteWin = opened;
+  sendState();
   opened.on('close', () => {
     if (siteWin === opened) siteWin = null;
-    // The window you signed in with is left alone, so the statistics come afterwards.
-    if (siteReady && wantStatistics()) autoSync();
+    sendState();
+    // The window you use yourself is left alone, so the statistics come afterwards.
+    if (sync.status !== 'signedout' && wantStatistics()) autoSync();
   });
 }
 
