@@ -10,7 +10,8 @@ const LATE_PAYOUT = 2 * 60 * 1000; // how long after the scoreboard a payout may
 const SAME_GAME = 60 * 60 * 1000; // the same score seen again within this is the same game
 const MAX_PAYOUT = 1000000;
 
-function createPayout(onGame) {
+/** `onBalance` hears of each balance that differs from the one before. */
+function createPayout(onGame, onBalance = () => {}) {
   let lastRead = {};
   let balance = null; // latest confirmed { value, time }
   let before = null; // balance before the latest match
@@ -40,6 +41,7 @@ function createPayout(onGame) {
       if (value !== null) {
         if (balance === null) before = null;
         else if (time - balance.time >= MATCH_GAP) before = balance.value;
+        if (balance?.value !== value) onBalance({ time, value });
         balance = { value, time };
       }
       const points = confirm('score', score);

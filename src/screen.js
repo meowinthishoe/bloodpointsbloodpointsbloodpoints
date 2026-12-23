@@ -4,6 +4,7 @@
 const { desktopCapturer, nativeImage, screen } = require('electron');
 const { createReader } = require('./scoreboard');
 const { createPayout } = require('./payout');
+const { createSitting } = require('./session');
 
 const GAME = /^dead\s*by\s*daylight\s*$/i;
 const LOOK_FOR_GAME = 15 * 1000;
@@ -20,11 +21,13 @@ function isBlack({ data }) {
 
 const toImage = (img) => ({ ...img.getSize(), data: img.toBitmap() });
 
-function createScreenReader({ onGame, isWanted }) {
+/** `onStopped` is called with when you began, once the game has been closed for a while. */
+function createScreenReader({ onGame, onBalance, onStopped, isWanted }) {
   const reader = createReader();
   let open = false; // the game's window was there at the last look
   const seen = {}; // For the Status window: when each thing was last seen since the app started.
-  const payout = createPayout(onGame);
+  const payout = createPayout(onGame, onBalance);
+  const sitting = createSitting(onStopped);
   const read = async (image) => {
     try {
       return await reader.read(image);
@@ -41,7 +44,10 @@ function createScreenReader({ onGame, isWanted }) {
   async function look() {
     const wasOpen = open;
     open = false;
-    if (!isWanted()) return LOOK_FOR_GAME;
+    if (!isWanted()) {
+      sitting.forget();
+      return LOOK_FOR_GAME;
+    }
     // Only list the windows while the game isn't open: a picture costs far more.
     if (!wasOpen && !await capture({ width: 0, height: 0 })) return LOOK_FOR_GAME;
     const { size, scaleFactor } = screen.getPrimaryDisplay();
@@ -70,6 +76,7 @@ function createScreenReader({ onGame, isWanted }) {
       seen.error = e.message;
       return LOOK_FOR_GAME;
     });
+    if (isWanted()) sitting.see(open, Date.now());
     setTimeout(loop, wait);
   };
 

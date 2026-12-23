@@ -1,13 +1,18 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Tray } = require('electron');
-const { addScreenGame, brief, fromResponse, merge, restore } = require('./matches');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, Tray } = require('electron');
+const { addScreenGame, brief, fromResponse, merge, restore, setNote } = require('./matches');
+const { CAP, addBalance, mergeBalances } = require('./balance');
+const { createBackups } = require('./backup');
 const { changesSince, readChangelog } = require('./changelog');
 const { createScreenReader } = require('./screen');
 const { toBackup, toCsv } = require('./export');
 const { parseImport } = require('./import');
-const { createStore } = require('./store');
+const { createRecap } = require('./recap');
+const { sessionText } = require('./session');
+const Stats = require('./stats');
+const { createStore, BALANCES } = require('./store');
 const { createUpdater } = require('./updater');
 const site = require('./site');
 
@@ -20,12 +25,14 @@ const UNLOAD_AFTER = 60 * 1000; // a closed window stays loaded this long, so re
 
 let win = null; // null while the app only runs next to the clock
 let unload = null;
-let sent = null; // the saved games the window already has
+let sent = {}; // the saved games and balances the window already has
 let siteWin = null;
 let siteReady = false; // it has shown your match history, so you're done signing in
 let openingSite = null;
 let stopSync = () => {};
 let store;
+let balances; // its own store
+let toldSession = 0; // when the last session a message was shown for ended
 let updater;
 let screenReader;
 let tray;
@@ -42,17 +49,22 @@ const send = (channel, value) => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, value);
 };
 const isLinked = () => Boolean(store.get().historyUrl || store.get().lastSync);
-/** What the window shows. Without the games, `matches` is left out. */
-const state = (withGames) => {
-  const { matches, gaps, lastSync, readScreen } = store.get();
-  const rest = { gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen };
-  if (!withGames) return rest;
-  sent = matches;
-  return { matches: matches.map(brief), ...rest };
+const backups = createBackups();
+/** What the window shows. The games and balances are left out when the window has them: there can be thousands. */
+const state = () => {
+  const { matches, gaps, lastSync, readScreen, goals, capWarning } = store.get();
+  const { behind } = backups.state();
+  const result = {
+    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, goals, cap: CAP, capWarning,
+    behind: behind && { count: behind.count, time: behind.time },
+  };
+  if (matches !== sent.matches) result.matches = matches.map(brief);
+  if (balances.get().balances !== sent.balances) result.balances = balances.get().balances;
+  sent = { matches, balances: balances.get().balances };
+  return result;
 };
-/** Tells the window what changed. The games only go along when they did: there can be thousands. */
 const sendState = () => {
-  if (win) send('state', state(store.get().matches !== sent));
+  if (win) send('state', state());
 };
 const setSync = (next) => {
   sync = next;
@@ -92,11 +104,81 @@ function importText(text) {
       ? merge(saved.matches, saved.gaps, incoming)
       : restore(saved.matches, saved.gaps, incoming);
     store.update({ matches, gaps });
+    if (incoming.balances?.length) balances.update({ balances: mergeBalances(balances.get().balances, incoming.balances) });
     setSync({ status: 'imported', added });
+    backUp(); // Also notices that a backup's games are back.
     return { ok: true };
   } catch (e) {
     return { ok: false, message: e.message };
   }
+}
+
+const allData = () => ({ ...store.get(), ...balances.get() });
+const backupFolder = () => store.get().backupFolder || path.join(app.getPath('documents'), 'Bloodpoint Tracker');
+
+async function backUp() {
+  if (!store.get().autoBackup) return;
+  const { matches, gaps } = store.get();
+  await backups.run(backupFolder(), { matches, gaps, balances: balances.get().balances });
+  sendState();
+  send('settings', settings());
+}
+
+/** Brings back the newest automatic backup, when it has more games than the app. */
+async function restoreBackup() {
+  const { behind } = backups.state();
+  if (!behind) return { ok: false, message: 'There is no backup to restore.' };
+  try {
+    return importText(await fs.promises.readFile(behind.file, 'utf8'));
+  } catch (e) {
+    return { ok: false, message: `The backup could not be opened: ${e.message}` };
+  }
+}
+
+async function chooseBackupFolder() {
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Choose a folder for automatic backups', defaultPath: backupFolder(), properties: ['openDirectory', 'createDirectory'],
+  });
+  if (canceled || !filePaths.length) return;
+  store.update({ backupFolder: filePaths[0] });
+  await backUp();
+}
+
+/** Saves the goals from the Goals window. Null means no goal. */
+function setGoals({ day, week, once }) {
+  const amount = (n) => (Number.isSafeInteger(n) && n > 0 && n <= 1e12 ? n : null);
+  const old = store.get().goals.once;
+  let next = amount(once) && { amount: once, since: Date.now() };
+  // The same amount again carries on, unless it was reached: then it starts over.
+  if (next && old?.amount === once && Stats.goalProgress(store.get().matches, { once: old }, Date.now())[0].left) next = old;
+  store.update({ goals: { day: amount(day), week: amount(week), once: next } });
+  sendState();
+}
+
+function noteGame(id, text) {
+  const { matches } = store.get();
+  const next = setNote(matches, id, String(text).slice(0, 200));
+  if (next === matches) return;
+  store.update({ matches: next });
+  sendState();
+}
+
+function onBalance(reading) {
+  const { balances: list } = balances.get();
+  const next = addBalance(list, reading);
+  if (next !== list) balances.update({ balances: next });
+  sendState();
+}
+
+/** After you closed the game: gets the last games, then says what the session was worth. */
+async function onStopped(since) {
+  await autoSync();
+  backUp();
+  if (!store.get().sessionSummary) return;
+  const session = Stats.lastSession(store.get().matches);
+  if (!session?.matches || session.end < since || session.end <= toldSession) return;
+  toldSession = session.end;
+  tray.displayBalloon?.({ title: 'Your session', content: sessionText(session) });
 }
 
 /** Saves every game to a file the user picks. `kind` is 'backup' or 'csv'. */
@@ -110,7 +192,7 @@ async function exportGames(kind) {
   });
   if (canceled || !filePath) return { ok: false };
   try {
-    await fs.promises.writeFile(filePath, kind === 'csv' ? toCsv(store.get().matches) : toBackup(store.get()));
+    await fs.promises.writeFile(filePath, kind === 'csv' ? toCsv(store.get().matches) : toBackup(allData()));
     return { ok: true, count: store.get().matches.length, file: path.basename(filePath) };
   } catch (e) {
     return { ok: false, message: `The file could not be saved: ${e.message}` };
@@ -253,8 +335,8 @@ function syncNow() {
 
 /** Syncs unasked, unless you're using the stats window or still signing in. */
 function autoSync() {
-  if (!isLinked() || openingSite || (siteIsOpen() && (!siteReady || siteWin.isFocused()))) return;
-  syncNow();
+  if (!isLinked() || openingSite || (siteIsOpen() && (!siteReady || siteWin.isFocused()))) return undefined;
+  return syncNow();
 }
 
 /** Closes the stats site for good, keeping its sign-in. */
@@ -292,7 +374,8 @@ function showMain() {
 }
 
 const startsHidden = { args: ['--hidden'] };
-/** The switches in the Settings window and in the icon's menu. */
+const stored = (name) => ({ get: () => store.get()[name], set: (on) => store.update({ [name]: on }) });
+/** The switches in the Settings window. Those with a label are also in the icon's menu. */
 const SETTINGS = {
   readScreen: {
     label: 'Read the scoreboard after each game',
@@ -304,8 +387,14 @@ const SETTINGS = {
     get: () => app.getLoginItemSettings(startsHidden).openAtLogin,
     set: (on) => app.setLoginItemSettings({ ...startsHidden, openAtLogin: on }),
   },
+  sessionSummary: stored('sessionSummary'),
+  capWarning: { ...stored('capWarning'), set: (on) => { store.update({ capWarning: on }); sendState(); } },
+  autoBackup: { ...stored('autoBackup'), set: (on) => { store.update({ autoBackup: on }); backUp(); } },
 };
-const settings = () => Object.fromEntries(Object.entries(SETTINGS).map(([name, s]) => [name, s.get()]));
+const settings = () => ({
+  ...Object.fromEntries(Object.entries(SETTINGS).map(([name, s]) => [name, s.get()])),
+  backup: { folder: backupFolder(), ...backups.state() },
+});
 
 /** Changes a setting, and shows what it now really is in both places. */
 function setSetting(name, on) {
@@ -320,7 +409,7 @@ function setTrayMenu() {
     { label: 'Open', click: showMain },
     { label: 'Sync now', click: () => syncNow() },
     { type: 'separator' },
-    ...Object.entries(SETTINGS).map(([name, { label, get }]) => ({
+    ...Object.entries(SETTINGS).filter(([, { label }]) => label).map(([name, { label, get }]) => ({
       label, type: 'checkbox', checked: get(), click: (item) => setSetting(name, item.checked),
     })),
     { type: 'separator' },
@@ -348,7 +437,7 @@ function createMain() {
   });
   win.on('closed', () => {
     win = null;
-    sent = null;
+    sent = {};
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -393,6 +482,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     nativeTheme.themeSource = 'dark';
     store = createStore(path.join(app.getPath('userData'), 'matches.json'));
+    balances = createStore(path.join(app.getPath('userData'), 'balances.json'), BALANCES);
     const changelog = readChangelog();
     if (!store.isNew) news = changesSince(changelog, store.get().seenVersion, app.getVersion());
     if (store.get().seenVersion !== app.getVersion()) store.update({ seenVersion: app.getVersion() });
@@ -402,10 +492,21 @@ if (!app.requestSingleInstanceLock()) {
         store.update({ matches: addScreenGame(store.get().matches, game) });
         sendState();
       },
+      onBalance,
+      onStopped,
     });
+    const recap = createRecap(() => win);
     updater = createUpdater(onUpdate);
-    ipcMain.handle('state', () => state(true));
+    ipcMain.handle('state', () => { sent = {}; return state(); });
     ipcMain.handle('match', (_e, id) => store.get().matches.find((m) => m.id === id) || null);
+    ipcMain.handle('set-note', (_e, id, text) => noteGame(id, text));
+    ipcMain.handle('set-goals', (_e, goals) => setGoals(goals));
+    ipcMain.handle('restore-backup', () => restoreBackup());
+    ipcMain.handle('choose-backup-folder', () => chooseBackupFolder());
+    ipcMain.handle('open-backup-folder', () => shell.openPath(backupFolder()));
+    ipcMain.handle('recap-draw', (_e, data) => recap.draw(data));
+    ipcMain.handle('recap-copy', () => recap.copy());
+    ipcMain.handle('recap-save', () => recap.save());
     ipcMain.handle('export', (_e, kind) => exportGames(kind));
     ipcMain.handle('sync', () => (sync.status === 'signedout' ? openSite() : syncNow()));
     ipcMain.handle('status', () => status());
@@ -423,8 +524,12 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('update-install', () => installUpdate());
     createTray();
     if (!process.argv.includes('--hidden')) createMain();
-    autoSync();
-    setInterval(autoSync, SYNC_EVERY);
+    const hourly = async () => {
+      await autoSync();
+      backUp();
+    };
+    backUp().then(hourly); // First as it is, to notice lost games.
+    setInterval(hourly, SYNC_EVERY);
     screenReader.start();
     if (app.isPackaged) {
       updater.check();

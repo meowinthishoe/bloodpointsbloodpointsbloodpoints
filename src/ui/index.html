@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://assets.live.bhvraccount.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https://assets.live.bhvraccount.com">
 <title>Bloodpoint Tracker</title>
 <link rel="stylesheet" href="ui.css">
 </head>
@@ -32,6 +32,7 @@
 
 <main id="main" tabindex="-1">
   <p id="alert" class="wrap" role="alert" hidden></p>
+  <p id="cap-warning" class="wrap" role="status" hidden></p>
 
   <section id="empty" hidden>
     <div class="wrap">
@@ -41,6 +42,7 @@
         <button id="sign-in" class="primary">Open the stats site</button>
         <button id="empty-import">Import without signing in here</button>
       </div>
+      <div id="empty-notes" class="notes"></div>
     </div>
   </section>
 
@@ -55,7 +57,8 @@
 
     <div class="wrap">
       <section id="tiles" aria-label="Totals"></section>
-      <div id="notes"></div>
+      <section id="goals" aria-label="Goals" hidden></section>
+      <div id="notes" class="notes"></div>
 
       <div id="views">
         <div class="tabs" role="group" aria-label="Show totals per">
@@ -64,16 +67,58 @@
           <button data-view="week">Week</button>
           <button data-view="month">Month</button>
           <button data-view="all">All</button>
+          <button data-view="insights">Insights</button>
+          <button data-view="balance">Balance</button>
         </div>
         <button id="clear-filter" title="Show every game" hidden></button>
         <span class="grow"></span>
         <div id="metrics" class="switch" role="group" aria-label="Chart shows">
           <button data-metric="bloodpoints">Bloodpoints</button>
           <button data-metric="games">Games</button>
+          <button data-metric="escapes" title="How often you escaped as survivor">Escapes</button>
+          <button data-metric="kills" title="Kills per game as killer">Kills</button>
         </div>
       </div>
 
-      <section class="card">
+      <form id="search" aria-label="Filter the games">
+        <input id="find-text" type="search" placeholder="Character, map, perk, note…" title="Finds the character you played, the killer you faced, maps, perks, offerings, results and notes" aria-label="Search">
+        <select id="find-role" aria-label="Played as">
+          <option value="">Both roles</option>
+          <option value="survivor">Survivor</option>
+          <option value="killer">Killer</option>
+        </select>
+        <label>At least <input id="find-min" type="number" min="0" step="5000" placeholder="0"> BP</label>
+        <label>From <input id="find-from" type="date"></label>
+        <label>to <input id="find-to" type="date"></label>
+        <button id="find-clear" type="button" hidden>Clear</button>
+        <p id="found" role="status"></p>
+      </form>
+
+      <div id="insights-bar" hidden>
+        <div id="groups" class="switch" role="group" aria-label="Compare">
+          <button data-group="character">Characters</button>
+          <button data-group="map">Maps</button>
+          <button data-group="offering">Offerings</button>
+          <button data-group="perk">Perks</button>
+          <button data-group="faced">Killers faced</button>
+        </div>
+        <span class="grow"></span>
+        <select id="insight-role" aria-label="Played as">
+          <option value="">Both roles</option>
+          <option value="survivor">Survivor</option>
+          <option value="killer">Killer</option>
+        </select>
+        <select id="insight-days" aria-label="Games from">
+          <option value="">All saved games</option>
+          <option value="30">Last 30 days</option>
+          <option value="90">Last 90 days</option>
+          <option value="365">Last 365 days</option>
+        </select>
+      </div>
+
+      <section id="balance-now" class="card" aria-label="Your balance" hidden></section>
+
+      <section id="chart-card" class="card">
         <div class="chart-head">
           <h2 id="chart-title"></h2>
           <div id="legend"></div>
@@ -92,11 +137,14 @@
         <table id="table"></table>
         <nav id="pages" aria-label="Pages" hidden></nav>
       </section>
+      <div id="list-notes" class="notes"></div>
     </div>
   </div>
 </main>
 
 <footer>
+  <button id="show-goals" class="link">Goals</button>
+  <button id="show-recap" class="link">Recap picture</button>
   <button id="show-changelog" class="link">What's new</button>
   <button id="show-status" class="link">Status</button>
   <button id="show-export" class="link">Export</button>
@@ -115,8 +163,52 @@
     <span><strong>Start with Windows</strong> The app starts next to the clock, without opening this window.</span>
     <input id="set-startWithWindows" data-setting="startWithWindows" type="checkbox" role="switch">
   </label>
+  <label class="setting">
+    <span><strong>Sum up each session</strong> A Windows message a few minutes after you close the game, with your games, bloodpoints and best game. Needs scoreboard reading, which notices that the game closed.</span>
+    <input data-setting="sessionSummary" type="checkbox" role="switch">
+  </label>
+  <label class="setting">
+    <span><strong>Warn me near the bloodpoint cap</strong> Games stop paying out at 5,000,000. From 4,500,000 this window shows a warning at the top, until you spend some. Needs scoreboard reading.</span>
+    <input data-setting="capWarning" type="checkbox" role="switch">
+  </label>
+  <label class="setting">
+    <span><strong>Back up automatically</strong> Saves a copy of all your games, notes and balances every day you play.</span>
+    <input data-setting="autoBackup" type="checkbox" role="switch">
+  </label>
+  <div id="backup-info">
+    <p id="backup-text"></p>
+    <p>Pick a folder that OneDrive, Google Drive or Dropbox syncs, or one on another drive, and your games survive a broken disk too.</p>
+    <div class="actions"><button id="backup-choose">Choose folder</button><button id="backup-open">Open folder</button></div>
+  </div>
   <div class="actions"><span class="grow"></span><button id="settings-close" autofocus class="primary">Close</button></div>
 </dialog>
+<dialog id="goals-dialog" aria-labelledby="goals-title">
+  <h2 id="goals-title">Goals</h2>
+  <p>Leave a box empty for no goal. How many games are left is worked out from the average of your last 20 games.</p>
+  <form id="goals-form">
+    <label>Bloodpoints per day <input id="goal-day" type="number" min="1" step="1"></label>
+    <label>Bloodpoints per week <input id="goal-week" type="number" min="1" step="1"></label>
+    <label>Bloodpoints to earn from now on <input id="goal-once" type="number" min="1" step="1"></label>
+    <div class="actions"><span class="grow"></span><button id="goals-cancel" type="button">Cancel</button><button class="primary">Save goals</button></div>
+  </form>
+</dialog>
+<dialog id="recap-dialog" class="wide" aria-labelledby="recap-title">
+  <h2 id="recap-title">Recap picture</h2>
+  <div class="row">
+    <div id="recap-period" class="switch" role="group" aria-label="Period">
+      <button data-recap="week">Week</button>
+      <button data-recap="month">Month</button>
+      <button data-recap="year">Year</button>
+    </div>
+    <span class="grow"></span>
+    <button id="recap-back">Earlier</button>
+    <button id="recap-forward">Later</button>
+  </div>
+  <div id="recap-frame"></div>
+  <p id="recap-text" role="status"></p>
+  <div class="actions"><span class="grow"></span><button id="recap-close">Close</button><button id="recap-save">Save picture</button><button id="recap-copy" class="primary">Copy picture</button></div>
+</dialog>
+<datalist id="used-notes"></datalist>
 <dialog id="status-dialog" aria-labelledby="status-title">
   <h2 id="status-title">Status</h2>
   <div id="status"></div>

@@ -75,7 +75,7 @@ test('the spreadsheet has one line per game and keeps unknown values empty', () 
   assert.equal(lines.length, 4);
   assert.match(lines[0], /^\ufeffTime,Role,Character,Map,/);
   assert.match(lines[1], /,survivor,Meg Thomas,"Coal Tower, ""Autohaven""",,,600,0,/);
-  assert.match(lines[2], /,100,600,0,0,0,0,no,stats site$/);
+  assert.match(lines[2], /,100,600,0,0,0,0,no,stats site,$/);
 });
 
 test('a sync with nothing new leaves the saved list as it is', () => {
@@ -105,8 +105,8 @@ test('games share their perks in memory, and the file stays the same', () => {
   }
 });
 
-test('the window gets what it lists, without loadouts and other players', () => {
+test('the window gets what it lists, without add-ons and other players', () => {
   const [m] = JSON.parse(JSON.stringify(site([1, 100]).map(brief)));
-  assert.deepEqual(Object.keys(m), ['id', 'time', 'map', 'mapImage', 'custom', 'bloodpoints', 'me']);
-  assert.deepEqual(Object.keys(m.me), ['role', 'character', 'status', 'seconds', 'scores']);
+  assert.deepEqual(Object.keys(m), ['id', 'time', 'map', 'mapImage', 'custom', 'bloodpoints', 'kills', 'faced', 'me']);
+  assert.deepEqual(Object.keys(m.me), ['role', 'character', 'status', 'seconds', 'scores', 'perks', 'offering', 'outcome']);
 });

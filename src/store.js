@@ -2,15 +2,21 @@
 const fs = require('node:fs');
 const { share } = require('./matches');
 
-const EMPTY = { version: 1, historyUrl: null, lastSync: null, siteList: null, gaps: [], matches: [], seenVersion: null, readScreen: true, toldAboutTray: false };
+const GAMES = { version: 1, historyUrl: null, lastSync: null, siteList: null, gaps: [], matches: [], seenVersion: null, readScreen: true, toldAboutTray: false,
+  sessionSummary: false, capWarning: true, autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null } };
+// Apart from the games, because it changes every few seconds while you spend.
+const BALANCES = { version: 1, balances: [] };
 
-function createStore(file) {
-  let data = { ...EMPTY };
+/** Keeps `empty`'s fields in a file. */
+function createStore(file, empty = GAMES) {
+  let data = { ...empty };
   const isNew = !fs.existsSync(file);
   try {
     const read = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (!Array.isArray(read.matches) || !Array.isArray(read.gaps)) throw new Error('Unexpected contents');
-    data = { ...EMPTY, ...read, matches: read.matches.map(share) };
+    const lists = Object.keys(empty).filter((key) => Array.isArray(empty[key]));
+    if (!lists.every((key) => Array.isArray(read[key]))) throw new Error('Unexpected contents');
+    data = { ...empty, ...read };
+    if (data.matches) data.matches = data.matches.map(share);
   } catch (e) {
     // Keep an unreadable file for recovery instead of overwriting it.
     if (e.code !== 'ENOENT') fs.renameSync(file, `${file}.unreadable-${Date.now()}`);
@@ -28,4 +34,4 @@ function createStore(file) {
   };
 }
 
-module.exports = { createStore };
+module.exports = { createStore, BALANCES };
