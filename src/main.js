@@ -9,6 +9,7 @@ const { changesSince, readChangelog } = require('./changelog');
 const { createScreenReader } = require('./screen');
 const { toBackup, toCsv } = require('./export');
 const { parseImport } = require('./import');
+const pictures = require('./pictures');
 const { createRecap } = require('./recap');
 const { sessionText } = require('./session');
 const Stats = require('./stats');
@@ -21,13 +22,15 @@ const SYNC_EVERY = 60 * 60 * 1000;
 const SYNC_ON_FOCUS = 10 * 60 * 1000; // coming back to the window syncs when the last try is older
 const SYNC_TIMEOUT = 45 * 1000;
 const STATISTICS_EVERY = 6 * 60 * 60 * 1000; // the site counts them once a day
-const STATISTICS_TIMEOUT = 45 * 1000;
+const STATISTICS_TIMEOUT = 60 * 1000;
 const UPDATE_EVERY = 24 * 60 * 60 * 1000;
 const HEADER = 55; // height of the page's header without its bottom line, as in ui.css
+const TIDY_AFTER = 10 * 1000; // after you leave the window
 const UNLOAD_AFTER = 60 * 1000; // a closed window stays loaded this long, so reopening it soon is instant
 
 let win = null; // null while the app only runs next to the clock
 let unload = null;
+let tidying = null;
 let sent = {}; // the saved games and balances the window already has
 let siteWin = null;
 let siteReady = false; // it has shown your match history, so you're done signing in
@@ -284,7 +287,6 @@ async function createSiteWindow() {
   const opened = await site.createWindow(store.get().historyUrl || site.HOME, {
     show: true,
     onLinked,
-    onStatistics: receiveStatistics,
     onHistory: (...args) => {
       if (!receive(...args)) return;
       siteReady = true;
@@ -480,6 +482,26 @@ function createTray() {
   setTrayMenu();
 }
 
+/**
+ * Makes the page drop what it can load again, such as pictures from tabs you
+ * looked at before. By itself Chromium keeps that until the whole computer runs
+ * short of memory. What the window shows stays as it is.
+ */
+async function tidy() {
+  if (!win || win.isFocused() || win.webContents.isDevToolsOpened()) return;
+  const { debugger: page } = win.webContents;
+  try {
+    page.attach('1.3');
+    await page.sendCommand('Memory.simulatePressureNotification', { level: 'critical' });
+  } catch { /* it only saves memory */ }
+  try { page.detach(); } catch { /* the window closed */ }
+}
+
+function tidySoon() {
+  clearTimeout(tidying);
+  tidying = setTimeout(tidy, TIDY_AFTER);
+}
+
 function createMain() {
   win = new BrowserWindow({
     width: 1180, height: 860, minWidth: 760, minHeight: 560,
@@ -501,6 +523,8 @@ function createMain() {
   win.on('focus', () => {
     if (!siteIsOpen() && sync.status !== 'signedout' && Date.now() - lastTry > SYNC_ON_FOCUS) autoSync();
   });
+  win.on('blur', tidySoon);
+  win.webContents.on('did-finish-load', tidySoon); // It may open behind another window.
   win.on('close', (e) => {
     if (quitting) return;
     e.preventDefault();
@@ -533,11 +557,15 @@ if (!app.requestSingleInstanceLock()) {
     });
   });
   app.on('window-all-closed', () => {}); // Only Quit ends the app. Without this, Electron would.
+  pictures.register();
   app.whenReady().then(() => {
+    pictures.serve();
     nativeTheme.themeSource = 'dark';
     store = createStore(path.join(app.getPath('userData'), 'matches.json'));
     balances = createStore(path.join(app.getPath('userData'), 'balances.json'), BALANCES);
     siteStats = createStore(path.join(app.getPath('userData'), 'statistics.json'), SITE_STATS);
+    // Until 1.9.3 these were without the game modes, and mostly 0.
+    if (siteStats.get().stats && !siteStats.get().stats.modes) siteStats.update(SITE_STATS);
     const changelog = readChangelog();
     if (!store.isNew) news = changesSince(changelog, store.get().seenVersion, app.getVersion());
     if (store.get().seenVersion !== app.getVersion()) store.update({ seenVersion: app.getVersion() });

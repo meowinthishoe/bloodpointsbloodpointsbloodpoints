@@ -1,8 +1,12 @@
 'use strict';
-// Turns the response behind the stats site's Statistics page into what the
+// Turns the responses behind the stats site's Statistics page into what the
 // Stats tab shows. The site counts these itself, over every game since
 // September 2020. Field names come from the site's own script. Anything it
 // leaves out is null, never 0.
+//
+// Its page opens with all game modes together, but that response only has games,
+// hours and bloodpoints: the rest is 0 there. So the rest is added up here from
+// the responses for each mode.
 
 // Here: [in the totals, for one character]
 const BOTH = {
@@ -78,29 +82,89 @@ function forRole(raw, role) {
     emblems: emblems(all.emblems, characters),
     characters: characters.filter((c) => text(c.character_name))
       .map((c) => ({ name: c.character_name, image: text(c.image?.path), pick: num(c.pick_rate), ...values(c, role, 1) })),
-    perks: rows(raw.perks?.[key]).filter((p) => text(p.loadout_perk_name))
-      .map((p) => ({ name: p.loadout_perk_name, image: text(p.image?.path), pick: num(p.pick_rate), rate: num(p[ROLES[role].rate[1]]) })),
+    // One mode has classes in place of perks.
+    perks: rows(raw.perks?.[key]).filter((p) => text(p.loadout_perk_name) || text(p.loadout_class))
+      .map((p) => ({ name: text(p.loadout_perk_name) || p.loadout_class, image: text(p.image?.path), pick: num(p.pick_rate), rate: num(p[ROLES[role].rate[1]]) })),
   };
 }
 
-function forPeriod(raw) {
-  if (!isObject(raw)) return null;
-  const result = { survivor: forRole(raw, 'survivor'), killer: forRole(raw, 'killer') };
-  if (!result.survivor && !result.killer) return null;
-  const { general } = isObject(raw.global) ? raw.global : {};
-  return { games: num(general?.totalMatchesPlayed), hours: num(general?.totalHoursPlayed), ...result };
-}
+const forPeriod = (raw) => (isObject(raw) ? { survivor: forRole(raw, 'survivor'), killer: forRole(raw, 'killer') } : { survivor: null, killer: null });
 
-/** { updated, all, month }. `updated` is when the site last counted, `month` its last 30 days. */
-function fromStatistics(response) {
+function forMode(response) {
   const data = response?.data;
   if (!isObject(data) || !Object.values(PERIODS).some((key) => isObject(data[key]))) {
     throw new Error('they came in a format this version does not understand');
   }
+  return Object.fromEntries(Object.entries(PERIODS).map(([key, name]) => [key, forPeriod(data[name])]));
+}
+
+/* ---------- all modes together ---------- */
+const PER_GAME = ['rate', 'average', 'hookedAverage', 'hooksAverage'];
+const add = (list) => list.reduce((a, b) => a + b, 0);
+
+/** Adds up numbers of the same kind. One that any mode left out stays unknown. */
+function together(list) {
+  const played = list.filter((v) => v.games);
+  const games = add(played.map((v) => v.games));
+  return Object.fromEntries(Object.keys(list[0]).map((key) => {
+    const known = played.map((v) => v[key]);
+    if (!known.length || known.includes(null)) return [key, null];
+    if (key === 'longestChase') return [key, Math.max(...known)];
+    return [key, PER_GAME.includes(key) ? add(played.map((v) => v[key] * v.games)) / games : add(known)];
+  }));
+}
+
+/** Rows of every mode by name, as [[row, games in its mode]]. */
+function byName(modes, list) {
+  const found = new Map();
+  for (const m of modes) {
+    for (const row of m[list]) found.set(row.name, [...(found.get(row.name) || []), [row, m.totals.games || 0]]);
+  }
+  return [...found];
+}
+
+function togetherRole(modes) {
+  if (modes.length < 2) return modes[0] || null;
+  const games = add(modes.map((m) => m.totals.games || 0));
   return {
-    updated: num(response.updatedAt) || null,
-    ...Object.fromEntries(Object.entries(PERIODS).map(([key, name]) => [key, forPeriod(data[name])])),
+    totals: together(modes.map((m) => m.totals)),
+    emblems: byName(modes, 'emblems').map(([name, found]) => ({ name, counts: QUALITIES.map((_, i) => add(found.map(([e]) => e.counts[i]))) })),
+    characters: byName(modes, 'characters').map(([name, found]) => {
+      const numbers = found.map(([{ name: _name, image: _image, pick: _pick, ...rest }]) => rest);
+      const known = games && found.every(([c]) => c.pick !== null);
+      return {
+        name, image: found[0][0].image, pick: known ? add(found.map(([c, n]) => c.pick * n)) / games : null,
+        ...(found.length > 1 ? together(numbers) : numbers[0]),
+      };
+    }),
+    perks: byName(modes, 'perks').map(([name, found]) => {
+      const used = add(found.map(([p, n]) => (p.pick || 0) * n)); // in how many games
+      const known = used && found.every(([p]) => p.rate !== null);
+      return { name, image: found[0][0].image, pick: games ? used / games : null, rate: known ? add(found.map(([p, n]) => p.rate * (p.pick || 0) * n)) / used : null };
+    }),
   };
+}
+
+/**
+ * { updated, games, modes: [{ id, name, all, month }] }. `updated` is when the site
+ * last counted and `month` its last 30 days. The first mode is all of them together,
+ * and `games` is how many the site counts in total, for each period and role.
+ */
+function fromStatistics({ total, modes }) {
+  const whole = forMode(total);
+  const each = modes.map(({ id, name, response }) => ({ id, name: name || id, ...forMode(response) }))
+    .filter((m) => Object.keys(PERIODS).some((p) => m[p].survivor || m[p].killer));
+  const every = { id: 'all', name: 'All modes' };
+  const games = {};
+  for (const p of Object.keys(PERIODS)) {
+    every[p] = {};
+    games[p] = {};
+    for (const role of Object.keys(ROLES)) {
+      every[p][role] = togetherRole(each.map((m) => m[p][role]).filter(Boolean));
+      games[p][role] = whole[p][role]?.totals.games || 0;
+    }
+  }
+  return { updated: num(total.updatedAt) || null, games, modes: [every, ...each] };
 }
 
 module.exports = { fromStatistics };
