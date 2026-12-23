@@ -7,8 +7,9 @@ const GAMES = { version: 1, historyUrl: null, lastSync: null, siteList: null, ga
 // Apart from the games, because it changes every few seconds while you spend.
 const BALANCES = { version: 1, balances: [] };
 
-// What the stats site counted, as siteStats.js makes it. `read` is when.
-const SITE_STATS = { version: 2, read: null, stats: null };
+// What the stats site counted, as siteStats.js makes it. `read` is when. It isn't
+// `complete` when the site failed to answer for a game mode.
+const SITE_STATS = { version: 2, read: null, complete: true, stats: null };
 
 /** Keeps `empty`'s fields in a file. */
 function createStore(file, empty = GAMES) {

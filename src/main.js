@@ -22,7 +22,7 @@ const SYNC_EVERY = 60 * 60 * 1000;
 const SYNC_ON_FOCUS = 10 * 60 * 1000; // coming back to the window syncs when the last try is older
 const SYNC_TIMEOUT = 45 * 1000;
 const STATISTICS_EVERY = 6 * 60 * 60 * 1000; // the site counts them once a day
-const STATISTICS_TIMEOUT = 60 * 1000;
+const STATISTICS_TIMEOUT = 4 * 60 * 1000; // site.js itself stops sooner
 const UPDATE_EVERY = 24 * 60 * 60 * 1000;
 const HEADER = 55; // height of the page's header without its bottom line, as in ui.css
 const TIDY_AFTER = 10 * 1000; // after you leave the window
@@ -106,19 +106,20 @@ function receive(response, pageUrl, error) {
   }
 }
 
-const wantStatistics = () => Date.now() - (siteStats.get().read || 0) > STATISTICS_EVERY;
+const wantStatistics = () => !siteStats.get().complete || Date.now() - (siteStats.get().read || 0) > STATISTICS_EVERY;
 
-/** Saves the site's statistics. Without a response, `problem` says why. */
+/** Saves the site's statistics. Without a response, `problem` says why. Returns what went wrong, if anything. */
 function receiveStatistics(response, problem) {
   try {
     if (!response) throw new Error(problem);
-    siteStats.update({ stats: fromStatistics(response), read: Date.now() });
+    siteStats.update({ stats: fromStatistics(response), read: Date.now(), complete: response.complete });
     statsProblem = null;
   } catch (e) {
     // It answers 404 when it has none, such as in the first day after linking a platform.
     statsProblem = problem === 'error 404' ? 'none' : e.message;
   }
   sendState();
+  return statsProblem === 'none' ? 'the site has none for your account yet' : statsProblem;
 }
 
 /** Adds games pasted or loaded by hand. Returns what to tell the user. */
@@ -287,6 +288,8 @@ async function createSiteWindow() {
   const opened = await site.createWindow(store.get().historyUrl || site.HOME, {
     show: true,
     onLinked,
+    offerImport: true,
+    onStatistics: receiveStatistics,
     onHistory: (...args) => {
       if (!receive(...args)) return;
       siteReady = true;

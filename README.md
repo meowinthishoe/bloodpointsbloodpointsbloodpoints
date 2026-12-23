@@ -41,6 +41,7 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 - These come from the Statistics page of the stats site, which counts every game since September 1, 2020, in all game modes. So they go back further than the games saved in the app.
 - The site gives details such as escapes only for each game mode. The app gets them all: **All modes** adds them up, or you can pick one.
 - The site counts them once a day. The app gets them during a sync, at most every six hours.
+- To get them yourself, press **Match history site** and then **Import statistics into Bloodpoint Tracker** in that window.
 - The rate for **saved games** beside them is worked out from the games in the app. A disconnect doesn't count as an escape. The two differ when the app has only some of your games.
 - After linking a platform, it can take a day before the site has statistics for you.
 
