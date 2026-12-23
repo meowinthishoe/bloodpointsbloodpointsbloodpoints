@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, Tray } = require('electron');
 const { addScreenGame, brief, fromResponse, merge, restore, setNote } = require('./matches');
-const { CAP, addBalance, createCapWatch, mergeBalances } = require('./balance');
+const { CAP, addBalance, mergeBalances } = require('./balance');
 const { createBackups } = require('./backup');
 const { changesSince, readChangelog } = require('./changelog');
 const { createScreenReader } = require('./screen');
@@ -52,10 +52,10 @@ const isLinked = () => Boolean(store.get().historyUrl || store.get().lastSync);
 const backups = createBackups();
 /** What the window shows. The games and balances are left out when the window has them: there can be thousands. */
 const state = () => {
-  const { matches, gaps, lastSync, readScreen, goals } = store.get();
+  const { matches, gaps, lastSync, readScreen, goals, capWarning } = store.get();
   const { behind } = backups.state();
   const result = {
-    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, goals, cap: CAP,
+    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, goals, cap: CAP, capWarning,
     behind: behind && { count: behind.count, time: behind.time },
   };
   if (matches !== sent.matches) result.matches = matches.map(brief);
@@ -163,20 +163,10 @@ function noteGame(id, text) {
   sendState();
 }
 
-const capWatch = createCapWatch((value) => {
-  if (!store.get().capWarning) return;
-  const whole = new Intl.NumberFormat();
-  tray.displayBalloon?.({
-    title: value >= CAP ? 'Your bloodpoints are full' : 'Your bloodpoints are almost full',
-    content: `You have ${whole.format(value)}. Games stop paying out at ${whole.format(CAP)}, so spend some first.`,
-  });
-});
-
 function onBalance(reading) {
   const { balances: list } = balances.get();
   const next = addBalance(list, reading);
   if (next !== list) balances.update({ balances: next });
-  capWatch(reading.value);
   sendState();
 }
 
@@ -398,7 +388,7 @@ const SETTINGS = {
     set: (on) => app.setLoginItemSettings({ ...startsHidden, openAtLogin: on }),
   },
   sessionSummary: stored('sessionSummary'),
-  capWarning: stored('capWarning'),
+  capWarning: { ...stored('capWarning'), set: (on) => { store.update({ capWarning: on }); sendState(); } },
   autoBackup: { ...stored('autoBackup'), set: (on) => { store.update({ autoBackup: on }); backUp(); } },
 };
 const settings = () => ({

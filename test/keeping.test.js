@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createBackups, latestBackup, outdated, saveBackup } = require('../src/backup');
-const { addBalance, createCapWatch, mergeBalances } = require('../src/balance');
+const { addBalance, mergeBalances } = require('../src/balance');
 const { addScreenGame, brief, fromResponse, merge, restore, setNote } = require('../src/matches');
 const { parseImport } = require('../src/import');
 const { toBackup } = require('../src/export');
@@ -131,13 +131,6 @@ test('balances keep every turn but not each step', () => {
   const p = createPayout(() => {}, (b) => seen.push(b.value));
   [5, 5, 5, 7, 6, 6].forEach((balance, i) => p.see({ time: i * 3000, score: null, killer: null, balance }));
   assert.deepEqual(seen, [5, 6]);
-});
-
-test('the cap warning comes once until you spend', () => {
-  const warned = [];
-  const watch = createCapWatch((v) => warned.push(v));
-  [1700000, 1800000, 1900000, 1000000, 2000000].forEach(watch);
-  assert.deepEqual(warned, [1800000, 2000000]);
 });
 
 test('a session is over five minutes after the game closed, once', () => {

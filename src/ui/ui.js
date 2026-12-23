@@ -432,6 +432,7 @@ function renderInsights() {
 }
 
 /* ---------- balance ---------- */
+const isNearCap = ({ value }) => value >= state.cap * 0.9;
 function renderBalance() {
   const { balances, cap } = state;
   const last = balances[balances.length - 1];
@@ -443,7 +444,7 @@ function renderBalance() {
       : 'Turn on "Read the scoreboard after each game" in Settings. The app then also reads your bloodpoints from the game\'s menus.'));
     return;
   }
-  const near = last.value >= cap * 0.9;
+  const near = isNearCap(last);
   const fill = el('i', { className: near ? 'full' : '' });
   fill.style.width = `${Math.min(100, (last.value / cap) * 100)}%`;
   $('balance-now').replaceChildren(
@@ -715,7 +716,18 @@ function renderMatches() {
 }
 
 /* ---------- page ---------- */
+function renderCapWarning() {
+  const { balances, cap, capWarning } = state;
+  const last = balances[balances.length - 1];
+  const text = !capWarning || !last || !isNearCap(last) ? ''
+    : last.value >= cap ? `Your bloodpoints are full: ${full(last.value)}. Games pay nothing until you spend some.`
+      : `Your bloodpoints are almost full: ${full(last.value)} of ${full(cap)}. Spend some soon, or games stop paying out.`;
+  $('cap-warning').hidden = !text;
+  if ($('cap-warning').textContent !== text) $('cap-warning').replaceChildren(glyph('warn'), text);
+}
+
 function renderSync() {
+  renderCapWarning();
   const { status, added, message } = state.sync;
   const last = state.lastSync ? `Last synced ${when(state.lastSync)}` : '';
   const text = {

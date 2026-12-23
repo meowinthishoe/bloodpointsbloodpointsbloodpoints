@@ -6,7 +6,7 @@
 - Search and filter your games in the Game tab: by character, map, perk, killer faced or note, and by role, bloodpoints and dates.
 - Notes: open a game to add one, such as "2x event" or "with friends". Click a note to see every game that has it.
 - Goals: set bloodpoints to earn per day, per week or from now on, and see about how many games are left. Press Goals at the bottom.
-- New Balance tab: your bloodpoints as the game shows them, and how much came in and was spent each day. The app warns you near the cap of 2,000,000.
+- New Balance tab: your bloodpoints as the game shows them, and how much came in and was spent each day. From 4,500,000 the window warns you that you're close to the cap of 5,000,000.
 - A few minutes after you close the game, a message sums up your session. The top of the window shows your last session too.
 - Recap picture: your week, month or year as a picture to share. Press Recap picture at the bottom.
 - The Day, Week, Month and All charts can also show your escape rate and your kills per game.

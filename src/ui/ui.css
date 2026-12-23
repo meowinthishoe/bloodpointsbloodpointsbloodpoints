@@ -91,6 +91,8 @@ footer #version { white-space: nowrap; }
 #update { min-height: 32px; padding: 3px 12px; white-space: nowrap; }
 #update:not(.primary) { background: none; }
 #alert { display: flex; gap: 10px; padding-top: 12px; padding-bottom: 12px; background: #34161a; max-width: none; user-select: text; }
+#cap-warning { display: flex; gap: 10px; padding-top: 12px; padding-bottom: 12px; color: #ffe2a3; background: #3a2c10; max-width: none; user-select: text; }
+#cap-warning svg { color: var(--gold); margin-top: 2px; }
 #alert svg { color: var(--killer-hi); margin-top: 2px; }
 
 /* First start: the forest the game is played in. */

@@ -2,8 +2,7 @@
 // Your bloodpoint balance over time: [{ time, value }], oldest first.
 const { periodKey } = require('./stats');
 
-const CAP = 2000000; // Matches stop paying out here. Rewards can go over it.
-const NEARLY = 0.9 * CAP;
+const CAP = 5000000; // Matches stop paying out here. Rewards can go over it.
 
 /**
  * Adds a reading. While it keeps rising or falling within a day, only the ends
@@ -23,14 +22,4 @@ function mergeBalances(a, b) {
   return [...byTime.values()].sort((x, y) => x.time - y.time);
 }
 
-/** Calls `warn` when the balance gets close to the cap, and not again until it has been lower. */
-function createCapWatch(warn) {
-  let told = false;
-  return (value) => {
-    const near = value >= NEARLY;
-    if (near && !told) warn(value);
-    told = near;
-  };
-}
-
-module.exports = { CAP, addBalance, mergeBalances, createCapWatch };
+module.exports = { CAP, addBalance, mergeBalances };
