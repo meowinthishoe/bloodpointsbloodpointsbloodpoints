@@ -8,20 +8,32 @@ const PERIODS = {
   month: { count: 12, title: 'per month, last 12 months', head: 'Month' },
 };
 
+/** Remembers a choice for the next time the window opens. */
+const saved = (key, allowed) => (allowed.includes(localStorage[key]) ? localStorage[key] : allowed[0]);
+
 let state = null;
-let view = 'day';
-let metric = 'bloodpoints'; // what the day, week and month charts show
-let filter = null; // { period, key, start }: only that period's games in Game view
+let view = saved('view', ['day', 'match', 'week', 'month', 'all']);
+let metric = saved('metric', ['bloodpoints', 'games']); // what the day, week and month charts show
+let filter = null; // { name, test }: only the games that pass in Game view
 let page = 0;
-const open = new Set();
+const open = new Map(); // id -> the whole game, for the games that are opened
+let totals = {}; // what the tiles were last drawn for
 
 /* ---------- formatting ---------- */
-const full = (n) => (n === null ? '–' : Math.round(n).toLocaleString());
+// Formatters are slow to make, so each is made once.
+const formats = new Map();
+const format = (t, o) => {
+  const key = JSON.stringify(o);
+  if (!formats.has(key)) formats.set(key, new Intl.DateTimeFormat(undefined, o));
+  return formats.get(key).format(t);
+};
+const whole = new Intl.NumberFormat();
+const full = (n) => (n === null ? '–' : whole.format(Math.round(n)));
 const bp = (n) => (n === null ? 'Unknown' : `${full(n)} BP`);
 const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
-const date = (t, o) => new Date(t).toLocaleDateString(undefined, o);
-const games = (n) => `${n.toLocaleString()} ${n === 1 ? 'game' : 'games'}`;
-const when = (t) => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const date = format;
+const games = (n) => `${whole.format(n)} ${n === 1 ? 'game' : 'games'}`;
+const when = (t) => format(t, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const duration = (s) => (s === null ? '–' : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`);
 
 function periodName(start, period) {
@@ -54,8 +66,8 @@ function tile(label, matches) {
 
 function renderTiles(now) {
   const inside = (period) => {
-    const key = Stats.periodKey(now, period);
-    return state.matches.filter((m) => Stats.periodKey(m.time, period) === key);
+    const test = Stats.inPeriod(now, period);
+    return state.matches.filter((m) => test(m.time));
   };
   $('tiles').replaceChildren(
     tile('Today', inside('day')),
@@ -63,7 +75,7 @@ function renderTiles(now) {
     tile('This month', inside('month')),
     tile('All saved games', state.matches));
 
-  const notes = [el('p', {}, `Saved history starts ${when(state.matches[state.matches.length - 1].time)}. Weeks start on Monday.`)];
+  const notes = [el('p', {}, `Saved history starts ${date(state.matches[state.matches.length - 1].time, { month: 'long', day: 'numeric', year: 'numeric' })}. Weeks start on Monday.`)];
   for (const g of state.gaps.slice(-3)) {
     notes.push(el('p', { className: 'warn' },
       `Games between ${when(g.from)} and ${when(g.to)} may be missing. The stats site no longer listed them, so totals for those days could be low.`));
@@ -143,11 +155,15 @@ function renderChart(points) {
 const head = (...cells) => el('thead', {}, el('tr', {}, ...cells.map(([t, num]) => el('th', { className: num ? 'num' : '', scope: 'col' }, t))));
 const num = (value, cls = '') => el('td', { className: `num ${cls}` }, value);
 
-function show(period, key, start) {
+function showGames(name, test) {
   view = 'match';
-  filter = { period, key, start };
+  filter = { name, test };
   page = 0;
   render();
+}
+function show(period, start) {
+  const inside = Stats.inPeriod(start, period);
+  showGames(periodName(start, period), (m) => inside(m.time));
 }
 
 function renderTimeline(points, period, title) {
@@ -158,7 +174,7 @@ function renderTimeline(points, period, title) {
     tip: p.matches
       ? [...(metric === 'games' ? [games(p.matches), bp(p.total)] : [bp(p.total), games(p.matches)]), periodName(p.start, period)]
       : ['No games saved', periodName(p.start, period)],
-    pick: () => { if (p.matches) show(period, p.key, p.start); },
+    pick: () => { if (p.matches) show(period, p.start); },
   })));
 }
 
@@ -168,20 +184,23 @@ function renderAll() {
 
   const { game, day } = Stats.bests(state.matches);
   const roles = ['survivor', 'killer'].map((role) => [role, Stats.summarise(state.matches.filter((m) => m.me.role === role))]);
-  const card = (label, value, sub, pick) => el(pick ? 'button' : 'div', { className: 'best', onclick: pick },
+  const card = (label, value, sub, pick, cls = '') => el('button', { className: `best ${cls}`, onclick: pick },
     el('span', { className: 'label' }, label), el('span', { className: 'value' }, value), el('span', { className: 'sub' }, sub));
   $('bests').replaceChildren(...[
     game && card('Best game', full(game.bloodpoints), [game.me.character?.name, when(game.time)].filter(Boolean).join(', '),
-      () => { open.add(game.id); show('day', Stats.periodKey(game.time, 'day'), Stats.periodStart(game.time, 'day').getTime()); }),
-    day && card('Best day', full(day.total), `${periodName(day.start, 'day')}, ${games(day.matches)}`, () => show('day', day.key, day.start)),
-    ...roles.map(([role, r]) => r.matches && card(`As ${role}`, games(r.matches), r.average === null ? '' : `${full(r.average)} per game`)),
+      async () => { await load(game.id); show('day', game.time); }, 'record'),
+    day && card('Best day', full(day.total), `${periodName(day.start, 'day')}, ${games(day.matches)}`, () => show('day', day.start), 'record'),
+    ...roles.map(([role, r]) => r.matches && card(`As ${role}`, games(r.matches), r.average === null ? '' : `${full(r.average)} per game`,
+      () => showGames(`As ${role}`, (m) => m.me.role === role))),
   ].filter(Boolean));
 
   $('table').replaceChildren(
     head(['Character'], ['Games', 1], ['Average per game', 1], ['Bloodpoints', 1]),
-    el('tbody', {}, ...Stats.byCharacter(state.matches).map((c) => el('tr', {},
-      el('td', {}, el('div', { className: 'who' }, portrait(c.character, c.role), el('span', { className: 'strong' }, c.name), el('span', { className: 'dim' }, c.role || ''))),
-      num(c.matches.toLocaleString()), num(full(c.average)), num(full(c.total), 'points')))));
+    el('tbody', {}, ...Stats.byCharacter(state.matches).map((c) => el('tr', {
+      className: 'click', onclick: () => showGames(c.name, (m) => m.me.character?.name === c.name),
+    },
+      el('td', {}, el('div', { className: 'who' }, portrait(c.character, c.role), el('button', { className: 'link strong' }, c.name), el('span', { className: 'dim' }, c.role || ''))),
+      num(whole.format(c.matches)), num(full(c.average)), num(full(c.total), 'points')))));
   $('pages').hidden = true;
 }
 
@@ -191,10 +210,10 @@ function renderPeriods(period) {
   $('table').replaceChildren(
     head([name], ['Games', 1], ['Average per game', 1], ['Bloodpoints', 1]),
     el('tbody', {}, ...Stats.groupBy(state.matches, period).map((p) => el('tr', {
-      className: 'click', onclick: () => show(period, p.key, p.start),
+      className: 'click', onclick: () => show(period, p.start),
     },
     el('td', {}, el('button', { className: 'link' }, periodName(p.start, period))),
-    num(p.matches.toLocaleString()), num(full(p.average)), num(full(p.total), 'points')))));
+    num(whole.format(p.matches)), num(full(p.average)), num(full(p.total), 'points')))));
   $('pages').hidden = true;
 }
 
@@ -242,12 +261,29 @@ function detail(m) {
     el('tbody', {}, row(m.me, true), ...others.map((p) => row(p, false)))), check);
 }
 
-function toggle(id) {
-  if (!open.delete(id)) open.add(id);
-  render();
+/** Fetches everything about a game, for its details. */
+async function load(id) {
+  const match = await tracker.match(id);
+  if (match) open.set(id, match);
+  else open.delete(id);
 }
 
-const pageRange = (total) => `${(page * PAGE + 1).toLocaleString()}–${Math.min(total, (page + 1) * PAGE).toLocaleString()}`;
+const detailRow = (m) => el('tr', { className: 'details' }, el('td', { colSpan: 6, className: 'detail' }, detail(m)));
+
+/** Opens or closes a game, touching only its own row. */
+async function toggle(id) {
+  if (!open.delete(id)) await load(id);
+  const button = $(`m${id}`);
+  if (!button) return;
+  const row = button.closest('tr');
+  const match = open.get(id);
+  row.classList.toggle('open', Boolean(match));
+  button.setAttribute('aria-expanded', String(Boolean(match)));
+  if (row.nextElementSibling?.className === 'details') row.nextElementSibling.remove();
+  if (match) row.after(detailRow(match));
+}
+
+const pageRange = (total) => `${whole.format(page * PAGE + 1)}–${whole.format(Math.min(total, (page + 1) * PAGE))}`;
 
 /** Buttons for the pages around this one, first and last when there are many, and a box to type a page. */
 function renderPages(total) {
@@ -277,7 +313,7 @@ function renderPages(total) {
     },
   });
   $('pages').replaceChildren(...[
-    el('span', { className: 'dim' }, `Games ${pageRange(total)} of ${total.toLocaleString()}`),
+    el('span', { className: 'dim' }, `Games ${pageRange(total)} of ${whole.format(total)}`),
     many ? step('page-first', 'First', 0) : null,
     step('page-prev', 'Previous', page - 1),
     ...near.map((n) => el('button', {
@@ -292,12 +328,12 @@ function renderPages(total) {
 function renderMatches() {
   const list = state.matches
     .map((m, i) => ({ m, i }))
-    .filter(({ m }) => !filter || Stats.periodKey(m.time, filter.period) === filter.key);
+    .filter(({ m }) => !filter || filter.test(m));
   page = Math.min(page, Math.max(0, Math.ceil(list.length / PAGE) - 1));
   const onPage = list.slice(page * PAGE, (page + 1) * PAGE);
   const range = page ? `games ${pageRange(list.length)}` : `latest ${onPage.length}`;
   $('chart-title').textContent = `Bloodpoints per game, ${filter
-    ? periodName(filter.start, filter.period) + (list.length > PAGE ? ` (${range})` : '') : range}`;
+    ? filter.name + (list.length > PAGE ? ` (${range})` : '') : range}`;
   renderChart(onPage.map(({ m }) => ({
     value: m.bloodpoints,
     axis: date(m.time, { month: 'short', day: 'numeric' }),
@@ -321,7 +357,7 @@ function renderMatches() {
             m.source === 'screen' && !m.bonuses ? el('div', { className: 'dim' }, 'Without bonuses') : null))),
         el('td', {}, meters(m.me.scores)),
         num(duration(m.me.seconds)), num(pace === null ? '–' : full(pace)), num(full(m.bloodpoints), 'points')),
-      isOpen ? el('tr', {}, el('td', { colSpan: 6, className: 'detail' }, detail(m))) : null,
+      isOpen ? detailRow(open.get(m.id)) : null,
     ].filter(Boolean);
   });
   $('table').replaceChildren(
@@ -357,12 +393,16 @@ function render() {
   $('content').hidden = !any;
   if (!any) return;
   const focus = document.activeElement?.id;
-  renderTiles(Date.now());
+  const today = Stats.periodKey(Date.now(), 'day');
+  if (totals.matches !== state.matches || totals.today !== today) {
+    totals = { matches: state.matches, today };
+    renderTiles(Date.now());
+  }
   for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
   $('metrics').hidden = view === 'match';
   for (const b of document.querySelectorAll('[data-metric]')) b.setAttribute('aria-pressed', String(b.dataset.metric === metric));
   $('clear-filter').hidden = !(view === 'match' && filter);
-  if (filter) $('clear-filter').textContent = `${periodName(filter.start, filter.period)} ✕`;
+  if (filter) $('clear-filter').textContent = `${filter.name} ✕`;
   $('bests').hidden = view !== 'all';
   $('table-title').hidden = view !== 'all';
   $('chart').classList.toggle('games', view !== 'match' && metric === 'games');
@@ -394,10 +434,10 @@ function renderUpdate(u) {
 }
 
 for (const b of document.querySelectorAll('[data-view]')) {
-  b.addEventListener('click', () => { view = b.dataset.view; filter = null; page = 0; render(); });
+  b.addEventListener('click', () => { view = b.dataset.view; localStorage.view = view; filter = null; page = 0; render(); });
 }
 for (const b of document.querySelectorAll('[data-metric]')) {
-  b.addEventListener('click', () => { metric = b.dataset.metric; render(); });
+  b.addEventListener('click', () => { metric = b.dataset.metric; localStorage.metric = metric; render(); });
 }
 $('clear-filter').addEventListener('click', () => { filter = null; page = 0; render(); });
 $('sync').addEventListener('click', () => tracker.sync());
@@ -465,6 +505,21 @@ function showNews(entries, title) {
   $('news-dialog').showModal();
 }
 
+/* ---------- export ---------- */
+$('show-export').addEventListener('click', () => {
+  $('export-text').textContent = '';
+  $('export-text').className = '';
+  $('export-dialog').showModal();
+});
+for (const b of document.querySelectorAll('[data-export]')) {
+  b.addEventListener('click', async () => {
+    const { ok, count, file, message } = await tracker.exportGames(b.dataset.export);
+    $('export-text').className = message ? 'error' : '';
+    $('export-text').textContent = ok ? `Saved ${games(count)} to ${file}.` : message || '';
+  });
+}
+$('export-close').addEventListener('click', () => $('export-dialog').close());
+
 /* ---------- status ---------- */
 async function renderStatus() {
   const s = await tracker.status();
@@ -511,9 +566,17 @@ $('copy-command').addEventListener('click', async () => {
 $('open-site').addEventListener('click', () => tracker.openSite());
 $('sign-in').addEventListener('click', () => tracker.openSite());
 
-tracker.onState((s) => { state = s; render(); });
+// The games only come along when they changed.
+async function receive({ matches, ...rest }) {
+  if (!state && !matches) return; // The first answer is still on its way.
+  state = { ...state, ...rest, matches: matches || state.matches };
+  if (!matches) { renderSync(); return; }
+  await Promise.all([...open.keys()].map(load));
+  render();
+}
+tracker.onState(receive);
 tracker.onUpdate(renderUpdate);
-tracker.state().then((s) => { state = s; render(); });
+tracker.state().then(receive);
 tracker.updateState().then(renderUpdate);
 // Keeps "Today" honest when the app stays open past midnight.
 let day = Stats.periodKey(Date.now(), 'day');

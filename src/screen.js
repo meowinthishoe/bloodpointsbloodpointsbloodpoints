@@ -21,15 +21,14 @@ function isBlack({ data }) {
 const toImage = (img) => ({ ...img.getSize(), data: img.toBitmap() });
 
 function createScreenReader({ onGame, isWanted }) {
-  let reader = null;
+  const reader = createReader();
+  let open = false; // the game's window was there at the last look
   const seen = {}; // For the Status window: when each thing was last seen since the app started.
   const payout = createPayout(onGame);
   const read = async (image) => {
-    reader = reader || createReader();
     try {
-      return await (await reader).read(image);
+      return await reader.read(image);
     } catch (e) {
-      reader = null; // Start afresh next time.
       throw new Error('The text reader stopped working. Try again.', { cause: e });
     }
   };
@@ -40,11 +39,16 @@ function createScreenReader({ onGame, isWanted }) {
   }
 
   async function look() {
+    const wasOpen = open;
+    open = false;
     if (!isWanted()) return LOOK_FOR_GAME;
-    if (!await capture({ width: 0, height: 0 })) return LOOK_FOR_GAME;
+    // Only list the windows while the game isn't open: a picture costs far more.
+    if (!wasOpen && !await capture({ width: 0, height: 0 })) return LOOK_FOR_GAME;
     const { size, scaleFactor } = screen.getPrimaryDisplay();
     const source = await capture({ width: Math.round(size.width * scaleFactor), height: Math.round(size.height * scaleFactor) });
-    if (source && !source.thumbnail.isEmpty()) {
+    if (!source) return LOOK_FOR_GAME;
+    open = true;
+    if (!source.thumbnail.isEmpty()) {
       const image = toImage(source.thumbnail);
       const time = Date.now();
       seen.game = { time, width: image.width, height: image.height };

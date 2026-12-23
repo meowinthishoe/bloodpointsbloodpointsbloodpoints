@@ -63,6 +63,7 @@
 <footer>
   <button id="show-changelog" class="link">What's new</button>
   <button id="show-status" class="link">Status</button>
+  <button id="show-export" class="link">Export</button>
   <span class="grow"></span>
   <span id="version"></span>
   <span id="update-text" role="status"></span>
@@ -72,6 +73,12 @@
   <h2 id="status-title">Status</h2>
   <div id="status"></div>
   <div class="actions"><span class="grow"></span><button id="status-close" autofocus class="primary">Close</button></div>
+</dialog>
+<dialog id="export-dialog" aria-labelledby="export-title">
+  <h2 id="export-title">Export your games</h2>
+  <p>The stats site only keeps your last games, so this app's copy is the only full one. A backup brings everything back on another computer: choose it in Import there. A spreadsheet has one line per game, for Excel or Google Sheets.</p>
+  <p id="export-text" role="status"></p>
+  <div class="actions"><span class="grow"></span><button id="export-close">Close</button><button data-export="csv">Save spreadsheet</button><button data-export="backup" class="primary">Save backup</button></div>
 </dialog>
 <dialog id="news-dialog" aria-labelledby="news-title">
   <h2 id="news-title"></h2>
@@ -97,7 +104,7 @@
   <textarea id="paste" aria-label="Paste your match history or a screenshot" placeholder="Paste here. You can also paste a full-screen screenshot of the end-game scoreboard." spellcheck="false"></textarea>
   <p id="import-error" class="error" role="alert"></p>
   <div class="actions">
-    <button id="import-file">Choose a file or screenshot</button>
+    <button id="import-file">Choose a backup, file or screenshot</button>
     <input id="file" type="file" accept=".json,.txt,.png,.jpg,.jpeg" hidden>
     <span class="grow"></span>
     <button id="import-cancel">Cancel</button>

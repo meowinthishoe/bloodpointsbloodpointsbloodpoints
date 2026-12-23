@@ -22,6 +22,13 @@
 
   const periodKey = (time, period) => dayKey(periodStart(time, period));
 
+  /** A test for whether a time falls in the period that contains `time`. */
+  function inPeriod(time, period) {
+    const from = periodStart(time, period).getTime();
+    const to = periodStart(time, period, 1).getTime();
+    return (t) => t >= from && t < to;
+  }
+
   function summarise(matches) {
     const counted = matches.filter((m) => !m.custom);
     const known = counted.filter((m) => Number.isFinite(m.bloodpoints));
@@ -36,10 +43,17 @@
 
   function group(matches, period) {
     const groups = new Map();
+    // Neighbours are mostly in the same period, which saves working it out again.
+    let same = () => false;
+    let list;
     for (const m of matches) {
-      const key = periodKey(m.time, period);
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(m);
+      if (!same(m.time)) {
+        const key = periodKey(m.time, period);
+        if (!groups.has(key)) groups.set(key, []);
+        list = groups.get(key);
+        same = inPeriod(m.time, period);
+      }
+      list.push(m);
     }
     return groups;
   }
@@ -109,5 +123,5 @@
       .sort((a, b) => b.matches - a.matches || (b.total || 0) - (a.total || 0));
   }
 
-  return { periodStart, periodKey, summarise, groupBy, timeline, fullTimeline, bests, byCharacter, perHour };
+  return { periodStart, periodKey, inPeriod, summarise, groupBy, timeline, fullTimeline, bests, byCharacter, perHour };
 });
