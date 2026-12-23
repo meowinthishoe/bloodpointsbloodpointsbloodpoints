@@ -66,7 +66,10 @@ async function watch(wc, onHistory, { opens = 0, onLinked = () => {}, onSignedOu
   wc.debugger.attach('1.3');
   wc.debugger.on('message', async (_e, method, p) => {
     if (method === 'Network.requestWillBeSent' && TOKEN.test(p.request.url)) renewing.add(p.requestId);
-    if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') renewing.delete(p.requestId);
+    if ((method === 'Network.loadingFinished' || method === 'Network.loadingFailed') && renewing.delete(p.requestId)) {
+      // Once the page has stored it. Otherwise a crash or shutdown loses it.
+      setTimeout(() => flush().catch(() => {}), 300);
+    }
     if (method === 'Network.responseReceived' && p.type !== 'Preflight' && p.response.status === 200 && (HISTORY.test(p.response.url) || PROFILE.test(p.response.url))) {
       pending.set(p.requestId, PROFILE.test(p.response.url) ? 'profile' : 'history');
     } else if (method === 'Network.loadingFinished' && pending.has(p.requestId)) {
@@ -112,24 +115,57 @@ async function watch(wc, onHistory, { opens = 0, onLinked = () => {}, onSignedOu
   await wc.debugger.sendCommand('Page.enable');
   await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: injected });
 
-  /**
-   * Resolves when the window can be closed. The site renews its sign-in with a
-   * key that works once; closing before it stored the next one signs you out.
-   */
-  return async () => {
+  const isRenewing = () => renewing.size > 0;
+  /** Resolves when the site is done renewing its sign-in and has it saved. */
+  const settled = async () => {
     const until = Date.now() + 10000;
     let quiet = 0;
     while (quiet < 4 && Date.now() < until && !wc.isDestroyed()) {
       await new Promise((r) => { setTimeout(r, 250); });
-      quiet = renewing.size ? 0 : quiet + 1;
+      quiet = isRenewing() ? 0 : quiet + 1;
     }
     await flush();
   };
+  return { settled, isRenewing };
 }
 
 /** Writes the site's sign-in to disk now, not whenever Chromium gets to it. */
 async function flush() {
-  await session.fromPartition(PARTITION).flushStorageData();
+  const saved = session.fromPartition(PARTITION);
+  saved.flushStorageData();
+  await saved.cookies.flushStore();
+}
+
+// The site renews its sign-in with a key that works once. Closing a window
+// before it stored the next key signs you out, and so do two windows that use
+// the same key. So windows are closed with close(), and closeAll() comes first
+// when opening another one.
+const open = new Map(); // window -> what watch() returned
+const closing = new Map(); // window -> promise
+const creating = new Set(); // promises of windows on their way
+
+/** Hides a window at once, and closes it when its sign-in is saved. */
+function close(win) {
+  if (win.isDestroyed()) return Promise.resolve();
+  if (!closing.has(win)) {
+    win.hide();
+    closing.set(win, Promise.resolve(open.get(win)?.settled()).catch(() => {}).then(() => {
+      closing.delete(win);
+      if (!win.isDestroyed()) win.destroy();
+    }));
+  }
+  return closing.get(win);
+}
+
+async function closeAll() {
+  await Promise.allSettled(creating);
+  await Promise.all([...open.keys()].map(close));
+}
+
+function keep(win, watched) {
+  if (win.isDestroyed()) return;
+  open.set(win, watched);
+  win.once('closed', () => open.delete(win));
 }
 
 /** Sign-in providers and links may open more windows; those are watched too. */
@@ -139,11 +175,17 @@ function allowPopups(wc, onHistory) {
     : { action: 'deny' }));
   wc.on('did-create-window', (child) => {
     allowPopups(child.webContents, onHistory);
-    watch(child.webContents, onHistory).catch(() => {}); // It may close straight away.
+    child.on('close', (e) => {
+      // The sign-in window closes itself when it is done; only a renewal holds it up.
+      if (!open.get(child)?.isRenewing()) return;
+      e.preventDefault();
+      close(child);
+    });
+    watch(child.webContents, onHistory).then((watched) => keep(child, watched), () => {}); // It may close straight away.
   });
 }
 
-async function createWindow(url, { show, onHistory, onLinked, onSignedOut }) {
+async function create(url, { show, onHistory, onLinked, onSignedOut }) {
   session.fromPartition(PARTITION).setPermissionRequestHandler((_wc, _permission, done) => done(false));
   const win = new BrowserWindow({
     width: 1280, height: 860, show, autoHideMenuBar: true, backgroundColor: '#191919',
@@ -155,9 +197,21 @@ async function createWindow(url, { show, onHistory, onLinked, onSignedOut }) {
   // A new window only starts listening once it has a page. Without the blank
   // one first, the match history can arrive before anything is watching.
   await wc.loadURL('about:blank');
-  win.settled = await watch(wc, onHistory, { opens: 3, onLinked, onSignedOut });
+  keep(win, await watch(wc, onHistory, { opens: 3, onLinked, onSignedOut }));
+  win.on('close', (e) => {
+    e.preventDefault();
+    close(win);
+  });
   wc.loadURL(url).catch(() => {}); // Load errors show in the window, or as a timeout.
   return win;
 }
 
-module.exports = { HOME, createWindow, flush };
+function createWindow(...args) {
+  const win = create(...args);
+  creating.add(win);
+  const done = () => creating.delete(win);
+  win.then(done, done);
+  return win;
+}
+
+module.exports = { HOME, createWindow, close, closeAll };

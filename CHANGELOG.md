@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.2
+- Fixed: closing or updating the app could sign you out of the stats site. The app now saves your sign-in before it closes, which can take a few seconds in the background.
+- Fixed: a crash or a Windows shutdown soon after signing in could lose the sign-in.
+- Fixed: syncing while the stats window was open could sign you out. Pressing Sync now closes that window first, and so does the hourly sync if you aren't using it.
+
 ## 1.5.1
 - When the stats site signs you out, the app says so and shows a Sign in button. Before, it only said that no match history came back. The scoreboard keeps being read meanwhile.
 - Fixed: a background sync could close while the stats site was renewing your sign-in, which could sign you out.
