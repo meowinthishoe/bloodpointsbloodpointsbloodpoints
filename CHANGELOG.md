@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.0
+- New look. The top shows today's bloodpoints in front of the map of your last game, with the character you played. Click it to open that game.
+- Blue is survivor and red is killer everywhere: charts show how much you earned as each, and gold marks maxed-out scores and records.
+- An opened game shows every score category by its real name, with a meter for each, and groups survivors and killer apart.
+- The game list is split by day, with a total for each day, and shows whether you escaped.
+- The Day, Week and Month lists show the characters you played and have pages of 50. The All tab shows each character as a card.
+- New Settings window: turn scoreboard reading and starting with Windows on or off. Both are still in the menu of the icon next to the clock.
+- The app's own header is now the title bar of the window.
+- Fixed: in a small window the header could fill a large part of the screen, and tables could be cut off.
+
 ## 1.6.0
 - Uses much less memory. A minute after you close the window, the app unloads it and keeps only what it needs to sync and read the scoreboard. The text reader also shuts down when there is nothing to read, such as during a match.
 - Faster with a long history: starting, switching tabs, opening a game and syncing no longer slow down as your saved games grow.

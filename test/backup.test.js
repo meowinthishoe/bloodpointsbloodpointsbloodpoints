@@ -108,5 +108,5 @@ test('games share their perks in memory, and the file stays the same', () => {
 test('the window gets what it lists, without loadouts and other players', () => {
   const [m] = JSON.parse(JSON.stringify(site([1, 100]).map(brief)));
   assert.deepEqual(Object.keys(m), ['id', 'time', 'map', 'mapImage', 'custom', 'bloodpoints', 'me']);
-  assert.deepEqual(Object.keys(m.me), ['role', 'character', 'seconds', 'scores']);
+  assert.deepEqual(Object.keys(m.me), ['role', 'character', 'status', 'seconds', 'scores']);
 });

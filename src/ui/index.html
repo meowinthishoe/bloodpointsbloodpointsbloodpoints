@@ -7,56 +7,92 @@
 <link rel="stylesheet" href="ui.css">
 </head>
 <body>
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3"/></symbol>
+  <symbol id="i-site" viewBox="0 0 24 24"><path d="M10 5H5.5A1.5 1.5 0 0 0 4 6.5v12A1.5 1.5 0 0 0 5.5 20h12a1.5 1.5 0 0 0 1.5-1.5V14M14 4h6v6M20 4l-9 9"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14.3 4L20 15m0 5v-5h-5"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4zM12 10v4.5m0 2.5v.1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5.5 6.5 6.5L9 18.5"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+</svg>
+
 <header>
   <svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 40C256 40 104 218 104 324a152 152 0 0 0 304 0C408 218 256 40 256 40Z"/><path class="bars" d="M188 330h32v66h-32zM240 286h32v110h-32zM292 242h32v154h-32z"/></svg>
   <h1>Bloodpoint Tracker</h1>
   <p id="sync-text" role="status"></p>
   <div class="actions">
-    <button id="import">Import</button>
-    <button id="open-site">Match history site</button>
-    <button id="sync" class="primary">Sync now</button>
+    <button id="import" title="Import"><svg aria-hidden="true"><use href="#i-import"/></svg><span>Import</span></button>
+    <button id="open-site" title="Match history site"><svg aria-hidden="true"><use href="#i-site"/></svg><span>Match history site</span></button>
+    <button id="show-settings" class="icon-only" title="Settings" aria-label="Settings"><svg aria-hidden="true"><use href="#i-settings"/></svg></button>
+    <button id="sync" class="primary"><svg aria-hidden="true"><use href="#i-sync"/></svg><span id="sync-label">Sync now</span></button>
   </div>
 </header>
 
-<main>
+<main id="main" tabindex="-1">
+  <p id="alert" class="wrap" role="alert" hidden></p>
+
   <section id="empty" hidden>
-    <h2>No games saved yet</h2>
-    <p>Open the official Dead by Daylight stats site and sign in. Your last games, about 30, are imported automatically. If nothing happens after you sign in, open <strong>Match History</strong> there.</p>
-    <button id="sign-in" class="primary">Open the stats site</button>
-    <button id="empty-import">Import without signing in here</button>
+    <div class="wrap">
+      <h2>No games saved yet</h2>
+      <p>Open the official Dead by Daylight stats site and sign in. Your last games, about 30, are imported automatically. If nothing happens after you sign in, open <strong>Match History</strong> there.</p>
+      <div class="actions">
+        <button id="sign-in" class="primary">Open the stats site</button>
+        <button id="empty-import">Import without signing in here</button>
+      </div>
+    </div>
   </section>
 
   <div id="content" hidden>
-    <section id="tiles" aria-label="Totals"></section>
-    <div id="notes"></div>
+    <section id="hero" aria-label="Today and your last game">
+      <div id="scene"></div>
+      <div class="wrap">
+        <div id="today"></div>
+        <button id="last"></button>
+      </div>
+    </section>
 
-    <div id="views" class="tabs" role="group" aria-label="Show totals per">
-      <button data-view="match">Game</button>
-      <button data-view="day">Day</button>
-      <button data-view="week">Week</button>
-      <button data-view="month">Month</button>
-      <button data-view="all">All</button>
-      <button id="clear-filter" hidden></button>
-    </div>
+    <div class="wrap">
+      <section id="tiles" aria-label="Totals"></section>
+      <div id="notes"></div>
 
-    <section class="card">
-      <div class="chart-head">
-        <h2 id="chart-title"></h2>
+      <div id="views">
+        <div class="tabs" role="group" aria-label="Show totals per">
+          <button data-view="match">Game</button>
+          <button data-view="day">Day</button>
+          <button data-view="week">Week</button>
+          <button data-view="month">Month</button>
+          <button data-view="all">All</button>
+        </div>
+        <button id="clear-filter" title="Show every game" hidden></button>
+        <span class="grow"></span>
         <div id="metrics" class="switch" role="group" aria-label="Chart shows">
           <button data-metric="bloodpoints">Bloodpoints</button>
           <button data-metric="games">Games</button>
         </div>
       </div>
-      <div id="chart"></div>
-    </section>
 
-    <section id="bests" aria-label="Your records" hidden></section>
+      <section class="card">
+        <div class="chart-head">
+          <h2 id="chart-title"></h2>
+          <div id="legend"></div>
+        </div>
+        <div id="chart"></div>
+      </section>
 
-    <section class="card">
-      <h2 id="table-title" hidden>By character</h2>
-      <table id="table"></table>
-      <nav id="pages" aria-label="Pages" hidden></nav>
-    </section>
+      <section id="bests" aria-label="Your records" hidden></section>
+
+      <section id="characters" hidden>
+        <h2>By character</h2>
+        <div id="cast"></div>
+      </section>
+
+      <section id="list" class="card">
+        <table id="table"></table>
+        <nav id="pages" aria-label="Pages" hidden></nav>
+      </section>
+    </div>
   </div>
 </main>
 
@@ -69,6 +105,18 @@
   <span id="update-text" role="status"></span>
   <button id="update">Check for updates</button>
 </footer>
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+  <h2 id="settings-title">Settings</h2>
+  <label class="setting">
+    <span><strong>Read the scoreboard after each game</strong> Your score shows up as soon as a game ends. The app only looks at the Dead by Daylight window, and never saves or sends pictures.</span>
+    <input id="set-readScreen" data-setting="readScreen" type="checkbox" role="switch">
+  </label>
+  <label class="setting">
+    <span><strong>Start with Windows</strong> The app starts next to the clock, without opening this window.</span>
+    <input id="set-startWithWindows" data-setting="startWithWindows" type="checkbox" role="switch">
+  </label>
+  <div class="actions"><span class="grow"></span><button id="settings-close" autofocus class="primary">Close</button></div>
+</dialog>
 <dialog id="status-dialog" aria-labelledby="status-title">
   <h2 id="status-title">Status</h2>
   <div id="status"></div>
@@ -76,9 +124,21 @@
 </dialog>
 <dialog id="export-dialog" aria-labelledby="export-title">
   <h2 id="export-title">Export your games</h2>
-  <p>The stats site only keeps your last games, so this app's copy is the only full one. A backup brings everything back on another computer: choose it in Import there. A spreadsheet has one line per game, for Excel or Google Sheets.</p>
+  <p>The stats site only keeps your last games, so this app's copy is the only full one.</p>
+  <div class="ways">
+    <section>
+      <h3>Backup</h3>
+      <p>Brings everything back on this computer or another. Choose the file in Import there.</p>
+      <button data-export="backup" class="primary">Save backup</button>
+    </section>
+    <section>
+      <h3>Spreadsheet</h3>
+      <p>One line per game, for Excel or Google Sheets. It can't be imported again.</p>
+      <button data-export="csv">Save spreadsheet</button>
+    </section>
+  </div>
   <p id="export-text" role="status"></p>
-  <div class="actions"><span class="grow"></span><button id="export-close">Close</button><button data-export="csv">Save spreadsheet</button><button data-export="backup" class="primary">Save backup</button></div>
+  <div class="actions"><span class="grow"></span><button id="export-close">Close</button></div>
 </dialog>
 <dialog id="news-dialog" aria-labelledby="news-title">
   <h2 id="news-title"></h2>
@@ -93,14 +153,20 @@
   <p id="shot-error" class="error" role="alert"></p>
   <div class="actions"><span class="grow"></span><button id="shot-cancel">Cancel</button><button id="shot-add" class="primary">Add game</button></div>
 </dialog>
-<dialog id="import-dialog" aria-labelledby="import-title">
+<dialog id="import-dialog" class="wide" aria-labelledby="import-title">
   <h2 id="import-title">Import games</h2>
   <p>Copy your games from the stats site in your normal browser. You don't need to sign in inside this app.</p>
-  <h3>If you use the DBD Detailed Match History script</h3>
-  <p>Open Match History, press <kbd>Ctrl</kbd>+<kbd>A</kbd> then <kbd>Ctrl</kbd>+<kbd>C</kbd>, and paste below. This has your bloodpoints, scores and times, but not characters or loadouts.</p>
-  <h3>If you don't, or you want full details</h3>
-  <p>Open Match History, press <kbd>F12</kbd>, choose <strong>Console</strong>, run this line, and paste below.</p>
-  <div class="command"><code id="command">copy(JSON.stringify(JSON.parse(sessionStorage.REACT_QUERY_OFFLINE_CACHE).clientState.queries.filter(q =&gt; q.queryKey[0] === 'stats.match-history').flatMap(q =&gt; q.state.data || [])))</code><button id="copy-command">Copy</button></div>
+  <div class="ways">
+    <section>
+      <h3>With the DBD Detailed Match History script</h3>
+      <p>Open Match History, press <kbd>Ctrl</kbd>+<kbd>A</kbd> then <kbd>Ctrl</kbd>+<kbd>C</kbd>, and paste below. This has your bloodpoints, scores and times, but not characters or loadouts.</p>
+    </section>
+    <section>
+      <h3>Without it, or for full details</h3>
+      <p>Open Match History, press <kbd>F12</kbd>, choose <strong>Console</strong>, run this line, and paste below.</p>
+      <div class="command"><code id="command">copy(JSON.stringify(JSON.parse(sessionStorage.REACT_QUERY_OFFLINE_CACHE).clientState.queries.filter(q =&gt; q.queryKey[0] === 'stats.match-history').flatMap(q =&gt; q.state.data || [])))</code><button id="copy-command">Copy</button></div>
+    </section>
+  </div>
   <textarea id="paste" aria-label="Paste your match history or a screenshot" placeholder="Paste here. You can also paste a full-screen screenshot of the end-game scoreboard." spellcheck="false"></textarea>
   <p id="import-error" class="error" role="alert"></p>
   <div class="actions">

@@ -41,6 +41,13 @@
     };
   }
 
+  /** The same totals for each role played: survivor, killer, then unknown. Roles without games are left out. */
+  function split(matches) {
+    return ['survivor', 'killer', 'unknown']
+      .map((role) => ({ role, ...summarise(matches.filter((m) => (m.me?.role || 'unknown') === role)) }))
+      .filter((r) => r.matches);
+  }
+
   function group(matches, period) {
     const groups = new Map();
     // Neighbours are mostly in the same period, which saves working it out again.
@@ -58,11 +65,11 @@
     return groups;
   }
 
-  /** Totals per period, newest first. Only periods with matches appear. */
+  /** Totals per period with its matches in `list`, newest first. Only periods with matches appear. */
   function groupBy(matches, period) {
     return [...group(matches, period)]
       .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-      .map(([key, list]) => ({ key, start: periodStart(list[0].time, period).getTime(), ...summarise(list) }));
+      .map(([key, list]) => ({ key, start: periodStart(list[0].time, period).getTime(), list, ...summarise(list) }));
   }
 
   /** The last `count` calendar periods up to `now`, oldest first, empty ones included. */
@@ -71,7 +78,8 @@
     return Array.from({ length: count }, (_, i) => {
       const start = periodStart(now, period, i - count + 1);
       const key = dayKey(start);
-      return { key, start: start.getTime(), ...summarise(groups.get(key) || []) };
+      const list = groups.get(key) || [];
+      return { key, start: start.getTime(), list, ...summarise(list) };
     });
   }
 
@@ -123,5 +131,5 @@
       .sort((a, b) => b.matches - a.matches || (b.total || 0) - (a.total || 0));
   }
 
-  return { periodStart, periodKey, inPeriod, summarise, groupBy, timeline, fullTimeline, bests, byCharacter, perHour };
+  return { periodStart, periodKey, inPeriod, summarise, split, groupBy, timeline, fullTimeline, bests, byCharacter, perHour };
 });
