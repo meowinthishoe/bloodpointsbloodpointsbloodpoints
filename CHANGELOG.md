@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.5
+- Fixed: the recap picture could come out with portraits or the map missing.
+- Fixed: the recap picture was cut off on a small screen, or on one with a high display scaling in Windows, such as 1920x1080 at 200%.
+
 ## 1.9.4
 - Fixed: the Stats tab showed 0 escapes, 0% and no characters or perks. The stats site only gives those for each game mode, so the app now gets every mode and adds them up.
 - You can also pick one game mode in the Stats tab.

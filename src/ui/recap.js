@@ -1,6 +1,6 @@
 'use strict';
 /* exported draw */
-/** Fills the picture. Resolves when it is ready, without the pictures that took longer than `patience` ms. */
+/** Fills the picture. Marks the page as done when it is ready, without the pictures that took longer than `patience` ms. */
 async function draw({ title, total, scene, facts, cast }, patience) {
   const $ = (id) => document.getElementById(id);
   const el = (tag, className, ...children) => {
@@ -13,12 +13,10 @@ async function draw({ title, total, scene, facts, cast }, patience) {
   const image = (src) => {
     if (!src) return null;
     const img = new Image();
-    loading.push(new Promise((done) => {
-      img.onload = done;
-      img.onerror = () => { img.remove(); done(); };
-      setTimeout(() => { if (!img.complete) img.remove(); done(); }, patience);
-    }));
+    img.decoding = 'sync'; // painted together with the rest of the page, not a few frames later
     img.src = src;
+    const late = new Promise((_, fail) => { setTimeout(fail, patience); });
+    loading.push(Promise.race([img.decode(), late]).catch(() => img.remove()));
     return img;
   };
 
@@ -31,4 +29,5 @@ async function draw({ title, total, scene, facts, cast }, patience) {
     el('div', '', el('strong', '', c.name), el('small', '', c.games)))));
   await Promise.all([document.fonts.ready, ...loading]);
   await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); });
+  document.documentElement.className = 'done'; // src/recap.js waits for a frame with this in it
 }
