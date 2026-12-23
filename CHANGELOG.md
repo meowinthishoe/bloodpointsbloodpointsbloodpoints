@@ -1,7 +1,13 @@
 # Changelog
 
-## 1.9.2
+## 1.9.3
 - Uses much less memory while the window is open. Pictures of characters, perks and maps are now loaded at the size they are shown, and a few seconds after you switch to something else the app lets go of what the window doesn't need.
+
+## 1.9.2
+- The Stats tab says when it is still getting your numbers from the stats site, which can take up to a minute. If that fails, it says why.
+- Getting them no longer depends on the menu of the stats site.
+- Fixed: the small charts at the top could be drawn over the text and numbers next to them.
+- Without a kill or escape rate for your saved games, the Stats tab now says whether you have games as that role.
 
 ## 1.9.1
 - The app now also checks for updates each time you open its window. Before, opening it from the icon next to the clock didn't, because the app was already running.

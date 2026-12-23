@@ -22,7 +22,7 @@ const SYNC_EVERY = 60 * 60 * 1000;
 const SYNC_ON_FOCUS = 10 * 60 * 1000; // coming back to the window syncs when the last try is older
 const SYNC_TIMEOUT = 45 * 1000;
 const STATISTICS_EVERY = 6 * 60 * 60 * 1000; // the site counts them once a day
-const STATISTICS_TIMEOUT = 30 * 1000;
+const STATISTICS_TIMEOUT = 45 * 1000;
 const UPDATE_EVERY = 24 * 60 * 60 * 1000;
 const HEADER = 55; // height of the page's header without its bottom line, as in ui.css
 const TIDY_AFTER = 10 * 1000; // after you leave the window
@@ -39,7 +39,8 @@ let stopSync = () => {};
 let store;
 let balances; // its own store
 let siteStats; // and this one
-let statsProblem = null; // why there are no new statistics: 'none' when the site has none, or 'failed'
+let statsProblem = null; // why there are no new statistics: 'none' when the site has none, else what went wrong
+let readingStats = false; // a sync is waiting for them
 let toldSession = 0; // when the last session a message was shown for ended
 let updater;
 let screenReader;
@@ -64,7 +65,7 @@ const state = () => {
   const { behind } = backups.state();
   const { stats } = siteStats.get();
   const result = {
-    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, goals, cap: CAP, capWarning, statsProblem,
+    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, goals, cap: CAP, capWarning, statsProblem, readingStats,
     behind: behind && { count: behind.count, time: behind.time },
   };
   if (matches !== sent.matches) result.matches = matches.map(brief);
@@ -107,15 +108,15 @@ function receive(response, pageUrl, error) {
 
 const wantStatistics = () => Date.now() - (siteStats.get().read || 0) > STATISTICS_EVERY;
 
-/** Saves the site's statistics. Without a response, `status` is the error the site gave, if any. */
-function receiveStatistics(response, status) {
+/** Saves the site's statistics. Without a response, `problem` says why. */
+function receiveStatistics(response, problem) {
   try {
-    if (!response) throw new Error('No statistics');
+    if (!response) throw new Error(problem);
     siteStats.update({ stats: fromStatistics(response), read: Date.now() });
     statsProblem = null;
-  } catch {
+  } catch (e) {
     // It answers 404 when it has none, such as in the first day after linking a platform.
-    statsProblem = status === 404 ? 'none' : 'failed';
+    statsProblem = problem === 'error 404' ? 'none' : e.message;
   }
   sendState();
 }
@@ -327,6 +328,10 @@ function syncNow() {
       clearTimeout(timer);
       if (hidden) site.close(hidden);
       running = null;
+      if (readingStats) {
+        readingStats = false;
+        sendState();
+      }
       stopSync = () => {};
       resolve();
     };
@@ -349,11 +354,12 @@ function syncNow() {
       wantStatistics: wantStatistics(),
       onHistory: (...args) => {
         if (finished || synced) return;
+        readingStats = wantStatistics();
         synced = receive(...args);
-        if (synced && wantStatistics()) {
+        if (synced && readingStats) {
           clearTimeout(timer);
           timer = setTimeout(() => {
-            receiveStatistics(null);
+            receiveStatistics(null, 'the page sent no statistics');
             finish();
           }, STATISTICS_TIMEOUT);
           return;
