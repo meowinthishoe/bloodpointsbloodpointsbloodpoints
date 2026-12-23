@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, session } = require('electron');
+const { guardScript } = require('./guard');
 
 const HOME = (!app.isPackaged && process.env.BPT_SITE_URL) || 'https://stats.deadbydaylight.com/';
 const HOST = new URL(HOME).host;
@@ -17,6 +18,7 @@ const PARTITION = 'persist:dbd-stats';
 const userscript = fs.readFileSync(path.join(__dirname, 'vendor', 'dbd-detailed-match-history.user.js'), 'utf8');
 // Runs before the page's own scripts. The userscript needs <html> to exist.
 const injected = `if (location.host === ${JSON.stringify(HOST)}) {
+  ${guardScript()}
   const run = () => {\n${userscript}\n};
   if (document.documentElement) run();
   else new MutationObserver((_, o) => {
@@ -95,11 +97,13 @@ async function watch(wc, onHistory, { opens = 0, onLinked = () => {}, onSignedOu
     }
   });
 
+  const isRenewing = () => renewing.size > 0;
   const timer = setInterval(async () => {
-    const open = last === null && linked && opens > 0 && Date.now() >= nextOpen && !wc.isLoading();
+    // Changing pages during a renewal makes the site renew twice with the same key.
+    const open = !isRenewing() && last === null && linked && opens > 0 && Date.now() >= nextOpen && !wc.isLoading();
     const found = await wc.executeJavaScriptInIsolatedWorld(999, [{ code: lookInPage(open) }]).catch(() => null);
     // Seen a few times in a row: the site may still be starting up.
-    signedOut = found?.signedOut && !wc.isLoading() ? signedOut + 1 : 0;
+    signedOut = found?.signedOut && !wc.isLoading() && !isRenewing() ? signedOut + 1 : 0;
     if (signedOut === 3) onSignedOut();
     if (found?.opened) {
       opens -= 1;
@@ -115,7 +119,6 @@ async function watch(wc, onHistory, { opens = 0, onLinked = () => {}, onSignedOu
   await wc.debugger.sendCommand('Page.enable');
   await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: injected });
 
-  const isRenewing = () => renewing.size > 0;
   /** Resolves when the site is done renewing its sign-in and has it saved. */
   const settled = async () => {
     const until = Date.now() + 10000;
