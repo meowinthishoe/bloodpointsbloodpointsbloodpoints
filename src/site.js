@@ -1,6 +1,6 @@
 'use strict';
-// The window onto the official stats site. It reads the match-history response
-// the site itself requests; it never sees or stores your password.
+// The window onto the official stats site. It reads the match-history and
+// statistics responses the site itself requests; it never sees or stores your password.
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, session } = require('electron');
@@ -11,6 +11,8 @@ const HOST = new URL(HOME).host;
 // Ends in the account the site reads from: "bhvr" with cross-progression, else a
 // platform such as "steam".
 const HISTORY = /\/player-stats\/match-history\/games\/dbd\/providers\/[^/?]+/;
+// The Statistics page. With a matchCategory it is about one game mode only.
+const STATISTICS = /\/player-stats\/games\/dbd\/providers\/[^/?]+(?!.*[?&]matchCategory=)/;
 const PROFILE = /^https:\/\/account-backend\.bhvr\.com\/players\/me(\?|$)/;
 const TOKEN = /\/sso\/token(\?|$)/;
 const PARTITION = 'persist:dbd-stats';
@@ -28,39 +30,49 @@ const injected = `if (location.host === ${JSON.stringify(HOST)}) {
 
 const webPreferences = { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false };
 
+const PAGES = {
+  history: { path: /match-?history/i, text: /^\s*match history\s*$/i },
+  statistics: { path: /\/statistics\/?$/i, text: /^\s*statistics\s*$/i },
+};
+
 // Runs in the page, apart from its own scripts. Returns the match history the
-// site keeps in this tab, if any. Otherwise, when asked, opens Match History.
-// Of the sign-in it only reports that there is none.
+// site keeps in this tab, if any. Otherwise opens the page in `open`, one of
+// PAGES, if that is given. Of the sign-in it only reports that there is none.
 const lookInPage = (open) => `(() => {
   if (location.host !== ${JSON.stringify(HOST)}) return null;
   try {
     const { queries } = JSON.parse(sessionStorage.getItem('REACT_QUERY_OFFLINE_CACHE')).clientState;
     const data = queries.find((q) => q.queryKey?.[0] === 'stats.match-history' && q.state?.data)?.state.data;
-    if (data) return { data: JSON.stringify(data) };
+    if (data && ${open !== 'statistics'}) return { data: JSON.stringify(data) };
   } catch {}
   try {
     if (!JSON.parse(localStorage.getItem('auth-store')).state.authToken) return { signedOut: true };
   } catch {}
-  if (!${open}) return null;
+  if (${!open}) return null;
   const link = [...document.querySelectorAll('a[href]')].find((a) => a.host === location.host
-    && (/match-?history/i.test(a.pathname + a.hash) || /^\\s*match history\\s*$/i.test(a.textContent)));
+    && (${PAGES[open]?.path}.test(a.pathname + a.hash) || ${PAGES[open]?.text}.test(a.textContent)));
   if (!link || link.href === location.href) return null;
   link.target = '_self';
   link.click();
   return { opened: true };
 })()`;
 
-/** Reports the match history that loads in `wc`. Resolves once it is listening. */
-async function watch(wc, onHistory, { opens = 0, onLinked = () => {}, onSignedOut = () => {} } = {}) {
+/**
+ * Reports the match history and statistics that load in `wc`. Resolves once it is
+ * listening. With `wantStatistics` it opens that page after the match history.
+ */
+async function watch(wc, { onHistory, onStatistics }, { opens = 0, wantStatistics = false, onLinked = () => {}, onSignedOut = () => {} } = {}) {
   const allowed = opens;
   let linked = true;
   let last = null;
   let nextOpen = 0;
+  let statisticsOpens = wantStatistics ? 2 : 0;
   let signedOut = 0;
   const renewing = new Set();
   const report = (body, page) => {
     if (body === last) return;
     last = body;
+    nextOpen = 0;
     onHistory(JSON.parse(body), page);
   };
 
@@ -72,8 +84,15 @@ async function watch(wc, onHistory, { opens = 0, onLinked = () => {}, onSignedOu
       // Once the page has stored it. Otherwise a crash or shutdown loses it.
       setTimeout(() => flush().catch(() => {}), 300);
     }
-    if (method === 'Network.responseReceived' && p.type !== 'Preflight' && p.response.status === 200 && (HISTORY.test(p.response.url) || PROFILE.test(p.response.url))) {
-      pending.set(p.requestId, PROFILE.test(p.response.url) ? 'profile' : 'history');
+    if (method === 'Network.responseReceived' && p.type !== 'Preflight') {
+      const { url, status } = p.response;
+      const kind = HISTORY.test(url) ? 'history' : STATISTICS.test(url) ? 'statistics' : PROFILE.test(url) ? 'profile' : null;
+      if (kind && status === 200) pending.set(p.requestId, kind);
+      // After a 401 the site renews its sign-in and may ask again.
+      else if (kind === 'statistics' && status >= 400 && status !== 401) {
+        statisticsOpens = 0;
+        onStatistics(null, status);
+      }
     } else if (method === 'Network.loadingFinished' && pending.has(p.requestId)) {
       const kind = pending.get(p.requestId);
       pending.delete(p.requestId);
@@ -89,10 +108,17 @@ async function watch(wc, onHistory, { opens = 0, onLinked = () => {}, onSignedOu
           linked = now;
           return;
         }
+        if (kind === 'statistics') {
+          statisticsOpens = 0;
+          onStatistics(JSON.parse(body));
+          return;
+        }
         const page = new URL(wc.getURL());
         report(body, page.host === HOST ? page.href : null);
       } catch (e) {
-        if (kind === 'history' && !wc.isDestroyed()) onHistory(null, null, e);
+        if (wc.isDestroyed()) return;
+        if (kind === 'history') onHistory(null, null, e);
+        else if (kind === 'statistics') onStatistics(null);
       }
     }
   });
@@ -100,13 +126,15 @@ async function watch(wc, onHistory, { opens = 0, onLinked = () => {}, onSignedOu
   const isRenewing = () => renewing.size > 0;
   const timer = setInterval(async () => {
     // Changing pages during a renewal makes the site renew twice with the same key.
-    const open = !isRenewing() && last === null && linked && opens > 0 && Date.now() >= nextOpen && !wc.isLoading();
+    const page = last === null ? opens > 0 && 'history' : statisticsOpens > 0 && 'statistics';
+    const open = !isRenewing() && linked && Date.now() >= nextOpen && !wc.isLoading() && page;
     const found = await wc.executeJavaScriptInIsolatedWorld(999, [{ code: lookInPage(open) }]).catch(() => null);
     // Seen a few times in a row: the site may still be starting up.
     signedOut = found?.signedOut && !wc.isLoading() && !isRenewing() ? signedOut + 1 : 0;
     if (signedOut === 3) onSignedOut();
     if (found?.opened) {
-      opens -= 1;
+      if (page === 'statistics') statisticsOpens -= 1;
+      else opens -= 1;
       nextOpen = Date.now() + 15000;
     } else if (found?.data && last === null) {
       // The page address isn't passed on: this data stays in the tab on every page.
@@ -172,23 +200,23 @@ function keep(win, watched) {
 }
 
 /** Sign-in providers and links may open more windows; those are watched too. */
-function allowPopups(wc, onHistory) {
+function allowPopups(wc, reports) {
   wc.setWindowOpenHandler(({ url }) => (/^(https:|about:blank$)/.test(url) || new URL(url).host === HOST
     ? { action: 'allow', overrideBrowserWindowOptions: { width: 900, height: 800, autoHideMenuBar: true, webPreferences } }
     : { action: 'deny' }));
   wc.on('did-create-window', (child) => {
-    allowPopups(child.webContents, onHistory);
+    allowPopups(child.webContents, reports);
     child.on('close', (e) => {
       // The sign-in window closes itself when it is done; only a renewal holds it up.
       if (!open.get(child)?.isRenewing()) return;
       e.preventDefault();
       close(child);
     });
-    watch(child.webContents, onHistory).then((watched) => keep(child, watched), () => {}); // It may close straight away.
+    watch(child.webContents, reports).then((watched) => keep(child, watched), () => {}); // It may close straight away.
   });
 }
 
-async function create(url, { show, onHistory, onLinked, onSignedOut }) {
+async function create(url, { show, onHistory, onStatistics, wantStatistics, onLinked, onSignedOut }) {
   session.fromPartition(PARTITION).setPermissionRequestHandler((_wc, _permission, done) => done(false));
   const win = new BrowserWindow({
     width: 1280, height: 860, show, autoHideMenuBar: true, backgroundColor: '#191919',
@@ -196,11 +224,12 @@ async function create(url, { show, onHistory, onLinked, onSignedOut }) {
   });
   const wc = win.webContents;
   if (!show) wc.setAudioMuted(true);
-  allowPopups(wc, onHistory);
+  const reports = { onHistory, onStatistics };
+  allowPopups(wc, reports);
   // A new window only starts listening once it has a page. Without the blank
   // one first, the match history can arrive before anything is watching.
   await wc.loadURL('about:blank');
-  keep(win, await watch(wc, onHistory, { opens: 3, onLinked, onSignedOut }));
+  keep(win, await watch(wc, reports, { opens: 3, wantStatistics, onLinked, onSignedOut }));
   win.on('close', (e) => {
     e.preventDefault();
     close(win);

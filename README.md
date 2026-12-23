@@ -14,7 +14,7 @@ The app checks for updates when it starts, once a day while it runs, and when yo
 
 ## Where the numbers come from
 
-Every number comes from the match history that [stats.deadbydaylight.com](https://stats.deadbydaylight.com/) sends for your account. Nothing is estimated. These totals include offerings and event bonuses. The one exception is games read from your screen, described below.
+Every number comes from what [stats.deadbydaylight.com](https://stats.deadbydaylight.com/) sends for your account: your match history, and for the Stats tab its statistics. Nothing is estimated. These totals include offerings and event bonuses. The one exception is games read from your screen, described below.
 
 - The site only lists your most recent matches (30 at the time of writing). The app saves each one, so your history grows from the first sync onwards. Older matches can't be recovered.
 - If you play more matches between syncs than the site lists, the app warns you that some may be missing.
@@ -33,6 +33,15 @@ The app also reads your score from the end-game scoreboard, so a game shows up a
 - When the same game arrives from the stats site, the site's version replaces the one read from the screen, so it counts once. Open the game to see whether both numbers agreed. Games are paired by score and by when they ended.
 
 You can also add a single game by pasting or choosing a full-screen screenshot of the scoreboard in **Import**.
+
+## Stats
+
+The **Stats** tab shows your escape rate, kill rate and other totals for all time and the last 30 days, with a list of characters and perks.
+
+- These come from the Statistics page of the stats site, which counts every game since September 1, 2020, in all game modes. So they go back further than the games saved in the app.
+- The site counts them once a day. The app gets them during a sync, at most every six hours.
+- The rate for **saved games** beside them is worked out from the games in the app. A disconnect doesn't count as an escape. The two differ when the app has only some of your games.
+- After linking a platform, it can take a day before the site has statistics for you.
 
 ## Insights, goals and notes
 
@@ -54,7 +63,7 @@ Games you already have aren't counted twice, and syncing later fills in the deta
 
 ## Your data
 
-The app loads character, perk and map pictures from the stats site's picture server. Your matches are stored only on your computer, in `%APPDATA%\bloodpoint-tracker\matches.json`. Your balance is kept beside them in `balances.json`. The app never sees your password; you type it into the official site.
+The app loads character, perk and map pictures from the stats site's picture server. Your matches are stored only on your computer, in `%APPDATA%\bloodpoint-tracker\matches.json`. Your balance is kept beside them in `balances.json`, and the stats site's statistics in `statistics.json`. The app never sees your password; you type it into the official site.
 
 The stats site forgets older games, so your computer has the only full copy. That is why the app backs it up by itself:
 

@@ -7,6 +7,9 @@ const GAMES = { version: 1, historyUrl: null, lastSync: null, siteList: null, ga
 // Apart from the games, because it changes every few seconds while you spend.
 const BALANCES = { version: 1, balances: [] };
 
+// What the stats site counted, as siteStats.js makes it. `read` is when.
+const SITE_STATS = { version: 1, read: null, stats: null };
+
 /** Keeps `empty`'s fields in a file. */
 function createStore(file, empty = GAMES) {
   let data = { ...empty };
@@ -34,4 +37,4 @@ function createStore(file, empty = GAMES) {
   };
 }
 
-module.exports = { createStore, BALANCES };
+module.exports = { createStore, BALANCES, SITE_STATS };

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.0
+- New Stats tab with the numbers from the Statistics page of the stats site, over all your games since September 2020 or the last 30 days: your escape rate and kill rate, hooks, hits, chases, healing, generators, hours played and emblems.
+- It also lists every character and perk with its own escape or kill rate. Click a heading to sort.
+- Your escape rate is at the top of the window. Click it to open the Stats tab.
+- The app gets these numbers while it syncs. The stats site counts them once a day, so your last games can be missing there. Next to them you see the same rate for the games saved in the app, which does include those.
+
 ## 1.8.0
 - New Insights tab: which characters, maps, offerings and perks earn you the most per game and per hour, how often you escape and how many you kill with each, and how you do against each killer. Click a row to see its games.
 - Automatic backups: every day you play, the app saves a copy of all your games to a folder in your Documents. Choose another folder in Settings, such as one OneDrive syncs. If the app ever loses games, it offers to bring them back.
