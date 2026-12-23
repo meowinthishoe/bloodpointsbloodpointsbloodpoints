@@ -96,14 +96,23 @@ function glyph(name) {
 }
 
 /* ---------- pictures ---------- */
-/** A picture from the stats site. It disappears quietly when it can't load. */
-function picture(path, alt = '') {
+const PICTURES = 'https://assets.live.bhvraccount.com/';
+const address = (path) => (!path ? null : path.startsWith('https') ? path : PICTURES + path);
+/**
+ * A picture from the stats site. It disappears quietly when it can't load.
+ * `size` is 'small' up to 64 pixels across, 'medium' up to 200, or 'full':
+ * a picture takes memory for its whole size, however small it is shown.
+ */
+function picture(path, size, alt = '') {
+  if (!path) return null;
   const img = el('img', { alt, loading: 'lazy', onerror: () => img.remove() });
-  if (path) img.src = path.startsWith('https') ? path : `https://assets.live.bhvraccount.com/${path}`;
-  return path ? img : null;
+  const url = address(path);
+  // See pictures.js.
+  img.src = size === 'full' ? url : url.replace(PICTURES, `picture://${size}-${devicePixelRatio > 1 ? 2 : 1}x/`);
+  return img;
 }
-const icon = (kind) => (it) => el('span', { className: `icon ${kind}`, title: it.name || '' }, picture(it.image, it.name || ''));
-const portrait = (character, role, title = '') => el('span', { className: `portrait ${role || ''}`, title }, picture(character?.image));
+const icon = (kind) => (it) => el('span', { className: `icon ${kind}`, title: it.name || '' }, picture(it.image, 'small', it.name || ''));
+const portrait = (character, role, title = '') => el('span', { className: `portrait ${role || ''}`, title }, picture(character?.image, 'small'));
 
 /** Four small meters, one per score category. */
 function meters(scores) {
@@ -150,7 +159,7 @@ function renderHero(now) {
     el('span', { className: 'sub' }, s.matches ? el('strong', {}, games(s.matches)) : 'Your next game shows up here.', s.average === null ? null : perGame(s)));
 
   const [m] = state.matches;
-  $('scene').replaceChildren(...[picture(m.mapImage)].filter(Boolean));
+  $('scene').replaceChildren(...[picture(m.mapImage, 'full')].filter(Boolean));
   $('last').className = m.me.role || '';
   $('last').onclick = () => reveal(m.id);
   $('last').replaceChildren(...[
@@ -160,7 +169,7 @@ function renderHero(now) {
       el('strong', { className: 'name' }, nameOf(m)),
       el('span', { className: 'sub' }, [m.map, m.me.character && result(m.me)].filter(Boolean).join(', ') || (m.source === 'screen' ? 'From the scoreboard' : '')),
       meters(m.me.scores)),
-    m.me.character ? el('span', { className: 'figure' }, picture(m.me.character.image)) : null,
+    m.me.character ? el('span', { className: 'figure' }, picture(m.me.character.image, 'full')) : null,
   ].filter(Boolean));
 }
 
@@ -400,7 +409,7 @@ const GROUP_NAMES = { character: 'Character', map: 'Map', offering: 'Offering', 
 
 /** The picture in front of a row, in the shape it has everywhere else. */
 function rowPicture(r) {
-  if (group === 'map') return el('span', { className: 'thumb' }, picture(r.item.image));
+  if (group === 'map') return el('span', { className: 'thumb' }, picture(r.item.image, 'medium'));
   if (group === 'offering' || group === 'perk') return r.item.image ? icon(group)(r.item) : el('span', { className: 'icon' });
   return portrait(r.item, r.role);
 }
@@ -607,7 +616,7 @@ function renderAll() {
   const characters = Stats.byCharacter(state.matches);
   const card = (label, value, sub, pick, who, cls = '') => el('button', { className: `best ${who?.role || ''} ${cls}`, onclick: pick },
     el('span', { className: 'label' }, label), el('span', { className: 'value' }, value), el('span', { className: 'sub' }, sub),
-    who?.character ? el('span', { className: 'figure' }, picture(who.character.image)) : null);
+    who?.character ? el('span', { className: 'figure' }, picture(who.character.image, 'medium')) : null);
   const inDay = day && Stats.inPeriod(day.start, 'day');
   $('bests').replaceChildren(...[
     game && card('Best game', full(game.bloodpoints), [game.me.character?.name, date(game.time, { month: 'short', day: 'numeric', year: 'numeric' })].filter(Boolean).join(', '),
@@ -622,7 +631,7 @@ function renderAll() {
   $('cast').replaceChildren(...characters.map((c) => el('button', {
     className: `character ${c.role || ''}`, onclick: () => showGames(c.name, (m) => m.me.character?.name === c.name),
   },
-  el('span', { className: 'figure' }, picture(c.character.image)),
+  el('span', { className: 'figure' }, picture(c.character.image, 'medium')),
   el('span', { className: 'name' }, c.name),
   el('span', { className: 'value' }, full(c.total)),
   el('span', { className: 'sub' }, games(c.matches)),
@@ -819,7 +828,7 @@ function renderMatches() {
           el('div', {},
             el('button', { className: 'link strong', 'aria-expanded': String(isOpen), id: `m${m.id}` }, nameOf(m)),
             el('div', { className: 'dim' }, [time(m.time), m.me.character && m.me.role, result(m.me).toLowerCase()].filter(Boolean).join(', '))))),
-        el('td', { className: 'place' }, el('span', { className: 'map' }, picture(m.mapImage)),
+        el('td', { className: 'place' }, el('span', { className: 'map' }, picture(m.mapImage, 'medium')),
           el('div', {}, m.map || (m.source === 'screen' ? 'From the scoreboard' : '–'),
             m.custom ? el('div', { className: 'dim' }, 'Custom game, not counted') : null,
             m.source === 'screen' && !m.bonuses ? el('div', { className: 'dim' }, 'Without bonuses') : null,
@@ -1078,11 +1087,10 @@ async function renderRecap() {
   $('recap-text').textContent = r ? 'Drawing…' : `No games saved for ${title}.`;
   if (!r) { $('recap-frame').replaceChildren(); return; }
   const asked = recap;
-  const url = (path) => picture(path)?.src ?? null;
   const drawn = await tracker.drawRecap({
     title,
     total: full(r.total),
-    scene: url(r.map?.item.image),
+    scene: address(r.map?.item.image),
     facts: [
       [whole.format(r.matches), r.matches === 1 ? 'game' : 'games'],
       [full(r.average), 'per game'],
@@ -1092,7 +1100,7 @@ async function renderRecap() {
       r.escapes.rate === null ? null : [percent(r.escapes.rate), 'escaped'],
       r.kills.average === null ? null : [tenths(r.kills.average), 'kills per game'],
     ].filter(Boolean),
-    cast: r.cast.map((c) => ({ name: c.name, role: c.role, games: games(c.matches), image: url(c.character.image) })),
+    cast: r.cast.map((c) => ({ name: c.name, role: c.role, games: games(c.matches), image: address(c.character.image) })),
   });
   if (asked !== recap) return;
   if (!drawn.ok) {
