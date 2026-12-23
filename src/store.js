@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const { share } = require('./matches');
 
 const GAMES = { version: 1, historyUrl: null, lastSync: null, siteList: null, gaps: [], matches: [], seenVersion: null, readScreen: true, toldAboutTray: false,
-  sessionSummary: true, capWarning: true, autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null } };
+  sessionSummary: false, capWarning: true, autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null } };
 // Apart from the games, because it changes every few seconds while you spend.
 const BALANCES = { version: 1, balances: [] };
 

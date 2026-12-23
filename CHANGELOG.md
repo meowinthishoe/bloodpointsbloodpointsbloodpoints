@@ -7,7 +7,7 @@
 - Notes: open a game to add one, such as "2x event" or "with friends". Click a note to see every game that has it.
 - Goals: set bloodpoints to earn per day, per week or from now on, and see about how many games are left. Press Goals at the bottom.
 - New Balance tab: your bloodpoints as the game shows them, and how much came in and was spent each day. From 4,500,000 the window warns you that you're close to the cap of 5,000,000.
-- A few minutes after you close the game, a message sums up your session. The top of the window shows your last session too.
+- The top of the window shows your last session. Click it to see those games. In Settings you can also turn on a message that sums up your session a few minutes after you close the game.
 - Recap picture: your week, month or year as a picture to share. Press Recap picture at the bottom.
 - The Day, Week, Month and All charts can also show your escape rate and your kills per game.
 

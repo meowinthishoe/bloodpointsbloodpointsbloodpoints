@@ -41,7 +41,7 @@ You can also add a single game by pasting or choosing a full-screen screenshot o
 - **Goals** and **Recap picture** are at the bottom of the window. The picture is made on your computer and only goes where you paste or save it.
 - Open a game to give it a **note**. The search box in the Game tab finds notes too.
 - **Balance** shows the bloodpoints the scoreboard reader sees in the game's menus. It misses what happens while the app is closed.
-- A session ends when you take a break of an hour. The message about it comes five minutes after you close the game, and needs scoreboard reading.
+- A session ends when you take a break of an hour. **Last session** at the top shows the latest one. You can turn on a message about it in **Settings**: it comes five minutes after you close the game, and needs scoreboard reading.
 
 ## Importing without signing in to the app
 
