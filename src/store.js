@@ -8,7 +8,7 @@ const GAMES = { version: 1, historyUrl: null, lastSync: null, siteList: null, ga
 const BALANCES = { version: 1, balances: [] };
 
 // What the stats site counted, as siteStats.js makes it. `read` is when.
-const SITE_STATS = { version: 1, read: null, stats: null };
+const SITE_STATS = { version: 2, read: null, stats: null };
 
 /** Keeps `empty`'s fields in a file. */
 function createStore(file, empty = GAMES) {

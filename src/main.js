@@ -21,7 +21,7 @@ const SYNC_EVERY = 60 * 60 * 1000;
 const SYNC_ON_FOCUS = 10 * 60 * 1000; // coming back to the window syncs when the last try is older
 const SYNC_TIMEOUT = 45 * 1000;
 const STATISTICS_EVERY = 6 * 60 * 60 * 1000; // the site counts them once a day
-const STATISTICS_TIMEOUT = 45 * 1000;
+const STATISTICS_TIMEOUT = 60 * 1000;
 const UPDATE_EVERY = 24 * 60 * 60 * 1000;
 const HEADER = 55; // height of the page's header without its bottom line, as in ui.css
 const UNLOAD_AFTER = 60 * 1000; // a closed window stays loaded this long, so reopening it soon is instant
@@ -284,7 +284,6 @@ async function createSiteWindow() {
   const opened = await site.createWindow(store.get().historyUrl || site.HOME, {
     show: true,
     onLinked,
-    onStatistics: receiveStatistics,
     onHistory: (...args) => {
       if (!receive(...args)) return;
       siteReady = true;
@@ -538,6 +537,8 @@ if (!app.requestSingleInstanceLock()) {
     store = createStore(path.join(app.getPath('userData'), 'matches.json'));
     balances = createStore(path.join(app.getPath('userData'), 'balances.json'), BALANCES);
     siteStats = createStore(path.join(app.getPath('userData'), 'statistics.json'), SITE_STATS);
+    // Until 1.9.2 these were without the game modes, and mostly 0.
+    if (siteStats.get().stats && !siteStats.get().stats.modes) siteStats.update(SITE_STATS);
     const changelog = readChangelog();
     if (!store.isNew) news = changesSince(changelog, store.get().seenVersion, app.getVersion());
     if (store.get().seenVersion !== app.getVersion()) store.update({ seenVersion: app.getVersion() });

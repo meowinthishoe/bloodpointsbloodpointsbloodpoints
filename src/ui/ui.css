@@ -190,7 +190,7 @@ button.tile:focus-visible { outline-offset: -3px; }
 .progress i.killer { background: var(--killer); }
 #stats-notes { margin: 0 0 16px; }
 #totals-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px 20px; margin: 10px 0 6px; }
-#totals-list div { display: flex; flex-direction: column-reverse; }
+#totals-list div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 #totals-list dt { color: var(--muted); font-size: 14px; }
 #totals-list dd { margin: 0; font: 700 28px/1.15 var(--display); }
 #emblem-table { margin-top: 4px; }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.3
+- Fixed: the Stats tab showed 0 escapes, 0% and no characters or perks. The stats site only gives those for each game mode, so the app now gets every mode and adds them up.
+- You can also pick one game mode in the Stats tab.
+
 ## 1.9.2
 - The Stats tab says when it is still getting your numbers from the stats site, which can take up to a minute. If that fails, it says why.
 - Getting them no longer depends on the menu of the stats site.
