@@ -58,30 +58,79 @@ const lookInPage = (open) => `(() => {
 })()`;
 
 // Runs in the Statistics page. Picks a game mode there, unless it is picked
-// already, and returns what the page calls each mode.
+// already, and returns what the page calls each mode and which one was picked.
 const pickMode = (id) => `(() => {
   const start = 'match-category-selector-';
   const buttons = [...document.querySelectorAll('button[data-cy^="' + start + '"]')];
   const idOf = (b) => b.getAttribute('data-cy').slice(start.length);
   const button = buttons.find((b) => idOf(b) === ${JSON.stringify(id)});
+  let was = null;
+  try { was = JSON.parse(localStorage.getItem('stats-feature-store')).state.activeMatchCategory.aggregate; } catch {}
   button?.click();
-  return { found: Boolean(button), names: Object.fromEntries(buttons.map((b) => [idOf(b), b.textContent.trim()])) };
+  return { found: Boolean(button), was, names: Object.fromEntries(buttons.map((b) => [idOf(b), b.textContent.trim()])) };
 })()`;
+
+// Runs in the page, with its own scripts. Goes to another of its pages the way
+// its links do. Loading that address instead can end on a blank page: the site's
+// servers may still send an old copy, whose scripts are gone.
+const goTo = (path) => `window.next?.router?.push(${JSON.stringify(path)}); undefined`;
+
+// Runs in the page, apart from its own scripts. Shows the button that imports the
+// statistics, while you are signed in. Returns true once after it was pressed.
+// With `text` the button shows that. Without `busy` it can be pressed again.
+const importButton = ({ text = null, busy = false } = {}) => `(() => {
+  if (location.host !== ${JSON.stringify(HOST)} || !document.body) return false;
+  let signedIn = false;
+  try { signedIn = Boolean(JSON.parse(localStorage.getItem('auth-store')).state.authToken); } catch {}
+  let button = document.getElementById('bpt-import');
+  if (!signedIn) { button?.remove(); return false; }
+  if (!button) {
+    button = document.createElement('button');
+    button.id = 'bpt-import';
+    button.type = 'button';
+    button.style.cssText = 'position:fixed;left:20px;bottom:20px;z-index:2147483647;max-width:420px;padding:12px 18px;border:0;border-radius:6px;background:#c4262e;color:#fff;font:600 15px/1.3 system-ui,sans-serif;text-align:left;cursor:pointer;box-shadow:0 4px 16px #000a';
+    button.textContent = 'Import statistics into Bloodpoint Tracker';
+    button.addEventListener('click', (e) => {
+      if (!e.isTrusted || button.disabled) return;
+      button.disabled = true;
+      button.textContent = 'Importing your statistics…';
+      globalThis.bptImport = true;
+    });
+    document.body.append(button);
+  }
+  const text = ${JSON.stringify(text ?? (busy ? 'Importing your statistics…' : null))};
+  if (text !== null) button.textContent = text;
+  if (text !== null || ${busy}) button.disabled = ${busy};
+  button.style.opacity = button.disabled ? 0.75 : 1;
+  const pressed = globalThis.bptImport === true;
+  globalThis.bptImport = false;
+  return pressed;
+})()`;
+
+const QUIET = 10 * 1000; // a page that asks for nothing this long isn't going to
+const SLOW = 60 * 1000; // the longest wait for one answer
+const STATISTICS_LIMIT = 3 * 60 * 1000; // and for all of them
 
 /**
  * Reports the match history and statistics that load in `wc`. Resolves once it is
  * listening. Statistics are only collected with `wantStatistics`: then it opens
- * that page after the match history, and picks each game mode in turn.
+ * that page after the match history, and picks each game mode in turn. With
+ * `offerImport` the page gets a button that does so. onStatistics returns what
+ * went wrong with them, if anything.
  */
-async function watch(wc, onHistory, { opens = 0, wantStatistics = false, onStatistics = () => {}, onLinked = () => {}, onSignedOut = () => {} } = {}) {
+async function watch(wc, onHistory, { opens = 0, wantStatistics = false, offerImport = false, onStatistics = () => {}, onLinked = () => {}, onSignedOut = () => {} } = {}) {
   const allowed = opens;
   let linked = true;
   let last = null;
   let nextOpen = 0;
   let statisticsOpens = wantStatistics ? 1 : 0;
-  // What arrived of the statistics. Null when they aren't wanted, or done.
-  let statistics = wantStatistics ? { total: null, modes: [], names: {}, picked: null } : null;
-  let loadStatistics = Infinity; // when to stop waiting for its link to work, and go to the page itself
+  // What the page loaded of the statistics, for the account it reads from. It asks
+  // only once for each part, so everything is kept until it is needed.
+  const nothing = (account = null) => ({ account, total: null, problem: null, modes: [], answers: new Map() });
+  let loaded = nothing();
+  const newTask = () => ({ names: {}, was: null, picked: null, complete: true, pushed: false, start: 0, active: 0 });
+  let task = wantStatistics ? newTask() : null; // collecting them, else null
+  const asking = new Set(); // requests for statistics on their way
   let signedOut = 0;
   const renewing = new Set();
   const isRenewing = () => renewing.size > 0;
@@ -89,48 +138,117 @@ async function watch(wc, onHistory, { opens = 0, wantStatistics = false, onStati
     if (body === last) return;
     last = body;
     nextOpen = 0;
-    if (wantStatistics) loadStatistics = Date.now() + 10000;
+    if (task && !task.start) task.start = task.active = Date.now();
     onHistory(JSON.parse(body), page);
   };
 
-  const endStatistics = (...result) => {
-    statistics = null;
+  const inPage = (code) => wc.executeJavaScriptInIsolatedWorld(999, [{ code }]).catch(() => null);
+  const endStatistics = (response, problem) => {
+    const { was } = task;
+    task = null;
     statisticsOpens = 0;
-    loadStatistics = Infinity;
-    onStatistics(...result);
+    if (was !== null) inPage(pickMode(was)); // The site remembers it for next time.
+    const wrong = onStatistics(response, problem);
+    if (!offerImport) return;
+    inPage(importButton({ text: wrong ? `Not imported: ${wrong}. Press to try again.`
+      : response.complete ? 'Statistics imported' : 'Statistics imported, but a game mode is missing. Press to try again.' }));
+  };
+  /** Reports what arrived. A mode the site didn't answer for is left out. */
+  const finishStatistics = () => {
+    const { total, problem, modes, answers } = loaded;
+    const answered = modes.filter((id) => answers.get(id)).map((id) => ({ id, name: task.names[id], response: answers.get(id) }));
+    if (!total) endStatistics(null, problem || 'its Statistics page did not load them');
+    else if (modes.length && !answered.length) endStatistics(null, 'its Statistics page sent no details for any game mode');
+    else endStatistics({ total, modes: answered, complete: task.complete && modes.every((id) => answers.has(id)) });
   };
   /** Picks the next mode that hasn't arrived, so the page asks for it. */
   const nextMode = async () => {
-    const next = statistics?.modes.find((m) => m.response === undefined);
-    if (!next || statistics.picked === next.id || isRenewing()) return;
-    const found = await wc.executeJavaScriptInIsolatedWorld(999, [{ code: pickMode(next.id) }]).catch(() => null);
-    if (!statistics || !found?.found) return; // Tried again soon.
-    statistics.picked = next.id;
-    statistics.names = found.names;
-  };
-  const statisticsArrived = (url, response) => {
-    if (!statistics) return;
-    const id = new URL(url).searchParams.get('matchCategory');
-    if (id === null) {
-      if (!response) { endStatistics(null, 'error 404'); return; }
-      statisticsOpens = 0;
-      loadStatistics = Infinity;
-      statistics.total = response;
-      const listed = response.data?.['match-categories'];
-      statistics.modes = (Array.isArray(listed) ? listed : []).filter((m) => m?.stats && typeof m.name === 'string').map((m) => ({ id: m.name }));
-    } else {
-      const mode = statistics.modes.find((m) => m.id === id);
-      if (mode) mode.response = response;
+    if (!task?.start || !loaded.total || isRenewing()) return;
+    const next = loaded.modes.find((id) => !loaded.answers.has(id));
+    if (next === undefined && (!loaded.modes.length || Object.keys(task.names).length)) { finishStatistics(); return; }
+    if (next !== undefined && task.picked === next) return;
+    // With nothing left to pick this only gets the names.
+    const found = await inPage(pickMode(next ?? null));
+    if (!task || !found || !Object.keys(found.names).length) return; // Tried again soon.
+    task.names = found.names;
+    task.was ??= found.was;
+    task.active = Date.now();
+    if (found.found) {
+      task.picked = next;
+      return;
     }
-    if (statistics.modes.some((m) => m.response === undefined)) { nextMode(); return; }
-    const { total, modes, names } = statistics;
-    endStatistics({ total, modes: modes.filter((m) => m.response).map((m) => ({ ...m, name: names[m.id] })) });
+    // The site lists it, but has no button for it.
+    if (next !== undefined && !loaded.answers.has(next)) loaded.answers.set(next, null);
+    nextMode();
+  };
+  /** Keeps a part of the statistics. Without a response, `problem` says why. */
+  const statisticsArrived = (url, response, problem = null) => {
+    if (!task && !offerImport) return;
+    const at = new URL(url);
+    const account = at.pathname;
+    if (loaded.account !== account) loaded = nothing(account);
+    if (task) task.active = Date.now();
+    const id = at.searchParams.get('matchCategory');
+    if (id === null) {
+      const listed = response?.data?.['match-categories'];
+      if (response) loaded.modes = (Array.isArray(listed) ? listed : []).filter((m) => m?.stats && typeof m.name === 'string' && m.name !== 'Total').map((m) => m.name);
+      loaded.total = response;
+      loaded.problem = problem;
+      if (response) statisticsOpens = 0;
+      else if (task) { finishStatistics(); return; }
+    } else if (response || problem === 'error 404') {
+      loaded.answers.set(id, response);
+    } else if (task) {
+      loaded.answers.set(id, null);
+      task.complete = false;
+    }
+    nextMode();
+  };
+  /** Opens the Statistics page. */
+  const openStatistics = () => {
+    task.pushed = true;
+    task.active = Date.now();
+    const at = new URL(wc.getURL());
+    const [language = '/'] = at.pathname.match(/^\/[a-z]{2,3}\/(?=.)/) || [];
+    if (at.host === HOST) wc.executeJavaScript(goTo(`${language}statistics/`)).catch(() => {});
+  };
+  /** Stops waiting for statistics that aren't coming. */
+  const checkStatistics = () => {
+    if (!task?.start) return;
+    const now = Date.now();
+    if (now - task.start > STATISTICS_LIMIT) { task.complete = false; finishStatistics(); return; }
+    if (isRenewing()) { task.active = now; return; }
+    const quiet = now - task.active;
+    if (asking.size ? quiet < SLOW : quiet < QUIET) return;
+    if (!loaded.total && !asking.size && !task.pushed) {
+      openStatistics(); // The link didn't work.
+    } else if (loaded.total && task.picked !== null && !loaded.answers.has(task.picked)) {
+      loaded.answers.set(task.picked, null);
+      task.complete = false;
+      task.active = now;
+    } else {
+      task.complete = false;
+      finishStatistics();
+    }
+  };
+  /** Collects the statistics after the button in the page was pressed. */
+  const startImport = () => {
+    // What failed before gets another chance.
+    for (const [id, response] of loaded.answers) if (!response) loaded.answers.delete(id);
+    task = { ...newTask(), start: Date.now(), active: Date.now() };
+    openStatistics();
+    nextMode();
   };
 
   const pending = new Map();
   wc.debugger.attach('1.3');
   wc.debugger.on('message', async (_e, method, p) => {
     if (method === 'Network.requestWillBeSent' && TOKEN.test(p.request.url)) renewing.add(p.requestId);
+    if (method === 'Network.requestWillBeSent' && p.type !== 'Preflight' && STATISTICS.test(p.request.url)) {
+      asking.add(p.requestId);
+      if (task) task.active = Date.now();
+    }
+    if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') asking.delete(p.requestId);
     if ((method === 'Network.loadingFinished' || method === 'Network.loadingFailed') && renewing.delete(p.requestId)) {
       // Once the page has stored it. Otherwise a crash or shutdown loses it.
       setTimeout(() => flush().catch(() => {}), 300);
@@ -140,8 +258,7 @@ async function watch(wc, onHistory, { opens = 0, wantStatistics = false, onStati
       const kind = HISTORY.test(url) ? 'history' : STATISTICS.test(url) ? 'statistics' : PROFILE.test(url) ? 'profile' : null;
       if (kind && status === 200) pending.set(p.requestId, { kind, url });
       // After a 401 the site renews its sign-in and may ask again.
-      else if (kind === 'statistics' && status === 404) statisticsArrived(url, null);
-      else if (kind === 'statistics' && status >= 400 && status !== 401 && statistics) endStatistics(null, `error ${status}`);
+      else if (kind === 'statistics' && status >= 400 && status !== 401) statisticsArrived(url, null, `error ${status}`);
     } else if (method === 'Network.loadingFinished' && pending.has(p.requestId)) {
       const { kind, url } = pending.get(p.requestId);
       pending.delete(p.requestId);
@@ -166,26 +283,18 @@ async function watch(wc, onHistory, { opens = 0, wantStatistics = false, onStati
       } catch (e) {
         if (wc.isDestroyed()) return;
         if (kind === 'history') onHistory(null, null, e);
-        else if (statistics) endStatistics(null, e.message);
+        else if (kind === 'statistics') statisticsArrived(url, null, e.message);
       }
     }
   });
 
   const timer = setInterval(async () => {
+    if (offerImport && (await inPage(importButton({ busy: Boolean(task) }))) && !task) startImport();
+    checkStatistics();
     nextMode();
-    // Changing pages during a renewal makes the site renew twice with the same key.
-    if (Date.now() >= loadStatistics && !isRenewing()) {
-      loadStatistics = Infinity;
-      statisticsOpens = 0;
-      // Beside Match History, which keeps the site's language.
-      const at = new URL(wc.getURL());
-      const beside = at.host === HOST && PAGES.history.path.test(at.pathname) ? new URL('../statistics/', at.href.replace(/\/?([?#].*)?$/, '/')) : new URL('statistics/', HOME);
-      wc.loadURL(beside.href).catch(() => {});
-      return;
-    }
     const page = last === null ? opens > 0 && 'history' : statisticsOpens > 0 && 'statistics';
     const open = !isRenewing() && linked && Date.now() >= nextOpen && !wc.isLoading() && page;
-    const found = await wc.executeJavaScriptInIsolatedWorld(999, [{ code: lookInPage(open) }]).catch(() => null);
+    const found = await inPage(lookInPage(open));
     // Seen a few times in a row: the site may still be starting up.
     signedOut = found?.signedOut && !wc.isLoading() && !isRenewing() ? signedOut + 1 : 0;
     if (signedOut === 3) onSignedOut();
@@ -273,7 +382,7 @@ function allowPopups(wc, onHistory) {
   });
 }
 
-async function create(url, { show, onHistory, onStatistics, wantStatistics, onLinked, onSignedOut }) {
+async function create(url, { show, onHistory, onStatistics, wantStatistics, offerImport, onLinked, onSignedOut }) {
   session.fromPartition(PARTITION).setPermissionRequestHandler((_wc, _permission, done) => done(false));
   const win = new BrowserWindow({
     width: 1280, height: 860, show, autoHideMenuBar: true, backgroundColor: '#191919',
@@ -285,7 +394,7 @@ async function create(url, { show, onHistory, onStatistics, wantStatistics, onLi
   // A new window only starts listening once it has a page. Without the blank
   // one first, the match history can arrive before anything is watching.
   await wc.loadURL('about:blank');
-  keep(win, await watch(wc, onHistory, { opens: 3, wantStatistics, onStatistics, onLinked, onSignedOut }));
+  keep(win, await watch(wc, onHistory, { opens: 3, wantStatistics, offerImport, onStatistics, onLinked, onSignedOut }));
   win.on('close', (e) => {
     e.preventDefault();
     close(win);

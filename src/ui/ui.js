@@ -542,10 +542,10 @@ function renderStats() {
   const partly = counted > detailed && picked.id === 'all'
     ? [warning(`The stats site gives details for ${whole.format(detailed)} of your ${games(counted)} as ${side} here, so the others are left out.`)] : [];
   $('stats-notes').replaceChildren(...(siteStats ? partly : [
-    readingStats ? el('p', { role: 'status' }, 'Getting your numbers since September 2020 from the stats site. This can take up to a minute.') : !linked ? warning(el('span', {}, 'Sign in to the stats site to see your numbers since September 2020. ', el('button', { className: 'link', onclick: () => tracker.openSite() }, 'Open the stats site')))
+    readingStats ? el('p', { role: 'status' }, 'Getting your numbers since September 2020 from the stats site. This can take a few minutes.') : !linked ? warning(el('span', {}, 'Sign in to the stats site to see your numbers since September 2020. ', el('button', { className: 'link', onclick: () => tracker.openSite() }, 'Open the stats site')))
       : statsProblem === 'none' ? warning('The stats site has no statistics for your account yet. After you link a platform, they can take a day to show up there.')
-        : statsProblem ? warning(`The statistics of the stats site could not be read: ${statsProblem}. The app tries again at the next sync, or when you press Sync now.`)
-          : siteOpen ? warning('Close the stats site window to get your numbers since September 2020. The app can only fetch them while that window is closed.')
+        : statsProblem ? warning(`The statistics of the stats site could not be read: ${statsProblem}. The app tries again at the next sync, or when you press Sync now. You can also press Match history site at the top, and then Import statistics there.`)
+          : siteOpen ? warning('Press Import statistics in the stats site window to get your numbers since September 2020, or close that window and the app fetches them itself.')
             : el('p', {}, 'Your numbers since September 2020 show up here after the next sync with the stats site.')]));
 
   const shown = picked?.[span][side];

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.7
+- New button in the window of the stats site: Import statistics into Bloodpoint Tracker. It gets the numbers for the Stats tab from the page you have open.
+- Fixed: the Stats tab could say "the page sent no statistics" at every sync. When the site took more than 10 seconds, the app reloaded its Statistics page, which currently comes up blank that way. The app also kept waiting for game modes that the page has no button for.
+- If the site doesn't answer for one game mode, the Stats tab now shows the others, and the app tries again at the next sync.
+- After getting the numbers, the app picks the game mode again that you had picked on the site.
+
 ## 1.9.6
 - The Stats tab now says so when it can't get your numbers because the stats site window is open. Close that window and they are fetched straight away.
 - Fixed: closing that window very quickly could leave the Stats tab without numbers until a later sync.
