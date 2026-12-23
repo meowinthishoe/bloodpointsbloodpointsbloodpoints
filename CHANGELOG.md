@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.9.1
+- The app now also checks for updates each time you open its window. Before, opening it from the icon next to the clock didn't, because the app was already running.
+
 ## 1.9.0
 - New Stats tab with the numbers from the Statistics page of the stats site, over all your games since September 2020 or the last 30 days: your escape rate and kill rate, hooks, hits, chases, healing, generators, hours played and emblems.
 - It also lists every character and perk with its own escape or kill rate. Click a heading to sort.

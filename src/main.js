@@ -404,8 +404,14 @@ function onUpdate(u) {
   tray.displayBalloon?.({ title: `Version ${u.next} is available`, content: 'Open Bloodpoint Tracker and press Download update.' });
 }
 
+/** Looks for a new version unasked. One that was already found stays on offer. */
+function autoCheck() {
+  if (app.isPackaged && updater.get().status !== 'available') updater.check();
+}
+
 function showMain() {
   clearTimeout(unload);
+  autoCheck(); // The app itself may have started days ago.
   if (!win) {
     createMain();
     return;
@@ -574,10 +580,8 @@ if (!app.requestSingleInstanceLock()) {
     backUp().then(hourly); // First as it is, to notice lost games.
     setInterval(hourly, SYNC_EVERY);
     screenReader.start();
-    if (app.isPackaged) {
-      updater.check();
-      // The app can run for weeks without a restart.
-      setInterval(() => { if (updater.get().status !== 'available') updater.check(); }, UPDATE_EVERY);
-    }
+    autoCheck();
+    // The app can run for weeks without a restart.
+    setInterval(autoCheck, UPDATE_EVERY);
   });
 }

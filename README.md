@@ -10,7 +10,7 @@ A Windows app that shows how many bloodpoints you earn in Dead by Daylight per g
 
 Closing the window keeps the app running next to the clock, where it uses less memory. Right-click its icon to quit. In **Settings** (the sliders at the top) you can have it start with Windows.
 
-The app checks for updates when it starts, once a day while it runs, and when you press **Check for updates** at the bottom of the window. After an update it shows what changed; see also [CHANGELOG.md](CHANGELOG.md).
+The app checks for updates when it starts, each time you open its window, once a day while it runs, and when you press **Check for updates** at the bottom of the window. After an update it shows what changed; see also [CHANGELOG.md](CHANGELOG.md).
 
 ## Where the numbers come from
 
