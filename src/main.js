@@ -12,13 +12,16 @@ const { parseImport } = require('./import');
 const { createRecap } = require('./recap');
 const { sessionText } = require('./session');
 const Stats = require('./stats');
-const { createStore, BALANCES } = require('./store');
+const { fromStatistics } = require('./siteStats');
+const { createStore, BALANCES, SITE_STATS } = require('./store');
 const { createUpdater } = require('./updater');
 const site = require('./site');
 
 const SYNC_EVERY = 60 * 60 * 1000;
 const SYNC_ON_FOCUS = 10 * 60 * 1000; // coming back to the window syncs when the last try is older
 const SYNC_TIMEOUT = 45 * 1000;
+const STATISTICS_EVERY = 6 * 60 * 60 * 1000; // the site counts them once a day
+const STATISTICS_TIMEOUT = 30 * 1000;
 const UPDATE_EVERY = 24 * 60 * 60 * 1000;
 const HEADER = 55; // height of the page's header without its bottom line, as in ui.css
 const UNLOAD_AFTER = 60 * 1000; // a closed window stays loaded this long, so reopening it soon is instant
@@ -32,6 +35,8 @@ let openingSite = null;
 let stopSync = () => {};
 let store;
 let balances; // its own store
+let siteStats; // and this one
+let statsProblem = null; // why there are no new statistics: 'none' when the site has none, or 'failed'
 let toldSession = 0; // when the last session a message was shown for ended
 let updater;
 let screenReader;
@@ -54,13 +59,15 @@ const backups = createBackups();
 const state = () => {
   const { matches, gaps, lastSync, readScreen, goals, capWarning } = store.get();
   const { behind } = backups.state();
+  const { stats } = siteStats.get();
   const result = {
-    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, goals, cap: CAP, capWarning,
+    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, goals, cap: CAP, capWarning, statsProblem,
     behind: behind && { count: behind.count, time: behind.time },
   };
   if (matches !== sent.matches) result.matches = matches.map(brief);
   if (balances.get().balances !== sent.balances) result.balances = balances.get().balances;
-  sent = { matches, balances: balances.get().balances };
+  if (stats !== sent.stats) result.siteStats = stats;
+  sent = { matches, balances: balances.get().balances, stats };
   return result;
 };
 const sendState = () => {
@@ -93,6 +100,21 @@ function receive(response, pageUrl, error) {
     setSync({ status: 'error', message: e.message });
     return false;
   }
+}
+
+const wantStatistics = () => Date.now() - (siteStats.get().read || 0) > STATISTICS_EVERY;
+
+/** Saves the site's statistics. Without a response, `status` is the error the site gave, if any. */
+function receiveStatistics(response, status) {
+  try {
+    if (!response) throw new Error('No statistics');
+    siteStats.update({ stats: fromStatistics(response), read: Date.now() });
+    statsProblem = null;
+  } catch {
+    // It answers 404 when it has none, such as in the first day after linking a platform.
+    statsProblem = status === 404 ? 'none' : 'failed';
+  }
+  sendState();
 }
 
 /** Adds games pasted or loaded by hand. Returns what to tell the user. */
@@ -235,7 +257,7 @@ function onSignedOut() {
 
 /** What the Status window shows. */
 const status = () => ({
-  sync, lastSync: store.get().lastSync, siteList: store.get().siteList,
+  sync, lastSync: store.get().lastSync, siteList: store.get().siteList, statsRead: siteStats.get().read, statsProblem,
   readScreen: store.get().readScreen, seen: screenReader.seen(), now: Date.now(),
 });
 
@@ -261,6 +283,7 @@ async function createSiteWindow() {
   const opened = await site.createWindow(store.get().historyUrl || site.HOME, {
     show: true,
     onLinked,
+    onStatistics: receiveStatistics,
     onHistory: (...args) => {
       if (!receive(...args)) return;
       siteReady = true;
@@ -271,7 +294,11 @@ async function createSiteWindow() {
     },
   });
   siteWin = opened;
-  opened.on('close', () => { if (siteWin === opened) siteWin = null; });
+  opened.on('close', () => {
+    if (siteWin === opened) siteWin = null;
+    // The window you signed in with is left alone, so the statistics come afterwards.
+    if (siteReady && wantStatistics()) autoSync();
+  });
 }
 
 /**
@@ -290,6 +317,7 @@ function syncNow() {
   running = new Promise((resolve) => {
     let hidden = null;
     let finished = false;
+    let synced = false; // only the statistics are still to come
     const finish = () => {
       if (finished) return;
       finished = true;
@@ -300,10 +328,10 @@ function syncNow() {
       resolve();
     };
     stopSync = () => {
-      setSync({ status: 'idle' });
+      if (!synced) setSync({ status: 'idle' });
       finish();
     };
-    const timer = setTimeout(() => {
+    let timer = setTimeout(() => {
       if (sync.status !== 'unlinked') setSync({ status: 'error', message: 'The stats site sent no match history. Open it and check that you are signed in.' });
       finish();
     }, SYNC_TIMEOUT);
@@ -315,11 +343,25 @@ function syncNow() {
         onSignedOut();
         finish();
       },
+      wantStatistics: wantStatistics(),
       onHistory: (...args) => {
-        if (finished) return;
-        receive(...args);
+        if (finished || synced) return;
+        synced = receive(...args);
+        if (synced && wantStatistics()) {
+          clearTimeout(timer);
+          timer = setTimeout(() => {
+            receiveStatistics(null);
+            finish();
+          }, STATISTICS_TIMEOUT);
+          return;
+        }
         // Let the debugger callback return before closing its window.
         setImmediate(finish);
+      },
+      onStatistics: (...args) => {
+        if (finished) return;
+        receiveStatistics(...args);
+        if (synced) setImmediate(finish);
       },
     }))).then((w) => {
       hidden = w;
@@ -483,6 +525,7 @@ if (!app.requestSingleInstanceLock()) {
     nativeTheme.themeSource = 'dark';
     store = createStore(path.join(app.getPath('userData'), 'matches.json'));
     balances = createStore(path.join(app.getPath('userData'), 'balances.json'), BALANCES);
+    siteStats = createStore(path.join(app.getPath('userData'), 'statistics.json'), SITE_STATS);
     const changelog = readChangelog();
     if (!store.isNew) news = changesSince(changelog, store.get().seenVersion, app.getVersion());
     if (store.get().seenVersion !== app.getVersion()) store.update({ seenVersion: app.getVersion() });
