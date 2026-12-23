@@ -132,14 +132,13 @@ function tile(label, from, matches, points) {
   const current = Stats.periodKey(Date.now(), 'day');
   return el('div', { className: 'tile' },
     el('span', { className: 'label' }, el('strong', {}, label), from),
-    el('span', { className: 'value' }, full(s.total)),
-    el('span', { className: 'sub' }, s.matches ? [games(s.matches), perGame(s)].filter(Boolean).join(', ') : 'No games saved'),
-    el('span', { className: 'spark', 'aria-hidden': 'true' }, ...points.map((p, i) => {
+    el('span', { className: 'figures' }, el('span', { className: 'value' }, full(s.total)), el('span', { className: 'spark', 'aria-hidden': 'true' }, ...points.map((p, i) => {
       const next = points[i + 1];
       const bar = el('i', { className: p.key <= current && (!next || next.key > current) ? 'now' : '' });
       bar.style.height = `${((p.total || 0) / max) * 100}%`;
       return bar;
-    })));
+    }))),
+    el('span', { className: 'sub' }, s.matches ? [games(s.matches), perGame(s)].filter(Boolean).join(', ') : 'No games saved'));
 }
 
 function renderHero(now) {
@@ -492,7 +491,7 @@ function rateTile(label, rate, sub) {
 }
 
 function renderStats() {
-  const { siteStats, statsProblem, linked } = state;
+  const { siteStats, statsProblem, readingStats, linked } = state;
   for (const [name, now] of [['side', side], ['span', span], ['stat-list', statList]]) {
     for (const b of document.querySelectorAll(`[data-${name}]`)) b.setAttribute('aria-pressed', String(b.getAttribute(`data-${name}`) === now));
   }
@@ -503,17 +502,19 @@ function renderStats() {
       : [done === null ? '' : `${full(done)} ${side === 'survivor' ? 'escapes' : 'kills'}`, totals.games === null ? '' : games(totals.games)].filter(Boolean).join(' in '));
   };
   const { escapes, kills } = Stats.results(state.matches);
+  const played = Stats.summarise(state.matches.filter((m) => m.me.role === side)).matches;
+  const unclear = played ? `${games(played)} as ${side}, without a clear result` : `No games as ${side}`;
   // Kills are only known for games with the usual four survivors.
-  const here = side === 'survivor' ? rateTile('saved games', escapes.rate, escapes.of ? `${games(escapes.of)} with a known result` : 'No results known yet')
-    : rateTile('saved games', kills.average === null ? null : kills.average / 4, kills.of ? `${tenths(kills.average)} kills per game in ${games(kills.of)}` : 'No results known yet');
+  const here = side === 'survivor' ? rateTile('saved games', escapes.rate, escapes.of ? `${games(escapes.of)} with a known result` : unclear)
+    : rateTile('saved games', kills.average === null ? null : kills.average / 4, kills.of ? `${tenths(kills.average)} kills per game in ${games(kills.of)}` : unclear);
   $('rates').replaceChildren(...(siteStats ? [fromSite('all time', 'all'), fromSite('last 30 days', 'month')] : []), here);
 
   $('spans').hidden = !siteStats;
   $('stats-when').textContent = siteStats?.updated ? `Counted by the stats site ${date(siteStats.updated, { month: 'short', day: 'numeric' })}` : '';
   $('stats-notes').replaceChildren(...(siteStats ? [] : [
-    !linked ? warning(el('span', {}, 'Sign in to the stats site to see your numbers since September 2020. ', el('button', { className: 'link', onclick: () => tracker.openSite() }, 'Open the stats site')))
+    readingStats ? el('p', { role: 'status' }, 'Getting your numbers since September 2020 from the stats site. This can take up to a minute.') : !linked ? warning(el('span', {}, 'Sign in to the stats site to see your numbers since September 2020. ', el('button', { className: 'link', onclick: () => tracker.openSite() }, 'Open the stats site')))
       : statsProblem === 'none' ? warning('The stats site has no statistics for your account yet. After you link a platform, they can take a day to show up there.')
-        : statsProblem ? warning('The statistics of the stats site could not be read. The app tries again at the next sync.')
+        : statsProblem ? warning(`The statistics of the stats site could not be read: ${statsProblem}. The app tries again at the next sync, or when you press Sync now.`)
           : el('p', {}, 'Your numbers since September 2020 show up here after the next sync with the stats site.')]));
 
   const shown = siteStats?.[span]?.[side];
@@ -1173,7 +1174,7 @@ async function renderStatus() {
   if (s.siteList) site.push(s.siteList.newest ? `It listed ${games(s.siteList.count)}. The newest started ${when(s.siteList.newest)}.` : 'It listed no games.');
 
   site.push(s.statsRead ? `Your statistics were last read ${when(s.statsRead)}.`
-    : s.statsProblem === 'none' ? 'It has no statistics for your account yet.' : 'Your statistics have not been read yet.');
+    : s.statsProblem === 'none' ? 'It has no statistics for your account yet.' : s.statsProblem ? `Your statistics could not be read: ${s.statsProblem}.` : 'Your statistics have not been read yet.');
 
   const screen = [];
   if (!s.readScreen) screen.push('Turned off. You can turn it on in Settings.');
@@ -1218,7 +1219,7 @@ async function receive({ matches, ...rest }) {
   // An unchanged object arrives as a new copy each time. Keep the old one, so nothing is redrawn for it.
   for (const k of ['goals', 'behind', 'gaps']) if (old && JSON.stringify(old[k]) === JSON.stringify(rest[k])) rest[k] = old[k];
   state = { ...old, ...rest, matches: matches || old.matches };
-  const redraw = ['goals', 'behind', 'gaps', 'balances', 'siteStats', 'statsProblem', 'linked'].some((k) => old?.[k] !== state[k]);
+  const redraw = ['goals', 'behind', 'gaps', 'balances', 'siteStats', 'statsProblem', 'readingStats', 'linked'].some((k) => old?.[k] !== state[k]);
   if (!matches && !redraw) { renderSync(); return; }
   await Promise.all([...open.keys()].map(load));
   render();

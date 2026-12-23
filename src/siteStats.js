@@ -95,7 +95,7 @@ function forPeriod(raw) {
 function fromStatistics(response) {
   const data = response?.data;
   if (!isObject(data) || !Object.values(PERIODS).some((key) => isObject(data[key]))) {
-    throw new Error('The stats site sent statistics in a format this version does not understand.');
+    throw new Error('they came in a format this version does not understand');
   }
   return {
     updated: num(response.updatedAt) || null,

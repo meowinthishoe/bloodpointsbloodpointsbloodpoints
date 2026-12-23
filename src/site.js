@@ -66,13 +66,15 @@ async function watch(wc, { onHistory, onStatistics }, { opens = 0, wantStatistic
   let linked = true;
   let last = null;
   let nextOpen = 0;
-  let statisticsOpens = wantStatistics ? 2 : 0;
+  let statisticsOpens = wantStatistics ? 1 : 0;
+  let loadStatistics = Infinity; // when to stop waiting for its link to work, and go to the page itself
   let signedOut = 0;
   const renewing = new Set();
   const report = (body, page) => {
     if (body === last) return;
     last = body;
     nextOpen = 0;
+    if (wantStatistics) loadStatistics = Date.now() + 10000;
     onHistory(JSON.parse(body), page);
   };
 
@@ -91,7 +93,8 @@ async function watch(wc, { onHistory, onStatistics }, { opens = 0, wantStatistic
       // After a 401 the site renews its sign-in and may ask again.
       else if (kind === 'statistics' && status >= 400 && status !== 401) {
         statisticsOpens = 0;
-        onStatistics(null, status);
+        loadStatistics = Infinity;
+        onStatistics(null, `error ${status}`);
       }
     } else if (method === 'Network.loadingFinished' && pending.has(p.requestId)) {
       const kind = pending.get(p.requestId);
@@ -110,6 +113,7 @@ async function watch(wc, { onHistory, onStatistics }, { opens = 0, wantStatistic
         }
         if (kind === 'statistics') {
           statisticsOpens = 0;
+          loadStatistics = Infinity;
           onStatistics(JSON.parse(body));
           return;
         }
@@ -118,7 +122,7 @@ async function watch(wc, { onHistory, onStatistics }, { opens = 0, wantStatistic
       } catch (e) {
         if (wc.isDestroyed()) return;
         if (kind === 'history') onHistory(null, null, e);
-        else if (kind === 'statistics') onStatistics(null);
+        else if (kind === 'statistics') onStatistics(null, e.message);
       }
     }
   });
@@ -126,6 +130,15 @@ async function watch(wc, { onHistory, onStatistics }, { opens = 0, wantStatistic
   const isRenewing = () => renewing.size > 0;
   const timer = setInterval(async () => {
     // Changing pages during a renewal makes the site renew twice with the same key.
+    if (Date.now() >= loadStatistics && !isRenewing()) {
+      loadStatistics = Infinity;
+      statisticsOpens = 0;
+      // Beside Match History, which keeps the site's language.
+      const at = new URL(wc.getURL());
+      const beside = at.host === HOST && PAGES.history.path.test(at.pathname) ? new URL('../statistics/', at.href.replace(/\/?([?#].*)?$/, '/')) : new URL('statistics/', HOME);
+      wc.loadURL(beside.href).catch(() => {});
+      return;
+    }
     const page = last === null ? opens > 0 && 'history' : statisticsOpens > 0 && 'statistics';
     const open = !isRenewing() && linked && Date.now() >= nextOpen && !wc.isLoading() && page;
     const found = await wc.executeJavaScriptInIsolatedWorld(999, [{ code: lookInPage(open) }]).catch(() => null);
