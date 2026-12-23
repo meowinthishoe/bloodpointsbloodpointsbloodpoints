@@ -1,10 +1,11 @@
 'use strict';
 // Reads match history brought in by hand, as one of:
+//  - a backup saved by this app
 //  - the stats site's own response (JSON list)
 //  - the stats site's page cache (sessionStorage REACT_QUERY_OFFLINE_CACHE)
 //  - the Match History page copied as text while the DBD Detailed Match History
 //    userscript is running in the browser
-const { fromResponse } = require('./matches');
+const { fromResponse, share } = require('./matches');
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // "Dec 19, 8:53 PM - Custom Match<tab>Obj Brut": the first line of each game.
@@ -58,6 +59,29 @@ function fromText(text, now) {
   });
 }
 
+const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
+const isText = (v) => v === null || v === undefined || typeof v === 'string';
+const isItem = (it) => it === null || it === undefined || (typeof it === 'object' && isText(it.name) && isText(it.image));
+const isPlayer = (p) => Boolean(p) && ['scores', 'perks', 'addOns'].every((k) => Array.isArray(p[k]))
+  && p.scores.every(Boolean) && [...p.perks, ...p.addOns, p.character, p.status, p.offering, p.power].every(isItem)
+  && (p.seconds === null || isNumber(p.seconds));
+const isGame = (m) => Boolean(m) && typeof m.id === 'string' && isNumber(m.time) && Math.abs(m.time) < 8e15
+  && isText(m.map) && isText(m.mapImage)
+  && (m.bloodpoints === null || isNumber(m.bloodpoints))
+  && isPlayer(m.me) && Array.isArray(m.others) && m.others.every(isPlayer);
+
+/** The games and gaps of a backup, or null when `data` isn't one. All or nothing, so a damaged file can't do harm. */
+function fromBackup(data) {
+  if (!Array.isArray(data?.matches)) return null;
+  const gaps = data.gaps || [];
+  if (!data.matches.every(isGame) || !Array.isArray(gaps) || !gaps.every((g) => isNumber(g?.from) && isNumber(g?.to))) {
+    throw new Error('This backup is damaged, so nothing was imported.');
+  }
+  if (!data.matches.length) throw new Error('This backup has no games in it.');
+  return { matches: data.matches.map(share), gaps };
+}
+
+/** Returns a list of games, or { matches, gaps } for a backup. */
 function parseImport(text, now = Date.now()) {
   const trimmed = String(text).trim();
   if (!/^[[{]/.test(trimmed)) return fromText(trimmed, now);
@@ -67,6 +91,8 @@ function parseImport(text, now = Date.now()) {
   } catch {
     throw new Error('That looks cut off. Copy all of it and try again.');
   }
+  const backup = fromBackup(data);
+  if (backup) return backup;
   const queries = data?.clientState?.queries;
   if (Array.isArray(queries)) {
     // The rest of this cache, which includes a sign-in token, is dropped here.

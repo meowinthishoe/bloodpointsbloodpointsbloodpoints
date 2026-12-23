@@ -1,7 +1,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { periodKey, summarise, groupBy, timeline, perHour } = require('../src/stats');
+const Stats = require('../src/stats');
+
+const { periodKey, summarise, groupBy, timeline, perHour } = Stats;
 
 const at = (...a) => new Date(...a).getTime();
 
@@ -53,4 +55,16 @@ test('the whole history picks a readable bucket and starts at the first game', (
   assert.deepEqual([bests(list).game.bloodpoints, bests(list).day.total], [7, 8]);
   assert.deepEqual([bests([m(now, null)]).game, bests([]).day], [null, null]);
   assert.deepEqual(byCharacter(list).map((c) => [c.name, c.matches, c.total]), [['A', 2, 6], ['B', 1, 7]]);
+});
+
+test('a period holds its first moment and not the next one\'s, also when clocks change', () => {
+  for (const [y, m, d] of [[2026, 2, 8], [2026, 2, 29], [2026, 9, 25], [2026, 10, 1], [2026, 5, 10]]) {
+    for (const period of ['day', 'week', 'month']) {
+      const noon = new Date(y, m, d, 12).getTime();
+      const inside = Stats.inPeriod(noon, period);
+      const from = Stats.periodStart(noon, period).getTime();
+      const to = Stats.periodStart(noon, period, 1).getTime();
+      assert.deepEqual([from - 1, from, noon, to - 1, to].map(inside), [false, true, true, true, false]);
+    }
+  }
 });

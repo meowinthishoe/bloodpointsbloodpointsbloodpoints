@@ -1,4 +1,5 @@
 'use strict';
+const { isDeepStrictEqual } = require('node:util');
 // Turns the stats site's match-history response into saved matches.
 // Field names come from the DBD Detailed Match History userscript (src/vendor).
 // Anything the site leaves out is stored as null, never filled in.
@@ -12,9 +13,41 @@ const CATEGORIES = {
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const text = (v) => (typeof v === 'string' && v ? v : null);
 
+// Every game repeats the same few hundred characters, perks and maps. Keeping
+// one copy of each takes a fraction of the memory.
+const items = new Map();
+const names = new Map();
+
+function sharedItem(it) {
+  if (!it) return null;
+  const key = JSON.stringify([it.name, it.image]);
+  if (!items.has(key)) items.set(key, it);
+  return items.get(key);
+}
+
+function sharedText(t) {
+  if (typeof t !== 'string') return t;
+  if (!names.has(t)) names.set(t, t);
+  return names.get(t);
+}
+
+function sharePlayer(p) {
+  for (const key of ['character', 'status', 'offering', 'power']) if (p[key]) p[key] = sharedItem(p[key]);
+  for (const key of ['perks', 'addOns']) p[key] = (p[key] || []).map(sharedItem);
+  for (const s of p.scores || []) s.name = sharedText(s.name);
+}
+
+/** Makes a game read from a file use the shared copies. Changes it in place. */
+function share(m) {
+  m.map = sharedText(m.map);
+  m.mapImage = sharedText(m.mapImage);
+  [m.me, ...(m.others || [])].forEach(sharePlayer);
+  return m;
+}
+
 function item(raw) {
   if (!raw || (!raw.name && !raw.image?.path)) return null;
-  return { name: text(raw.name), image: text(raw.image?.path) };
+  return sharedItem({ name: text(raw.name), image: text(raw.image?.path) });
 }
 
 function player(raw) {
@@ -48,8 +81,8 @@ function normalise(raw) {
   return {
     id: String(start),
     time: start * 1000,
-    map: text(raw.matchStat.map?.name),
-    mapImage: text(raw.matchStat.map?.image?.path),
+    map: sharedText(text(raw.matchStat.map?.name)),
+    mapImage: sharedText(text(raw.matchStat.map?.image?.path)),
     custom: raw.matchStat.isCustomMatch === true,
     bloodpoints: me.bloodpoints,
     me,
@@ -72,6 +105,7 @@ const minute = (m) => Math.floor(m.time / 60000);
  * so if new ones start after everything saved, some in between may have been
  * missed; that is recorded as a gap. Games pasted as text (`approx`) are only
  * known to the minute, so they are matched to synced games by minute.
+ * Returns the same `saved` list when nothing in it changed.
  */
 function merge(saved, gaps, incoming) {
   const byId = new Map(saved.map((m) => [m.id, m]));
@@ -86,18 +120,23 @@ function merge(saved, gaps, incoming) {
   }
 
   let added = 0;
+  let changed = false;
   for (const m of incoming) {
-    const twin = byMinute.get(minute(m));
+    // A game read off the screen has the time it ended, so its minute says nothing.
+    const twin = m.source === 'screen' ? null : byMinute.get(minute(m));
     if (m.approx && twin) continue; // Already saved, in at least as much detail.
     const old = byId.get(m.id) || (twin?.approx ? twin : null);
     // Never let a later, emptier response erase a value already saved.
     if (old && m.bloodpoints === null && old.bloodpoints !== null) continue;
+    const next = old?.screen ? { ...m, screen: old.screen } : m;
+    if (old && isDeepStrictEqual(old, next)) continue;
+    changed = true;
     if (old) byId.delete(old.id);
     else added += 1;
-    const next = old?.screen ? { ...m, screen: old.screen } : m;
     byId.set(m.id, next);
-    byMinute.set(minute(m), next);
+    if (m.source !== 'screen') byMinute.set(minute(m), next);
   }
+  if (!changed) return { matches: saved, gaps: nextGaps, added: 0 };
   const { matches, pairs } = pairScreenGames([...byId.values()]);
   // A game that was already read off the screen isn't new.
   return { matches: matches.sort((a, b) => b.time - a.time), gaps: nextGaps, added: Math.max(0, added - pairs) };
@@ -171,4 +210,30 @@ function addScreenGame(matches, game) {
   return pairScreenGames([fromScreen(game), ...others]).matches.sort((a, b) => b.time - a.time);
 }
 
-module.exports = { fromResponse, merge, addScreenGame };
+/**
+ * Adds the games of a backup. Where both have a game, the list that reaches
+ * further back is the base, so a hole between the two is noticed as a gap.
+ */
+function restore(saved, gaps, backup) {
+  // Readings already paired with a site game must not come back as their own game.
+  const paired = new Set([...saved, ...backup.matches].filter((m) => m.screen).map((m) => m.screen.time));
+  const loose = (list) => list.filter((m) => m.source !== 'screen' || !paired.has(m.time));
+  const start = (list) => Math.min(...list.map((m) => m.time));
+  const allGaps = [...gaps];
+  for (const g of backup.gaps) {
+    if (!allGaps.some((x) => x.from === g.from && x.to === g.to)) allGaps.push(g);
+  }
+  const [base, rest] = start(backup.matches) < start(saved) ? [backup.matches, saved] : [saved, backup.matches];
+  const { matches, gaps: nextGaps } = merge(loose(base), allGaps, loose(rest));
+  return { matches: [...matches].sort((a, b) => b.time - a.time), gaps: nextGaps, added: Math.max(0, matches.length - saved.length) };
+}
+
+/** What the window needs to list and count a game. The rest is asked for when a game is opened. */
+function brief({ id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, me }) {
+  return {
+    id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx,
+    me: { role: me.role, character: me.character, seconds: me.seconds, scores: me.scores },
+  };
+}
+
+module.exports = { fromResponse, merge, restore, addScreenGame, share, brief };

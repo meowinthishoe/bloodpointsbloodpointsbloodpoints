@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0
+- Uses much less memory. A minute after you close the window, the app unloads it and keeps only what it needs to sync and read the scoreboard. The text reader also shuts down when there is nothing to read, such as during a match.
+- Faster with a long history: starting, switching tabs, opening a game and syncing no longer slow down as your saved games grow.
+- New Export button at the bottom: save a backup of all your games, which you can bring back with Import on any computer, or a spreadsheet for Excel or Google Sheets.
+- In the All tab, click a character, As survivor or As killer to see just those games.
+- The window opens where you left it, at the same size and on the same tab.
+- The app checks for updates once a day while it runs, not only when it starts, and tells you once if it finds one while the window is closed.
+
 ## 1.5.2
 - Fixed: closing or updating the app could sign you out of the stats site. The app now saves your sign-in before it closes, which can take a few seconds in the background.
 - Fixed: a crash or a Windows shutdown soon after signing in could lose the sign-in.

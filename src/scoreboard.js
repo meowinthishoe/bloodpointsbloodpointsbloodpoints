@@ -132,7 +132,7 @@ async function readScreen(image, recognize) {
 }
 
 /** Starts the text reader. It works offline from files shipped with the app. */
-async function createReader() {
+async function startWorker() {
   const { createWorker } = require('tesseract.js');
   const unpacked = (p) => p.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked');
   const worker = await createWorker('eng', 1, {
@@ -142,10 +142,62 @@ async function createReader() {
     errorHandler: () => {}, // Without one it throws outside the promise, which also rejects.
   });
   await worker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '7' });
-  return {
-    read: (image) => readScreen(image, async (pgm) => (await worker.recognize(pgm)).data.text),
-    stop: () => worker.terminate(),
+  return worker;
+}
+
+const REMEMBER = 6; // pictures: a balance and a score, at three contrasts each
+const STUCK = 30 * 1000;
+
+/** Rejects when `promise` takes longer than STUCK. */
+function inTime(promise) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('No answer from the text reader')), STUCK); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Reads screens. The text reader behind it starts when there is something to
+ * read and stops after `idle` ms without any, so it takes no memory during a match.
+ */
+function createReader({ idle = 60 * 1000 } = {}) {
+  let worker = null; // promise
+  let timer = null;
+  let queue = Promise.resolve(); // One at a time, so a restart can't strand another reading.
+  let recent = []; // [{ pgm, text }], latest first
+
+  const stop = async () => {
+    clearTimeout(timer);
+    const old = worker;
+    worker = null;
+    await old?.then((w) => w.terminate()).catch(() => {});
   };
+
+  async function readText(pgm) {
+    // The balance stays the same for minutes in the menus. Don't read it again each time.
+    let known = recent.find((r) => r.pgm.equals(pgm));
+    if (!known) {
+      clearTimeout(timer);
+      worker = worker || startWorker();
+      try {
+        known = { pgm, text: await inTime(worker.then(async (w) => (await w.recognize(pgm)).data.text)) };
+      } catch (e) {
+        stop(); // Start afresh next time.
+        throw e;
+      }
+      timer = setTimeout(stop, idle);
+      timer.unref();
+    }
+    recent = [known, ...recent.filter((r) => r !== known)].slice(0, REMEMBER);
+    return known.text;
+  }
+
+  const recognize = (pgm) => {
+    const text = queue.then(() => readText(pgm));
+    queue = text.catch(() => {});
+    return text;
+  };
+
+  return { read: (image) => readScreen(image, recognize), stop, isRunning: () => worker !== null };
 }
 
 module.exports = { createReader };

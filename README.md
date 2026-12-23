@@ -8,9 +8,9 @@ A Windows app that shows how many bloodpoints you earn in Dead by Daylight per g
 2. In the app, press **Open the stats site**, and sign in with your Behaviour account.
 3. The app opens Match History for you and imports your last games (about 30). If nothing happens, open **Match History** there yourself. From then on it syncs when it starts and every hour, or when you press **Sync now**. If the site says no platform is linked, press **Link Platforms** there first.
 
-Closing the window keeps the app running next to the clock. Right-click its icon to quit, or to have it start with Windows.
+Closing the window keeps the app running next to the clock, where it uses less memory. Right-click its icon to quit, or to have it start with Windows.
 
-The app checks for updates each time it starts, and when you press **Check for updates** at the bottom of the window. After an update it shows what changed; see also [CHANGELOG.md](CHANGELOG.md).
+The app checks for updates when it starts, once a day while it runs, and when you press **Check for updates** at the bottom of the window. After an update it shows what changed; see also [CHANGELOG.md](CHANGELOG.md).
 
 ## Where the numbers come from
 
@@ -46,6 +46,8 @@ Games you already have aren't counted twice, and syncing later fills in the deta
 ## Your data
 
 The app loads character, perk and map pictures from the stats site's picture server. Your matches are stored only on your computer, in `%APPDATA%\bloodpoint-tracker\matches.json`. The app never sees your password; you type it into the official site.
+
+The stats site forgets older games, so your computer has the only full copy. Press **Export** at the bottom of the window to save a backup, and choose that file in **Import** to bring the games back, on this computer or another. Games you already have aren't counted twice. **Export** can also save a spreadsheet (CSV) with one line per game.
 
 ## Credits
 

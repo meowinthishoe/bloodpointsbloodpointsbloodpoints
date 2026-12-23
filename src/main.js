@@ -1,9 +1,11 @@
 'use strict';
+const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, Tray } = require('electron');
-const { addScreenGame, fromResponse, merge } = require('./matches');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, Tray } = require('electron');
+const { addScreenGame, brief, fromResponse, merge, restore } = require('./matches');
 const { changesSince, readChangelog } = require('./changelog');
 const { createScreenReader } = require('./screen');
+const { toBackup, toCsv } = require('./export');
 const { parseImport } = require('./import');
 const { createStore } = require('./store');
 const { createUpdater } = require('./updater');
@@ -12,8 +14,12 @@ const site = require('./site');
 const SYNC_EVERY = 60 * 60 * 1000;
 const SYNC_ON_FOCUS = 10 * 60 * 1000; // coming back to the window syncs when the last try is older
 const SYNC_TIMEOUT = 45 * 1000;
+const UPDATE_EVERY = 24 * 60 * 60 * 1000;
+const UNLOAD_AFTER = 60 * 1000; // a closed window stays loaded this long, so reopening it soon is instant
 
-let win = null;
+let win = null; // null while the app only runs next to the clock
+let unload = null;
+let sent = null; // the saved games the window already has
 let siteWin = null;
 let siteReady = false; // it has shown your match history, so you're done signing in
 let openingSite = null;
@@ -28,18 +34,28 @@ let news = [];
 let running = null;
 let lastTry = 0;
 let toldSignedOut = false;
+let toldUpdate = null;
 let sync = { status: 'idle' };
 
 const send = (channel, value) => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, value);
 };
-const state = () => {
-  const { matches, gaps, lastSync, historyUrl } = store.get();
-  return { matches, gaps, lastSync, linked: Boolean(historyUrl || lastSync), sync, readingScreen: store.get().readScreen };
+const isLinked = () => Boolean(store.get().historyUrl || store.get().lastSync);
+/** What the window shows. Without the games, `matches` is left out. */
+const state = (withGames) => {
+  const { matches, gaps, lastSync, readScreen } = store.get();
+  const rest = { gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen };
+  if (!withGames) return rest;
+  sent = matches;
+  return { matches: matches.map(brief), ...rest };
+};
+/** Tells the window what changed. The games only go along when they did: there can be thousands. */
+const sendState = () => {
+  if (win) send('state', state(store.get().matches !== sent));
 };
 const setSync = (next) => {
   sync = next;
-  send('state', state());
+  sendState();
 };
 
 /** Saves a response from the stats site. Returns true when it was usable. */
@@ -71,12 +87,32 @@ function importText(text) {
   try {
     const incoming = parseImport(text);
     const saved = store.get();
-    const { matches, gaps, added } = merge(saved.matches, saved.gaps, incoming);
+    const { matches, gaps, added } = Array.isArray(incoming)
+      ? merge(saved.matches, saved.gaps, incoming)
+      : restore(saved.matches, saved.gaps, incoming);
     store.update({ matches, gaps });
     setSync({ status: 'imported', added });
     return { ok: true };
   } catch (e) {
     return { ok: false, message: e.message };
+  }
+}
+
+/** Saves every game to a file the user picks. `kind` is 'backup' or 'csv'. */
+async function exportGames(kind) {
+  const [ext, name] = kind === 'csv' ? ['csv', 'Spreadsheet'] : ['json', 'Backup'];
+  const today = new Date();
+  const stamp = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    defaultPath: `Bloodpoint Tracker ${stamp}.${ext}`,
+    filters: [{ name, extensions: [ext] }],
+  });
+  if (canceled || !filePath) return { ok: false };
+  try {
+    await fs.promises.writeFile(filePath, kind === 'csv' ? toCsv(store.get().matches) : toBackup(store.get()));
+    return { ok: true, count: store.get().matches.length, file: path.basename(filePath) };
+  } catch (e) {
+    return { ok: false, message: `The file could not be saved: ${e.message}` };
   }
 }
 
@@ -147,7 +183,7 @@ async function createSiteWindow() {
       siteReady = true;
       if (first && store.get().matches.length) {
         first = false;
-        win.focus(); // Show the first games as soon as they arrive.
+        win?.focus(); // Show the first games as soon as they arrive.
       }
     },
   });
@@ -216,7 +252,7 @@ function syncNow() {
 
 /** Syncs unasked, unless you're using the stats window or still signing in. */
 function autoSync() {
-  if (!state().linked || openingSite || (siteIsOpen() && (!siteReady || siteWin.isFocused()))) return;
+  if (!isLinked() || openingSite || (siteIsOpen() && (!siteReady || siteWin.isFocused()))) return;
   syncNow();
 }
 
@@ -234,7 +270,21 @@ async function installUpdate() {
   if (updater.get().status !== 'ready') quitting = false; // It couldn't, so carry on.
 }
 
+/** Mentions a new version once, when it is found while the window is closed. */
+function onUpdate(u) {
+  send('update', u);
+  if (u.status !== 'available' || u.next === toldUpdate) return;
+  toldUpdate = u.next;
+  if (win?.isVisible()) return;
+  tray.displayBalloon?.({ title: `Version ${u.next} is available`, content: 'Open Bloodpoint Tracker and press Download update.' });
+}
+
 function showMain() {
+  clearTimeout(unload);
+  if (!win) {
+    createMain();
+    return;
+  }
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
@@ -245,6 +295,7 @@ function createTray() {
   tray = new Tray(icon.resize({ width: 32, height: 32 }));
   tray.setToolTip('Bloodpoint Tracker');
   tray.on('click', showMain);
+  tray.on('balloon-click', showMain);
   const startsHidden = { args: ['--hidden'] };
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open', click: showMain },
@@ -254,7 +305,7 @@ function createTray() {
       label: 'Read the scoreboard after each game',
       type: 'checkbox',
       checked: store.get().readScreen,
-      click: (item) => { store.update({ readScreen: item.checked }); send('state', state()); },
+      click: (item) => { store.update({ readScreen: item.checked }); sendState(); },
     },
     {
       label: 'Start with Windows',
@@ -269,14 +320,20 @@ function createTray() {
 
 function createMain() {
   win = new BrowserWindow({
-    width: 1180, height: 860, minWidth: 760, minHeight: 560, show: !process.argv.includes('--hidden'),
+    width: 1180, height: 860, minWidth: 760, minHeight: 560,
+    name: 'main', windowStatePersistence: true, // Opens where it was left.
     backgroundColor: '#0b0b0b', autoHideMenuBar: true, title: 'Bloodpoint Tracker',
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, spellcheck: false },
+  });
+  win.on('closed', () => {
+    win = null;
+    sent = null;
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.loadFile(path.join(__dirname, 'ui', 'index.html'));
-  // Closing keeps it running next to the clock, so syncing carries on.
+  // Closing keeps the app running next to the clock, so syncing carries on. The
+  // window itself is thrown away after a while, which frees most of the memory.
   win.on('focus', () => {
     if (!siteIsOpen() && sync.status !== 'signedout' && Date.now() - lastTry > SYNC_ON_FOCUS) autoSync();
   });
@@ -284,9 +341,11 @@ function createMain() {
     if (quitting) return;
     e.preventDefault();
     win.hide();
+    clearTimeout(unload);
+    unload = setTimeout(() => { if (win && !win.isVisible()) win.destroy(); }, UNLOAD_AFTER);
     if (!store.get().toldAboutTray) {
       store.update({ toldAboutTray: true });
-      tray.displayBalloon({ title: 'Still running', content: 'Bloodpoint Tracker keeps syncing down here. Right-click its icon to quit.' });
+      tray.displayBalloon?.({ title: 'Still running', content: 'Bloodpoint Tracker keeps syncing down here. Right-click its icon to quit.' });
     }
   });
 }
@@ -296,7 +355,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => {
     if (quitting) reopen = true;
-    else if (win) showMain();
+    else if (tray) showMain();
   });
   let left = false;
   app.on('before-quit', (e) => {
@@ -309,7 +368,7 @@ if (!app.requestSingleInstanceLock()) {
       app.quit();
     });
   });
-  app.on('window-all-closed', () => app.quit());
+  app.on('window-all-closed', () => {}); // Only Quit ends the app. Without this, Electron would.
   app.whenReady().then(() => {
     nativeTheme.themeSource = 'dark';
     store = createStore(path.join(app.getPath('userData'), 'matches.json'));
@@ -320,11 +379,13 @@ if (!app.requestSingleInstanceLock()) {
       isWanted: () => store.get().readScreen,
       onGame: (game) => {
         store.update({ matches: addScreenGame(store.get().matches, game) });
-        send('state', state());
+        sendState();
       },
     });
-    updater = createUpdater((u) => send('update', u));
-    ipcMain.handle('state', () => state());
+    updater = createUpdater(onUpdate);
+    ipcMain.handle('state', () => state(true));
+    ipcMain.handle('match', (_e, id) => store.get().matches.find((m) => m.id === id) || null);
+    ipcMain.handle('export', (_e, kind) => exportGames(kind));
     ipcMain.handle('sync', () => (sync.status === 'signedout' ? openSite() : syncNow()));
     ipcMain.handle('status', () => status());
     ipcMain.handle('open-site', () => openSite());
@@ -338,10 +399,14 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('update-download', () => updater.download());
     ipcMain.handle('update-install', () => installUpdate());
     createTray();
-    createMain();
+    if (!process.argv.includes('--hidden')) createMain();
     autoSync();
     setInterval(autoSync, SYNC_EVERY);
     screenReader.start();
-    if (app.isPackaged) updater.check();
+    if (app.isPackaged) {
+      updater.check();
+      // The app can run for weeks without a restart.
+      setInterval(() => { if (updater.get().status !== 'available') updater.check(); }, UPDATE_EVERY);
+    }
   });
 }

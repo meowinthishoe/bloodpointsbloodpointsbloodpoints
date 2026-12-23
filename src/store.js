@@ -1,5 +1,6 @@
 'use strict';
 const fs = require('node:fs');
+const { share } = require('./matches');
 
 const EMPTY = { version: 1, historyUrl: null, lastSync: null, siteList: null, gaps: [], matches: [], seenVersion: null, readScreen: true, toldAboutTray: false };
 
@@ -9,7 +10,7 @@ function createStore(file) {
   try {
     const read = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (!Array.isArray(read.matches) || !Array.isArray(read.gaps)) throw new Error('Unexpected contents');
-    data = { ...EMPTY, ...read };
+    data = { ...EMPTY, ...read, matches: read.matches.map(share) };
   } catch (e) {
     // Keep an unreadable file for recovery instead of overwriting it.
     if (e.code !== 'ENOENT') fs.renameSync(file, `${file}.unreadable-${Date.now()}`);
