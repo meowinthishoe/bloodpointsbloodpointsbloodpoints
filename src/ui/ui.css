@@ -156,7 +156,8 @@ button.tile:focus-visible { outline-offset: -3px; }
 #goals { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; margin-top: 12px; }
 .goal { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 11px 20px 10px; text-align: left; background: var(--surface); border-color: var(--line); border-radius: 10px; font-variant-numeric: tabular-nums; }
 .progress { display: block; height: 8px; overflow: hidden; background: #35424c; border-radius: 4px; }
-.goal .progress { grid-column: 1 / -1; }
+.goal .progress, .goal > :last-child { grid-column: 1 / -1; }
+.goal strong { white-space: nowrap; }
 .progress i { display: block; height: 100%; background: #b9c6ce; border-radius: 4px; }
 .progress i.full { background: linear-gradient(#f3cd76, #d6a544); }
 .notes svg { width: 17px; height: 17px; margin-top: 1px; color: var(--gold); }
