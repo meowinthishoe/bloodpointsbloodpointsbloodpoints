@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.1
+- Fixed: the stats site could sign you out during a sync. When it renewed your sign-in, a late answer to a request with the old one made it throw away the new one. Requests now wait for the renewal.
+
 ## 1.7.0
 - New look. The top shows today's bloodpoints in front of the map of your last game, with the character you played. Click it to open that game.
 - Blue is survivor and red is killer everywhere: charts show how much you earned as each, and gold marks maxed-out scores and records.
