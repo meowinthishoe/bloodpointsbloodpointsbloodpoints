@@ -2,10 +2,26 @@
 // Draws the recap picture in a window nobody sees, and copies or saves it.
 const fs = require('node:fs');
 const path = require('node:path');
-const { BrowserWindow, clipboard, ClipboardItem, dialog } = require('electron');
+const { BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage } = require('electron');
 
 const SIZE = { width: 1200, height: 675 };
+// Windows can't be larger than the screen, which is only 960x540 for 1920x1080 at 200%. So the window is half the size,
+// with two pixels for each of its own, and recap.css shows the page at half size.
+const DENSITY = 2;
+const STRIP = 8; // rows below the picture, which turn magenta once it is finished (a new window starts out white)
+const WINDOW = { width: SIZE.width / DENSITY, height: Math.ceil((SIZE.height + STRIP) / DENSITY) };
 const PICTURES = 8000; // how long portraits and the map may take to load
+const PAINT = 10000; // how long the finished page may take to be painted
+
+/** The picture in a painted frame, or null while the page isn't finished in it. */
+function finished(frame) {
+  const { width, height } = frame.getSize();
+  if (width < SIZE.width || height < SIZE.height + STRIP / 2) return null;
+  const [blue, green, red] = frame.crop({ x: 0, y: SIZE.height + STRIP / 2 - 1, width: 1, height: 1 }).toBitmap();
+  if (red < 200 || green > 50 || blue < 200) return null;
+  // A copy, because the window reuses the memory of its frames.
+  return nativeImage.createFromBitmap(frame.crop({ x: 0, y: 0, ...SIZE }).toBitmap(), SIZE);
+}
 
 /** `parent` gives the window the save dialog belongs to. */
 function createRecap(parent) {
@@ -15,15 +31,25 @@ function createRecap(parent) {
 
   async function render(data) {
     const win = new BrowserWindow({
-      ...SIZE, useContentSize: true, show: false, frame: false,
-      webPreferences: { offscreen: { deviceScaleFactor: 1 }, sandbox: true, contextIsolation: true },
+      ...WINDOW, useContentSize: true, show: false, frame: false,
+      webPreferences: { offscreen: { deviceScaleFactor: DENSITY }, sandbox: true, contextIsolation: true },
     });
+    let timer;
     try {
+      // capturePage() can return a frame from before the page was finished, so this takes the frame that shows it is.
+      const painted = new Promise((done) => {
+        win.webContents.on('paint', (_e, _dirty, frame) => {
+          const image = finished(frame);
+          if (image) done(image);
+        });
+      });
       win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       await win.loadFile(path.join(__dirname, 'ui', 'recap.html'));
       await win.webContents.executeJavaScript(`draw(${JSON.stringify(data)}, ${PICTURES})`);
-      return await win.webContents.capturePage();
+      const late = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error('it took too long')), PAINT); });
+      return await Promise.race([painted, late]);
     } finally {
+      clearTimeout(timer);
       win.destroy();
     }
   }

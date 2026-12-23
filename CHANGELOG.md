@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.3
+- Fixed: the recap picture could come out with portraits or the map missing.
+- Fixed: the recap picture was cut off on a small screen, or on one with a high display scaling in Windows, such as 1920x1080 at 200%.
+
 ## 1.9.2
 - The Stats tab says when it is still getting your numbers from the stats site, which can take up to a minute. If that fails, it says why.
 - Getting them no longer depends on the menu of the stats site.
