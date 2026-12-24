@@ -19,6 +19,7 @@ const { addToHistory, fromStatistics } = require('./siteStats');
 const { createStore, BALANCES, SITE_STATS, WIKI } = require('./store');
 const { byPerk, createTiers, markBest } = require('./tiers');
 const { createUpdater } = require('./updater');
+const { createWeek, withKnown } = require('./week');
 const { createWiki, withPictures, withPortraits } = require('./wiki');
 const site = require('./site');
 
@@ -618,6 +619,7 @@ const SETTINGS = {
   sessionSummary: stored('sessionSummary'),
   capWarning: { ...stored('capWarning'), set: (on) => { store.update({ capWarning: on }); sendState(); } },
   tellMilestones: stored('tellMilestones'),
+  showWeek: stored('showWeek'),
   overlay: {
     label: 'Show a small window on top of the game',
     get: () => store.get().overlay,
@@ -810,6 +812,13 @@ if (!app.requestSingleInstanceLock()) {
     const allPerks = async () => withPictures(await wiki.perks(), knownPerks());
     ipcMain.handle('perks', allPerks);
     ipcMain.handle('tiers', async () => { const list = await tierList(); return list && byPerk(list, await allPerks()); });
+    const week = createWeek(online);
+    ipcMain.handle('this-week', async () => {
+      if (!store.get().showWeek) return { on: false };
+      const found = await week();
+      if (!found) return { on: true, failed: true };
+      return { on: true, events: found.events, shrine: found.shrine && { ...found.shrine, perks: withKnown(found.shrine.perks, await allPerks()) } };
+    });
     ipcMain.handle('gear', () => allGear(wiki));
     ipcMain.handle('use-build', (_e, build) => useBuild(build));
     ipcMain.handle('forget-build', (_e, time) => forgetBuild(time));

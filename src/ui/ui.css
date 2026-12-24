@@ -167,6 +167,14 @@ button.tile:focus-visible { outline-offset: -3px; }
 .progress i.full { background: linear-gradient(#f3cd76, #d6a544); }
 .notes svg { width: 17px; height: 17px; margin-top: 1px; color: var(--gold); }
 
+#this-week { margin: 12px 0 0; }
+#this-week .tick { display: flex; align-items: center; gap: 8px; }
+#this-week .tick input { margin: 0; }
+#this-week-body > p { margin: 8px 0 0; font-size: 14px; }
+#this-week ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px 16px; margin: 8px 0 0; padding: 0; list-style: none; }
+#this-week li { display: flex; align-items: center; gap: 12px; line-height: 1.25; }
+#this-week li .dim { display: block; font-size: 13px; }
+
 #views { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0 10px; scroll-margin-top: 14px; }
 .tabs { display: flex; gap: 26px; }
 .tabs button, .tabs button:hover:not(:disabled) { position: relative; padding: 0; min-height: 40px; background: none; border: 0; border-radius: 2px; color: var(--muted); font: 600 24px/1 var(--display); }

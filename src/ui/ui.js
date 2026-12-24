@@ -1828,7 +1828,30 @@ $('show-settings').addEventListener('click', async () => {
   $('settings-dialog').showModal();
 });
 $('settings-close').addEventListener('click', () => $('settings-dialog').close());
-tracker.onSettings(renderSettings);
+tracker.onSettings((settings) => {
+  renderSettings(settings);
+  if (settings.showWeek !== weekOn) loadWeek();
+});
+
+/* ---------- this week in the game ---------- */
+let weekOn = null; // whether it shows, once that is known
+async function loadWeek() {
+  const { on, failed, shrine, events = [] } = await tracker.thisWeek();
+  weekOn = on;
+  $('this-week-on').checked = on;
+  const until = (t) => `until ${date(t, { month: 'long', day: 'numeric' })}`;
+  if (pointed) hideTip(); // It may be about one of these perks.
+  $('this-week-body').replaceChildren(...(!on ? [] : failed ? [el('p', { className: 'dim' }, 'The shrine and events could not be loaded. The app tries again within an hour.')] : [
+    shrine && el('p', {}, el('strong', {}, 'Shrine of Secrets'), ` ${until(shrine.until)}`),
+    shrine && el('ul', {}, ...shrine.perks.map((p) => explained(el('li', {}, el('span', { className: 'icon perk' }, perkPicture(p, 'small')),
+      el('span', {}, p.name, p.character ? el('span', { className: 'dim' }, p.character) : null)), 'perk', p.name))),
+    ...events.map((e) => el('p', {}, el('strong', {}, e.name), `${e.times ? `, ${e.times}x bloodpoints,` : ''} ${until(e.until)}`)),
+    el('p', { className: 'dim' }, 'From dbd.tricky.lol, a fan site.'),
+  ].filter(Boolean)));
+  $('this-week').hidden = false;
+}
+loadWeek();
+setInterval(() => { if (weekOn) loadWeek(); }, 60 * 60 * 1000);
 
 /* ---------- status ---------- */
 async function renderStatus() {
