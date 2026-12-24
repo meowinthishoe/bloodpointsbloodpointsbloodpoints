@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.11.0
+- How many games are left, for a goal or until your bloodpoints are full, now goes by your last 5 games instead of 20. So it follows quickly when an event starts or ends. The warning also says how much those games paid.
+- Insights compares whole builds: the four perks you used together.
+- New Random build at the bottom of the window. It picks from every perk in the game, you can swap single perks, and it keeps track of how the builds you play do.
+- New Compare at the bottom of the window: this week or month against the last one up to the same moment, the last 30 days, or any dates you pick.
+- The Stats tab shows your all-time numbers over time. The stats site only gives the latest ones, so the line starts on the day you update.
+- The Stats tab also shows how often you had the best score of the four survivors, and how many teammates escape.
+- A note can be put on all games of a session at once, or taken off them again.
+- The All tab shows your next milestones, and a Windows message tells you when you reach one. You can turn the message off in Settings.
+
 ## 1.10.0
 - Point at a perk, item, killer power, add-on or offering to read what it does. The text comes from the Dead by Daylight Wiki (wiki.gg), and is kept on your computer for a week.
 - Insights can also compare items and killer powers, add-ons, your notes, the perks used against you, and the time you play. Time shows which weekday and hours give you the most bloodpoints per hour.

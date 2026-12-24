@@ -69,7 +69,7 @@ function createBackups() {
     state.time = known?.time ?? null;
     state.behind = known && known.count > data.matches.length + FEWER ? known : null;
     if (state.behind || !data.matches.length) return;
-    if (saved && saved.matches === data.matches && saved.balances === data.balances) return;
+    if (saved && saved.matches === data.matches && saved.balances === data.balances && saved.history === data.history) return;
     const file = await saveBackup(folder, toBackup(data));
     saved = data;
     known = { file, time: (await fs.stat(file)).mtimeMs, count: data.matches.length };

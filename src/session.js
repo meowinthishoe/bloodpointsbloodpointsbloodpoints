@@ -39,4 +39,12 @@ function sessionText({ matches, total, ms, best }) {
   ].filter(Boolean).join(', ');
 }
 
-module.exports = { createSitting, sessionText };
+/** The title and text of a message about milestones, as Stats.milestones gives them. */
+function milestoneText(list) {
+  const count = (m) => `${whole.format(m.reached)} ${m.key === 'bloodpoints' ? 'bloodpoints' : 'games'}`;
+  const [first] = list;
+  const line = (m) => (m.key === 'bloodpoints' ? `You have earned ${count(m)}.` : m.name ? `You have played ${count(m)} as ${m.name}.` : `You have played ${count(m)}.`);
+  return [`Milestone: ${count(first)}${first.name ? ` as ${first.name}` : ''}`, list.slice(0, 3).map(line).join('\n')];
+}
+
+module.exports = { createSitting, milestoneText, sessionText };

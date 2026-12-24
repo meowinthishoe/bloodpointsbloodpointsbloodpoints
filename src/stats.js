@@ -139,6 +139,7 @@
     power: (m) => [m.me.power],
     addOn: (m) => m.me.addOns || [],
     against: (m) => m.against || [],
+    build: (m) => [m.me.perks.length === 4 ? { name: buildKey(m.me.perks.map((p) => p.name || '')), perks: m.me.perks, image: null } : null],
     note: (m) => tags(m.note),
     weekday: (m) => [{ name: String(weekday(m.time)), image: null }],
     block: (m) => [{ name: String(block(m.time)), image: null }],
@@ -147,9 +148,14 @@
   const NO_NOTE = 'No note';
   const isIn = (by, name) => (m) => GROUPS[by](m).some((it) => it?.name === name);
 
-  /** "2x event, With friends" is two tags. They compare without capitals, which `label` keeps. */
+  /** The same for the same perks, whatever their order. */
+  const buildKey = (names) => names.map((n) => plain(n).replace(/[^\p{L}\p{N}]/gu, '')).sort().join('+');
+
+  /** "2x event, With friends" is two. */
+  const splitNote = (note) => (note || '').split(',').map((t) => t.trim()).filter(Boolean);
+  /** They compare without capitals, which `label` keeps. */
   function tags(note) {
-    const all = (note || '').split(',').map((t) => t.trim()).filter(Boolean);
+    const all = splitNote(note);
     return all.length ? all.map((label) => ({ name: label.toLowerCase(), label, image: null })) : [{ name: NO_NOTE, image: null }];
   }
 
@@ -203,28 +209,116 @@
   /** When a game ended. One read off the screen has that as its time already. */
   const endOf = (m) => m.time + (m.source === 'screen' ? 0 : (m.me.seconds || 0) * 1000);
 
-  /** The games of the latest sitting, or null. `matches` must be newest first. `ms` is null when its start or end isn't known. */
+  /** The games of the sitting that `matches[index]` is in. `matches` must be newest first. */
+  function sessionAt(matches, index) {
+    const joined = (i) => matches[i - 1].time - endOf(matches[i]) < BREAK; // to the one after it
+    let from = index;
+    let to = index + 1;
+    while (from > 0 && joined(from)) from -= 1;
+    while (to < matches.length && joined(to)) to += 1;
+    return matches.slice(from, to);
+  }
+
+  /** The latest sitting, or null. `ms` is null when its start or end isn't known. */
   function lastSession(matches) {
     if (!matches.length) return null;
-    let n = 1;
-    while (n < matches.length && matches[n - 1].time - endOf(matches[n]) < BREAK) n += 1;
-    const list = matches.slice(0, n);
-    const [newest, first] = [list[0], list[n - 1]];
+    const list = sessionAt(matches, 0);
+    const [newest, first] = [list[0], list[list.length - 1]];
     const known = first.source !== 'screen' && (newest.source === 'screen' || newest.me.seconds !== null);
     return { list, end: endOf(newest), ms: known ? endOf(newest) - first.time : null, best: bests(list).game, ...summarise(list) };
   }
 
-  /* ---------- goals ---------- */
-  const USUAL = 20; // games that make up your usual pace
+  /* ---------- comparing ---------- */
+  /** Everything the Compare window shows about a list of games. */
+  function overview(matches, hours) {
+    const counted = matches.filter((m) => !m.custom);
+    const played = counted.filter((m) => m.me.seconds !== null);
+    return {
+      ...summarise(counted), ...results(counted), ...rate(counted, hours), best: bests(counted).game?.bloodpoints ?? null,
+      seconds: played.length ? played.reduce((sum, m) => sum + m.me.seconds, 0) : null,
+    };
+  }
 
-  /** About how many games it takes to earn `amount` at your usual average, or null. */
-  function gamesFor(matches, amount) {
-    const usual = [];
-    for (const m of matches) {
-      if (usual.length === USUAL) break;
-      if (!m.custom && Number.isFinite(m.bloodpoints)) usual.push(m);
+  /**
+   * The current period up to `now`, and as much of the one before it, each as
+   * [from, to). So on a Wednesday, last week also stops at Wednesday.
+   */
+  function soFar(period, now) {
+    const [start, before] = [periodStart(now, period).getTime(), periodStart(now, period, -1).getTime()];
+    return [[start, now + 1], [before, Math.min(start, before + now - start + 1)]];
+  }
+
+  /** How you did next to the other survivors, over the games where that is known. */
+  function lobbies(matches) {
+    const games = matches.filter((m) => !m.custom && m.lobby);
+    const placed = games.filter((m) => m.lobby.place !== null);
+    const known = games.filter((m) => m.lobby.escaped !== null);
+    return {
+      top: average(placed, (m) => (m.lobby.place === 1 ? 1 : 0)), place: average(placed, (m) => m.lobby.place), of: placed.length,
+      escaped: average(known, (m) => m.lobby.escaped), escapedOf: known.length,
+    };
+  }
+
+  /* ---------- milestones ---------- */
+  /** The last of 100, 250, 500, 1000, 2500 and so on (from `first`) that `value` reached, or 0, and the next one. */
+  function steps(value, first) {
+    let reached = 0;
+    for (let unit = first; ; unit *= 10) {
+      for (const n of [unit, unit * 2.5, unit * 5]) {
+        if (value < n) return { reached, next: n };
+        reached = n;
+      }
     }
-    const pace = summarise(usual).average;
+  }
+
+  /**
+   * How far along you are: all games, all bloodpoints, and the games of each
+   * character. The stats site goes back further, but the app has your latest
+   * games, so whichever has more counts.
+   */
+  function milestones(matches, siteStats) {
+    const saved = summarise(matches);
+    const site = siteStats?.modes[0].all;
+    const sides = site ? [site.survivor, site.killer].filter(Boolean) : [];
+    const sum = (list) => list.reduce((a, b) => a + (b || 0), 0);
+    const siteGames = siteStats ? sum(Object.values(siteStats.games.all)) : 0;
+    const cast = new Map(byCharacter(matches).map((c) => [c.name, { name: c.name, role: c.role, character: c.character, value: c.matches }]));
+    for (const role of ['survivor', 'killer']) {
+      for (const c of site?.[role]?.characters || []) {
+        const old = cast.get(c.name);
+        if (!(old?.value >= c.games)) cast.set(c.name, { name: c.name, role, character: old?.character || { name: c.name, image: c.image }, value: c.games || 0 });
+      }
+    }
+    return [
+      { key: 'games', value: Math.max(saved.matches, siteGames), first: 100 },
+      { key: 'bloodpoints', value: Math.max(saved.total || 0, sum(sides.map((s) => s.totals.bloodpoints))), first: 1000000 },
+      ...[...cast.values()].map((c) => ({ key: `character:${c.name}`, ...c, first: 100 })),
+    ].map(({ first, ...m }) => ({ ...m, ...steps(m.value, first) }));
+  }
+
+  /** Those of `list` that went past what `told` has, by key, and what to remember. Nothing is news without `told`. */
+  function newMilestones(list, told) {
+    const next = { ...told };
+    for (const m of list) if (m.reached > (next[m.key] || 0)) next[m.key] = m.reached;
+    return { told: next, news: told ? list.filter((m) => m.reached > (told[m.key] || 0)) : [] };
+  }
+
+  /* ---------- goals ---------- */
+  const RECENT = 5; // games. Few, because an event or good offerings can double what a game pays.
+
+  /** What your last few games paid on average, or null. */
+  function recentPace(matches) {
+    const recent = [];
+    for (const m of matches) {
+      if (recent.length === RECENT) break;
+      if (!m.custom && Number.isFinite(m.bloodpoints)) recent.push(m);
+    }
+    return summarise(recent).average;
+  }
+
+  /** About how many games it takes to earn `amount` if they pay like your last few, or null. */
+  function gamesFor(matches, amount) {
+    const pace = recentPace(matches);
     return amount > 0 && pace ? Math.ceil(amount / pace) : null;
   }
 
@@ -404,6 +498,6 @@
 
   return {
     NO_OFFERING, periodStart, periodKey, inPeriod, summarise, split, groupBy, timeline, fullTimeline, bests, byCharacter, perHour,
-    allHours, results, insights, isIn, week, lastSession, gamesFor, goalProgress, streaks, search, balanceDays, recap,
+    allHours, results, insights, isIn, week, buildKey, splitNote, sessionAt, lastSession, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, streaks, search, balanceDays, recap,
   };
 });

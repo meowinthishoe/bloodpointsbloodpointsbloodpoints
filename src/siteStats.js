@@ -8,6 +8,8 @@
 // hours and bloodpoints: the rest is 0 there. So the rest is added up here from
 // the responses for each mode.
 
+const { periodKey } = require('./stats');
+
 // Here: [in the totals, for one character]
 const BOTH = {
   games: ['totalMatchesPlayed', 'matches_played'],
@@ -167,4 +169,23 @@ function fromStatistics({ total, modes }) {
   return { updated: num(total.updatedAt) || null, games, modes: [every, ...each] };
 }
 
-module.exports = { fromStatistics };
+/* ---------- over time ---------- */
+/**
+ * Adds the all-time totals to `history`, which has them by day, such as
+ * { '2026-12-24': { survivor: {…}, killer: {…} } }. The site only gives its
+ * latest numbers, so this is the only place that has the earlier ones.
+ */
+function addToHistory(history, stats, now) {
+  const { survivor, killer } = stats.modes[0].all;
+  const day = periodKey(stats.updated || now, 'day');
+  const next = { survivor: survivor?.totals || null, killer: killer?.totals || null };
+  if ((!survivor && !killer) || JSON.stringify(history[day]) === JSON.stringify(next)) return history;
+  return { ...history, [day]: next };
+}
+
+const isDay = (key) => /^\d{4}-\d{2}-\d{2}$/.test(key);
+const isTotals = (v) => v === null || (isObject(v) && Object.values(v).every((n) => n === null || Number.isFinite(n)));
+/** Whether something from a file is such a history. */
+const isHistory = (v) => isObject(v) && Object.entries(v).every(([day, e]) => isDay(day) && isObject(e) && isTotals(e.survivor) && isTotals(e.killer));
+
+module.exports = { fromStatistics, addToHistory, isHistory };

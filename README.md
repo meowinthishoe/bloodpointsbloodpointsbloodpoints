@@ -43,22 +43,27 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 - The site counts them once a day. The app gets them during a sync, at most every six hours.
 - To get them yourself, press **Match history site** and then **Import statistics into Bloodpoint Tracker** in that window.
 - The rate for **saved games** beside them is worked out from the games in the app. A disconnect doesn't count as an escape. The two differ when the app has only some of your games.
+- The site only gives its latest numbers, so the app saves them each day to show them **over time**. The line starts on the day you got version 1.11.0. It is part of the backup.
+- **Best survivor** and **Usual place** compare the four scores on the scoreboard, without offerings and bonuses. They need the full details of a game from the stats site.
 - After linking a platform, it can take a day before the site has statistics for you.
 
 ## Insights, goals and notes
 
-- **Insights** compares characters, maps, offerings, perks, items and killer powers, add-ons, your notes, the killers you faced, the perks used against you, and the time you play. BP per hour divides all bloodpoints by all the time they took, using only games where that time is known. Rows with fewer than 5 games are listed apart, because one lucky game says little.
+- **Insights** compares characters, maps, offerings, perks, whole builds, items and killer powers, add-ons, your notes, the killers you faced, the perks used against you, and the time you play. BP per hour divides all bloodpoints by all the time they took, using only games where that time is known. Rows with fewer than 5 games are listed apart, because one lucky game says little.
 - Escapes and kills use the result the stats site gives for each player. A result the app doesn't recognise is left out, and the Insights tab names it. Kills need the usual four survivors, and someone who disconnected doesn't count as a kill.
-- **Goals** can have a last day. The app then shows how much you need per day, and compares what you have with earning evenly from the day you set the goal.
+- **Goals** can have a last day. The app then shows how much you need per day, and compares what you have with earning evenly from the day you set the goal. How many games are left goes by what your last 5 games paid on average.
 - The **All** tab shows your streaks. A game without a known result neither adds to a streak nor ends it.
-- **Goals** and **Recap picture** are at the bottom of the window. The picture is made on your computer and only goes where you paste or save it.
-- Open a game to give it a **note**. The search box in the Game tab finds notes too. Separate several with commas to compare each of them in Insights.
+- **Milestones** in the All tab are at 100, 250, 500, 1,000, 2,500 games and so on, in total and per character, and at 1, 2.5, 5, 10 million bloodpoints and so on. They use the numbers of the stats site where those go back further than the saved games.
+- **Compare** sets two periods side by side. For this week and this month, the one before it stops at the same day and time.
+- **Random build** picks from every perk in the game. Press **I'll play this** to see how the games go in which you used those four perks. A perk nobody had in your saved games has no picture yet.
+- **Goals**, **Compare**, **Random build** and **Recap picture** are at the bottom of the window. The picture is made on your computer and only goes where you paste or save it.
+- Open a game to give it a **note**. The search box in the Game tab finds notes too. Separate several with commas to compare each of them in Insights. The button beside it puts the note on every game of that session.
 - **Balance** shows the bloodpoints the scoreboard reader sees in the game's menus. It misses what happens while the app is closed.
 - A session ends when you take a break of an hour. **Last session** at the top shows the latest one. You can turn on a message about it in **Settings**: it comes five minutes after you close the game, and needs scoreboard reading.
 
 ## What perks and add-ons do
 
-Point at a perk, item, killer power, add-on or offering to read what it does. The text comes from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/). The app asks for one name at a time, when you point at it, and keeps the answer for a week in `%APPDATA%\bloodpoint-tracker\wiki.json`. Long texts are shortened, and quotes are left out.
+Point at a perk, item, killer power, add-on or offering to read what it does. The text comes from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/). The app asks for one name at a time, when you point at it, and keeps the answer for a week in `%APPDATA%\bloodpoint-tracker\wiki.json`. **Random build** gets its list of perks there too. Long texts are shortened, and quotes are left out.
 
 ## On top of the game
 

@@ -2,17 +2,21 @@
 const fs = require('node:fs');
 const { share } = require('./matches');
 
+// A list that is added here later must start as null: a file without one of
+// these lists counts as damaged.
 const GAMES = { version: 1, historyUrl: null, lastSync: null, siteList: null, gaps: [], matches: [], seenVersion: null, readScreen: true, toldAboutTray: false,
-  sessionSummary: false, capWarning: true, overlay: false, overlayCorner: 'top-left', autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null } }; // once: { amount, since, by }
+  sessionSummary: false, capWarning: true, overlay: false, overlayCorner: 'top-left', tellMilestones: true, milestones: null, builds: null, autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null } }; // once: { amount, since, by }
 // Apart from the games, because it changes every few seconds while you spend.
 const BALANCES = { version: 1, balances: [] };
 
 // What the stats site counted, as siteStats.js makes it. `read` is when. It isn't
-// `complete` when the site failed to answer for a game mode.
-const SITE_STATS = { version: 2, read: null, complete: true, stats: null };
+// `complete` when the site failed to answer for a game mode. `history` has its
+// all-time totals by day, as addToHistory makes it.
+const SITE_STATS = { version: 2, read: null, complete: true, stats: null, history: {} };
 
 // Descriptions from the wiki, as wiki.js makes them, by "perk:Lithe" and the like.
-const WIKI = { version: 1, texts: {} };
+// `perks` is every perk in the game: { time, list: [{ name, role }] }.
+const WIKI = { version: 1, texts: {}, perks: null };
 
 /** Keeps `empty`'s fields in a file. */
 function createStore(file, empty = GAMES) {

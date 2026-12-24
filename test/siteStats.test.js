@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { fromStatistics } = require('../src/siteStats');
+const { addToHistory, fromStatistics } = require('../src/siteStats');
 
 const image = { path: 'x.png', alt: 'x' };
 const meg = (games, rate) => ({
@@ -70,4 +70,13 @@ test('an unknown format is refused, so saved statistics are kept', () => {
     assert.throws(() => fromStatistics({ total: bad, modes: [] }), /format/);
     assert.throws(() => fromStatistics({ total, modes: [{ id: 'Regular', response: bad }] }), /format/);
   }
+});
+
+test('statistics are saved once for the day the site counted them', () => {
+  const stats = fromStatistics({ total, modes: [regular, other] });
+  const one = addToHistory({}, stats, 0);
+  const [day] = Object.keys(one);
+  assert.match(day, /^2025-12-2\d$/); // by the computer's time zone
+  assert.equal(one[day].survivor.games, 100);
+  assert.equal(addToHistory(one, stats, 0), one);
 });

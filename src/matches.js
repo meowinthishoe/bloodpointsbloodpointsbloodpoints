@@ -1,10 +1,12 @@
 'use strict';
 const { isDeepStrictEqual } = require('node:util');
+const Stats = require('./stats');
 // Turns the stats site's match-history response into saved matches.
 // Field names come from the DBD Detailed Match History userscript (src/vendor).
 // Anything the site leaves out is stored as null, never filled in.
 
 const KILLER = 'VE_Slasher';
+const LONGEST_NOTE = 200; // letters
 const CATEGORIES = {
   killer: ['Brutality', 'Deviousness', 'Hunter', 'Sacrifice'],
   survivor: ['Objectives', 'Survival', 'Altruism', 'Boldness'],
@@ -203,10 +205,25 @@ function fromScreen({ time, score, killer, paid }) {
   };
 }
 
-/** The scoreboard's score for a game from the stats site, or null when a category is missing. */
-function siteScore(m) {
-  const values = m.me.scores.map((s) => s.value);
+/** A player's score on the scoreboard, or null when a category is missing. */
+function scoreOf(p) {
+  const values = p.scores.map((s) => s.value);
   return values.length && !values.includes(null) ? values.reduce((a, b) => a + b, 0) : null;
+}
+const siteScore = (m) => scoreOf(m.me);
+
+/**
+ * How a game as survivor went next to the other three: your place by score,
+ * which leaves bonuses out, and how many of them escaped. Null when unknown.
+ */
+function lobby(m) {
+  const others = m.me.role === 'survivor' ? m.others.filter((p) => p.role === 'survivor') : [];
+  if (others.length !== 3) return null;
+  const [mine, scores, ends] = [scoreOf(m.me), others.map(scoreOf), others.map(outcome)];
+  return {
+    place: mine === null || scores.includes(null) ? null : 1 + scores.filter((s) => s > mine).length,
+    escaped: ends.includes(null) ? null : ends.filter((e) => e === 'escaped').length,
+  };
 }
 
 const endOf = (m) => m.time + (m.me.seconds || 0) * 1000;
@@ -263,6 +280,25 @@ function setNote(matches, id, text) {
 }
 
 /**
+ * Puts the parts of a note on every game of the session that game `id` is in,
+ * or with `remove` takes them off. What else was noted on them stays.
+ */
+function noteSession(matches, id, text, remove = false) {
+  const index = matches.findIndex((m) => m.id === id);
+  const parts = Stats.splitNote(text);
+  if (index < 0 || !parts.length) return matches;
+  const same = (a) => (b) => a.toLowerCase() === b.toLowerCase();
+  let next = matches;
+  for (const m of Stats.sessionAt(matches, index)) {
+    const old = Stats.splitNote(m.note);
+    const now = remove ? old.filter((t) => !parts.some(same(t))) : [...old, ...parts.filter((t) => !old.some(same(t)))];
+    const note = now.join(', ');
+    if (now.length !== old.length && note.length <= LONGEST_NOTE) next = setNote(next, m.id, note);
+  }
+  return next;
+}
+
+/**
  * Adds the games of a backup. Where both have a game, the list that reaches
  * further back is the base, so a hole between the two is noticed as a gap.
  */
@@ -287,7 +323,7 @@ function restore(saved, gaps, backup) {
 function brief(m) {
   const { id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, me } = m;
   return {
-    id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, kills: kills(m), faced: faced(m), against: against(m),
+    id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, kills: kills(m), faced: faced(m), against: against(m), lobby: lobby(m),
     me: {
       role: me.role, character: me.character, status: me.status, seconds: me.seconds, scores: me.scores,
       perks: me.perks, offering: me.offering, power: me.power, addOns: me.addOns, outcome: outcome(me),
@@ -295,4 +331,4 @@ function brief(m) {
   };
 }
 
-module.exports = { fromResponse, merge, restore, addScreenGame, setNote, share, brief };
+module.exports = { LONGEST_NOTE, fromResponse, merge, restore, addScreenGame, setNote, noteSession, share, brief };

@@ -134,7 +134,13 @@ test('a goal with a last day says what each day has to bring in', () => {
   assert.equal(Stats.goalProgress(list, { once: { ...once, by: null } }, now)[0].deadline, undefined);
 });
 
-test('games left use your usual average', () => {
+test('games left follow your last few games', () => {
+  // An event started: five games at 300k count, the many before it don't.
+  const event = [...Array(5)].map(() => game({ bp: 300000 }));
+  const normal = [...Array(20)].map(() => game({ bp: 100000 }));
+  assert.equal(Stats.recentPace([game({ bp: 5, custom: true }), ...event, ...normal]), 300000);
+  assert.equal(Stats.gamesFor([...event, ...normal], 1200000), 4);
+  assert.equal(Stats.gamesFor([...normal, ...event], 1200000), 12);
   assert.equal(Stats.gamesFor([game({ bp: 20000 }), game({ bp: null }), game({ bp: 40000 })], 100000), 4);
   assert.equal(Stats.gamesFor([], 100000), null);
   assert.equal(Stats.gamesFor([game()], 0), null);
@@ -157,4 +163,50 @@ test('days in a row carry on until a whole day without games', () => {
   assert.deepEqual(run(at(2026, 11, 23, 12)), [3, 2]);
   assert.deepEqual(run(at(2026, 11, 24, 0)), [3, 0]);
   assert.deepEqual(Stats.streaks([], Date.now()).days.longest.count, 0);
+});
+
+test('a build is the same four perks in any order', () => {
+  const list = [game({ perks: ['Lithe', 'Kindred', 'Hope', 'Déjà Vu'] }), game({ perks: ['Hope', 'Deja Vu', 'Lithe', 'Kindred'] }), game({ perks: ['Lithe', 'Kindred', 'Hope'] })];
+  const key = Stats.buildKey(['Kindred', 'Lithe', 'Déjà Vu', 'Hope']);
+  assert.deepEqual(list.map(Stats.isIn('build', key)), [true, true, false]);
+  assert.equal(Stats.insights(list, 'build', new Map()).find((r) => r.name === key).matches, 2);
+});
+
+test('the session of a game ends at breaks of an hour, on both sides', () => {
+  const t = at(2026, 11, 1, 12);
+  const list = [200, 100, 80, 60, -60].map((m) => game({ time: t + m * MIN })); // 10 minutes each
+  const times = (i) => Stats.sessionAt(list, i).map((m) => (m.time - t) / MIN);
+  assert.deepEqual([times(0), times(1), times(2), times(3), times(4)], [[200], [100, 80, 60], [100, 80, 60], [100, 80, 60], [-60]]);
+});
+
+test('the week before is compared up to the same moment', () => {
+  const now = at(2026, 11, 23, 15, 30); // a Wednesday
+  const [current, before] = Stats.soFar('week', now);
+  assert.deepEqual(current, [at(2026, 11, 21), now + 1]);
+  assert.deepEqual(before, [at(2026, 11, 14), at(2026, 11, 16, 15, 30) + 1]);
+  // March 31 has no match in February, which then counts whole.
+  assert.deepEqual(Stats.soFar('month', at(2026, 2, 31, 12))[1], [at(2026, 1, 1), at(2026, 2, 1)]);
+});
+
+test('your place among the survivors leaves out games where it is unknown', () => {
+  const lobby = (place, escaped) => game({ lobby: { place, escaped } });
+  const r = Stats.lobbies([lobby(1, 3), lobby(4, 0), lobby(null, 3), game({ lobby: null }), { ...lobby(1, 3), custom: true }]);
+  assert.deepEqual(r, { top: 0.5, place: 2.5, of: 2, escaped: 2, escapedOf: 3 });
+});
+
+test('milestones are told once, and never the first time', () => {
+  const list = [...Array(100)].map(() => game({ bp: 30000 }));
+  const all = Stats.milestones(list, null);
+  assert.deepEqual(all.map((m) => [m.key, m.value, m.reached, m.next]), [
+    ['games', 100, 100, 250], ['bloodpoints', 3000000, 2500000, 5000000], ['character:Meg Thomas', 100, 100, 250]]);
+  const first = Stats.newMilestones(all, null);
+  assert.deepEqual(first.news, []);
+  assert.deepEqual(Stats.newMilestones(all, first.told).news, []);
+  assert.deepEqual(Stats.newMilestones(all, { ...first.told, games: 0 }).news.map((m) => m.key), ['games']);
+});
+
+test('milestones use the stats site where it goes back further', () => {
+  const site = { games: { all: { survivor: 900, killer: 200 } }, modes: [{ all: { survivor: { totals: { bloodpoints: 20000000 }, characters: [{ name: 'Meg Thomas', games: 600, image: 'x' }] }, killer: null } }] };
+  const by = new Map(Stats.milestones([game()], site).map((m) => [m.key, m.value]));
+  assert.deepEqual([by.get('games'), by.get('bloodpoints'), by.get('character:Meg Thomas')], [1100, 20000000, 600]);
 });

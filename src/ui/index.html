@@ -101,6 +101,7 @@
           <button data-group="map">Maps</button>
           <button data-group="offering">Offerings</button>
           <button data-group="perk">Perks</button>
+          <button data-group="build">Builds</button>
           <button data-group="power">Items and powers</button>
           <button data-group="addOn">Add-ons</button>
           <button data-group="note">Notes</button>
@@ -140,6 +141,15 @@
         </div>
         <section id="rates" class="tiles"></section>
         <div id="stats-notes" class="notes"></div>
+        <section id="lobby" class="tiles" aria-label="You and the other survivors" hidden></section>
+        <section id="trend" class="card" aria-labelledby="trend-title" hidden>
+          <div class="chart-head">
+            <h2 id="trend-title"></h2>
+            <select id="trend-of" aria-label="Show over time"></select>
+          </div>
+          <p id="trend-text" class="dim"></p>
+          <div id="trend-chart"></div>
+        </section>
         <section id="totals" class="card">
           <h2 id="totals-title"></h2>
           <dl id="totals-list"></dl>
@@ -178,6 +188,11 @@
       <section id="bests" aria-label="Your records" hidden></section>
       <section id="streaks" class="tiles" aria-label="Your streaks" hidden></section>
 
+      <section id="milestones" hidden>
+        <h2>Next milestones</h2>
+        <div id="milestone-list" class="tiles"></div>
+      </section>
+
       <section id="characters" hidden>
         <h2>By character</h2>
         <div id="cast"></div>
@@ -194,6 +209,8 @@
 
 <footer>
   <button id="show-goals" class="link">Goals</button>
+  <button id="show-compare" class="link">Compare</button>
+  <button id="show-random" class="link">Random build</button>
   <button id="show-recap" class="link">Recap picture</button>
   <button id="show-changelog" class="link">What's new</button>
   <button id="show-status" class="link">Status</button>
@@ -216,6 +233,10 @@
   <label class="setting">
     <span><strong>Sum up each session</strong> A Windows message a few minutes after you close the game, with your games, bloodpoints and best game. Needs scoreboard reading, which notices that the game closed.</span>
     <input data-setting="sessionSummary" type="checkbox" role="switch">
+  </label>
+  <label class="setting">
+    <span><strong>Tell me about milestones</strong> A Windows message when you reach a round number of games or bloodpoints, or of games with one character.</span>
+    <input data-setting="tellMilestones" type="checkbox" role="switch">
   </label>
   <label class="setting">
     <span><strong>Warn me near the bloodpoint cap</strong> Games stop paying out at 5,000,000. From 4,500,000 this window shows a warning at the top, until you spend some. Needs scoreboard reading.</span>
@@ -248,7 +269,7 @@
 </dialog>
 <dialog id="goals-dialog" aria-labelledby="goals-title">
   <h2 id="goals-title">Goals</h2>
-  <p>Leave a box empty for no goal. How many games are left is worked out from the average of your last 20 games.</p>
+  <p>Leave a box empty for no goal. How many games are left is worked out from what your last 5 games paid on average, so it follows events quickly.</p>
   <form id="goals-form">
     <label>Bloodpoints per day <input id="goal-day" type="number" min="1" step="1"></label>
     <label>Bloodpoints per week <input id="goal-week" type="number" min="1" step="1"></label>
@@ -256,6 +277,48 @@
     <label>Last day to earn them (optional) <input id="goal-by" type="date"></label>
     <div class="actions"><span class="grow"></span><button id="goals-cancel" type="button">Cancel</button><button class="primary">Save goals</button></div>
   </form>
+</dialog>
+<dialog id="compare-dialog" class="wide" aria-labelledby="compare-title">
+  <h2 id="compare-title">Compare</h2>
+  <div class="row">
+    <div class="switch" role="group" aria-label="Periods">
+      <button data-compare="week">Weeks</button>
+      <button data-compare="month">Months</button>
+      <button data-compare="days">30 days</button>
+      <button data-compare="own">Pick dates</button>
+    </div>
+    <span class="grow"></span>
+    <select id="compare-role" aria-label="Played as">
+      <option value="">Both roles</option>
+      <option value="survivor">Survivor</option>
+      <option value="killer">Killer</option>
+    </select>
+  </div>
+  <div id="compare-dates" hidden>
+    <div><label>From <input id="compare-a-from" type="date"></label><label>to <input id="compare-a-to" type="date"></label></div>
+    <div><label>With <input id="compare-b-from" type="date"></label><label>to <input id="compare-b-to" type="date"></label></div>
+  </div>
+  <table id="compare-table"></table>
+  <p id="compare-text" role="status"></p>
+  <div class="actions"><span class="grow"></span><button id="compare-close" class="primary">Close</button></div>
+</dialog>
+<dialog id="random-dialog" class="wide" aria-labelledby="random-title">
+  <h2 id="random-title">Random build</h2>
+  <div class="row">
+    <div class="switch" role="group" aria-label="Role">
+      <button data-random="survivor">Survivor</button>
+      <button data-random="killer">Killer</button>
+    </div>
+    <span class="grow"></span>
+    <span id="random-text" class="dim" role="status"></span>
+  </div>
+  <div id="random-perks"></div>
+  <div class="row"><span class="dim">Click a perk to swap only that one.</span><span class="grow"></span><button id="random-use">I'll play this</button><button id="random-roll" class="primary">New build</button></div>
+  <section id="random-used" hidden>
+    <h3>Your random builds</h3>
+    <table id="random-table"></table>
+  </section>
+  <div class="actions"><span class="grow"></span><button id="random-close">Close</button></div>
 </dialog>
 <dialog id="recap-dialog" class="wide" aria-labelledby="recap-title">
   <h2 id="recap-title">Recap picture</h2>
@@ -334,7 +397,7 @@
     <button id="import-go" class="primary">Import games</button>
   </div>
 </dialog>
-<div id="tip" role="tooltip" hidden></div>
+<div id="tip" role="tooltip" popover="manual"></div>
 <script src="../stats.js"></script>
 <script src="ui.js"></script>
 </body>
