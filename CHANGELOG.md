@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.16.1
+- Fixed: the Blood Feast that is on now (3x bloodpoints, December 22 to January 5) was missing in "This week in the game" and in the event notes. The fan site the app asks doesn't list it, so the app now also looks at the wiki for Blood Feasts, Blood Hunts and Blood Rushes. Games you already played during it get the note too.
+
 ## 1.16.0
 - New "Your builds" at the bottom of the window: save a build under a name, such as "chill gens", and see your games, results and bloodpoints with it. Games from before you saved it count too. You can also open a game and press "Save these perks as your build".
 - Click a character in the All tab or in Insights to see everything about it on one page: how often you escape or how many you kill, your best game, and your best builds, perks and maps.
