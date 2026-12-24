@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { byPerk, createTiers, tiersInPage } = require('../src/tiers');
+const { byPerk, createTiers, markBest, tiersInPage } = require('../src/tiers');
 
 const perk = (name) => `<div><picture><img src="back.png" alt="" class="bg"/></picture><img src="x.png" alt="${name}" class="fg"/><p>${name}</p></div>`;
 /** A page laid out like the real one, with made-up perks. */
@@ -40,4 +40,11 @@ test('the list is kept for a week, and an old one is used when the site fails', 
   [time, works] = [8 * 24 * 60 * 60 * 1000, false];
   assert.equal((await get()).length, 122);
   assert.equal(asked, 3);
+});
+
+test('good builds get the best items and add-ons', () => {
+  const best = (names, kind, role) => markBest(names.map((name) => ({ name, role })), kind).filter((it) => it.best).map((it) => it.name);
+  assert.deepEqual(best(['Ranger Med-Kit', 'Engineer’s Toolbox', 'Worn-Out Tools', 'Vigo\'s Fog Vial'], 'items'), ['Ranger Med-Kit', 'Engineer’s Toolbox']);
+  assert.deepEqual(best(['Wire Spool', 'Hacksaw', 'Gel Dressings'], 'addOns', 'survivor'), ['Wire Spool', 'Gel Dressings']);
+  assert.deepEqual(best(['Scraps'], 'addOns', 'killer'), []);
 });

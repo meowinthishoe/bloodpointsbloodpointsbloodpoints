@@ -220,6 +220,7 @@
   <button id="show-compare" class="link">Compare</button>
   <button id="show-plan" class="link">Spending plan</button>
   <button id="show-random" class="link">Random build</button>
+  <button id="show-challenge" class="link">Challenge</button>
   <button id="show-recap" class="link">Recap picture</button>
   <button id="show-changelog" class="link">What's new</button>
   <button id="show-status" class="link">Status</button>
@@ -356,7 +357,7 @@
     <span id="random-text" class="dim" role="status"></span>
   </div>
   <div class="row">
-    <div id="random-quality" class="switch" role="group" aria-label="How good the perks are">
+    <div id="random-quality" class="switch" role="group" aria-label="How good the build is">
       <button data-quality="good">Good</button>
       <button data-quality="ok">OK</button>
       <button data-quality="ass">Ass</button>
@@ -374,6 +375,23 @@
     <table id="random-table"></table>
   </section>
   <div class="actions"><span class="grow"></span><button id="random-close">Close</button></div>
+</dialog>
+<dialog id="challenge-dialog" aria-labelledby="challenge-title">
+  <h2 id="challenge-title">Challenge</h2>
+  <div class="row">
+    <div class="switch" role="group" aria-label="Role">
+      <button data-challenge="survivor">Survivor</button>
+      <button data-challenge="killer">Killer</button>
+    </div>
+  </div>
+  <div id="challenge-card" role="status"></div>
+  <div class="row"><span class="grow"></span><button id="challenge-other">Another one</button><button id="challenge-drop">Give up</button><button id="challenge-take" class="primary">Take it on</button></div>
+  <p class="dim">The app checks it when the game arrives from the stats site. A game read from your screen doesn't have the details yet.</p>
+  <section id="challenge-past" hidden>
+    <h3>Done</h3>
+    <table id="challenge-table"></table>
+  </section>
+  <div class="actions"><span class="grow"></span><button id="challenge-close">Close</button></div>
 </dialog>
 <dialog id="recap-dialog" class="wide" aria-labelledby="recap-title">
   <h2 id="recap-title">Recap picture</h2>

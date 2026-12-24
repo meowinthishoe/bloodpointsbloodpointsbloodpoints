@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld('tracker', {
   tiers: () => ipcRenderer.invoke('tiers'),
   useBuild: (build) => ipcRenderer.invoke('use-build', build),
   forgetBuild: (time) => ipcRenderer.invoke('forget-build', time),
+  takeChallenge: (id) => ipcRenderer.invoke('take-challenge', id),
+  dropChallenge: (time) => ipcRenderer.invoke('drop-challenge', time),
   noteSession: (id, text, remove) => ipcRenderer.invoke('note-session', id, text, remove),
   setNote: (id, text) => ipcRenderer.invoke('set-note', id, text),
   setGoals: (goals) => ipcRenderer.invoke('set-goals', goals),

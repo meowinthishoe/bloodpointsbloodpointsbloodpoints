@@ -3,6 +3,13 @@
 // builds that are good, OK or bad on purpose. Asked for once and kept for a while.
 const { bare, sameName } = require('./wiki');
 
+// dbdbuilds.com has no tiers for items, so these are picked by hand: the strongest
+// med-kits and toolboxes, and the add-ons with the most charges or speed.
+const BEST = {
+  items: ['Ranger Med-Kit', 'Emergency Med-Kit', 'Commodious Toolbox', 'Engineer\'s Toolbox'],
+  addOns: ['Gel Dressings', 'Gauze Roll', 'Abdominal Dressing', 'Medical Scissors', 'Wire Spool', 'Scraps', 'Socket Swivels', 'Clean Rag'],
+};
+
 const PAGE = 'https://www.dbdbuilds.com/tiers';
 const KEEP = 7 * 24 * 60 * 60 * 1000;
 const TIMEOUT = 15 * 1000;
@@ -54,6 +61,12 @@ function byPerk(list, perks) {
   return tiers;
 }
 
+/** `list` with `best` on each item or survivor add-on that belongs in a good build. `kind` is 'items' or 'addOns'. */
+function markBest(list, kind) {
+  const names = new Set(BEST[kind].map(bare));
+  return list.map((it) => ({ ...it, best: it.role !== 'killer' && names.has(bare(it.name)) }));
+}
+
 /** `cache` is a store with { tiers }. The answer is what tiersInPage gives, or null when the site can't tell. */
 function createTiers({ fetch, cache, now = Date.now }) {
   return async () => {
@@ -71,4 +84,4 @@ function createTiers({ fetch, cache, now = Date.now }) {
   };
 }
 
-module.exports = { byPerk, createTiers, tiersInPage };
+module.exports = { byPerk, createTiers, markBest, tiersInPage };

@@ -371,7 +371,7 @@
     const values = (m.me.scores || []).map((s) => s.value);
     return values.length && !values.includes(null) ? values.reduce((a, b) => a + b, 0) : null;
   };
-  /** Things to try with a random build. `done` tells from a saved game whether it worked, which needs the details from the stats site. */
+  /** Things to try in a game. `done` tells from a saved game whether it worked, which needs the details from the stats site. */
   const CHALLENGES = [
     { id: 'escape', role: 'survivor', text: 'Escape', done: (m) => m.me.outcome === 'escaped' },
     { id: 'team', role: 'survivor', text: 'Get all four survivors out', done: (m) => m.me.outcome === 'escaped' && m.lobby?.escaped === 3 },
@@ -388,6 +388,21 @@
     { id: 'hunter', role: 'killer', text: 'Get 10,000 in Hunter', done: (m) => scoreIn(m, 'Hunter') >= 10000 },
     { id: 'total', role: 'killer', text: 'Get 32,000 on the scoreboard', done: (m) => board(m) >= 32000 },
   ];
+
+  /**
+   * How the challenges you took on are going: `taken` is [{ id, time }]. Adds the
+   * `challenge` itself, the game it was done `by` (or null), and the `games` you
+   * played for it. A game that was already going when you took it on doesn't count.
+   */
+  function challengeProgress(matches, taken) {
+    return taken.map((t) => {
+      const challenge = CHALLENGES.find((c) => c.id === t.id);
+      if (!challenge) return null; // from a newer version
+      const since = matches.filter((m) => !m.custom && m.me.role === challenge.role && m.time >= t.time).sort((a, b) => a.time - b.time);
+      const at = since.findIndex((m) => challenge.done(m));
+      return { ...t, challenge, by: at < 0 ? null : since[at], games: at < 0 ? since : since.slice(0, at + 1) };
+    }).filter(Boolean);
+  }
 
   /* ---------- milestones ---------- */
   /** The last of 100, 250, 500, 1000, 2500 and so on (from `first`) that `value` reached, or 0, and the next one. */
@@ -628,6 +643,6 @@
 
   return {
     NO_OFFERING, BREAK, periodStart, periodKey, inPeriod, summarise, split, groupBy, timeline, fullTimeline, bests, byCharacter, perHour,
-    allHours, allWaits, waiting, results, insights, isIn, week, buildKey, splitNote, CHALLENGES, sessionAt, lastSession, sessionNow, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, streaks, search, balanceDays, recap,
+    allHours, allWaits, waiting, results, insights, isIn, week, buildKey, splitNote, CHALLENGES, challengeProgress, sessionAt, lastSession, sessionNow, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, streaks, search, balanceDays, recap,
   };
 });
