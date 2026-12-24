@@ -18,7 +18,7 @@ const SITE_STATS = { version: 2, read: null, complete: true, stats: null, histor
 // `perks` is every perk in the game: { time, list: [{ name, role, former, icon }] }.
 // `gear` is every character, item and add-on, as gearInTable makes it. Null before it was asked for, false when it couldn't be read.
 // `tiers` is the tier list of dbdbuilds.com, as tiers.js makes it: { time, list: [{ name, role, tier }] }.
-// `week` is the shrine and events of dbd.tricky.lol, as week.js makes them: { time, shrine, events, named }.
+// `week` is the shrine and events of dbd.tricky.lol, as week.js makes them: { time, shrine, events, named, extra, keep }.
 const WIKI = { version: 1, texts: {}, perks: null, gear: null, tiers: null, week: null };
 
 // The texts of dbd.tricky.lol by kind, as spareTexts.js makes them: { perk: { time, list: [[name, html]] } }.

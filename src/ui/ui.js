@@ -2138,7 +2138,7 @@ async function loadWeek() {
     shrine && el('ul', {}, ...shrine.perks.map((p) => explained(el('li', {}, el('span', { className: 'icon perk' }, perkPicture(p, 'small')),
       el('span', {}, p.name, p.character ? el('span', { className: 'dim' }, p.character) : null)), 'perk', p.name))),
     ...events.map((e) => el('p', {}, el('strong', {}, e.name), `${e.times ? `, ${e.times}x bloodpoints,` : ''} ${until(e.until)}`)),
-    el('p', { className: 'dim' }, 'From dbd.tricky.lol, a fan site.'),
+    el('p', { className: 'dim' }, 'From dbd.tricky.lol, a fan site, and the Dead by Daylight Wiki.'),
   ].filter(Boolean)));
   $('this-week').hidden = false;
 }
