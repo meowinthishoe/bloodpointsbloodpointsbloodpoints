@@ -101,9 +101,15 @@
           <button data-group="map">Maps</button>
           <button data-group="offering">Offerings</button>
           <button data-group="perk">Perks</button>
+          <button data-group="power">Items and powers</button>
+          <button data-group="addOn">Add-ons</button>
+          <button data-group="note">Notes</button>
           <button data-group="faced">Killers faced</button>
+          <button data-group="against">Perks against you</button>
+          <button data-group="time">Time</button>
         </div>
         <span class="grow"></span>
+        <span class="picks">
         <select id="insight-role" aria-label="Played as">
           <option value="">Both roles</option>
           <option value="survivor">Survivor</option>
@@ -115,6 +121,7 @@
           <option value="90">Last 90 days</option>
           <option value="365">Last 365 days</option>
         </select>
+        </span>
       </div>
 
       <div id="stats" hidden>
@@ -151,6 +158,15 @@
 
       <section id="balance-now" class="card" aria-label="Your balance" hidden></section>
 
+      <section id="week-card" class="card" aria-labelledby="week-title" hidden>
+        <div class="chart-head">
+          <h2 id="week-title">Bloodpoints per hour by weekday and time of day</h2>
+          <div id="week-legend"></div>
+        </div>
+        <p id="week-best" class="dim"></p>
+        <div id="week"></div>
+      </section>
+
       <section id="chart-card" class="card">
         <div class="chart-head">
           <h2 id="chart-title"></h2>
@@ -160,6 +176,7 @@
       </section>
 
       <section id="bests" aria-label="Your records" hidden></section>
+      <section id="streaks" class="tiles" aria-label="Your streaks" hidden></section>
 
       <section id="characters" hidden>
         <h2>By character</h2>
@@ -205,6 +222,20 @@
     <input data-setting="capWarning" type="checkbox" role="switch">
   </label>
   <label class="setting">
+    <span><strong>Show a small window on top of the game</strong> Today's bloodpoints, your goals and your last game, while Dead by Daylight is open. Clicks go through it. It can't show over exclusive fullscreen, so use borderless or windowed fullscreen. Needs scoreboard reading, which notices that the game is open.</span>
+    <input data-setting="overlay" type="checkbox" role="switch">
+  </label>
+  <div id="overlay-info">
+    <label>Corner
+      <select id="overlay-corner">
+        <option value="top-left">Top left</option>
+        <option value="top-right">Top right</option>
+        <option value="bottom-left">Bottom left</option>
+        <option value="bottom-right">Bottom right</option>
+      </select>
+    </label>
+  </div>
+  <label class="setting">
     <span><strong>Back up automatically</strong> Saves a copy of all your games, notes and balances every day you play.</span>
     <input data-setting="autoBackup" type="checkbox" role="switch">
   </label>
@@ -222,6 +253,7 @@
     <label>Bloodpoints per day <input id="goal-day" type="number" min="1" step="1"></label>
     <label>Bloodpoints per week <input id="goal-week" type="number" min="1" step="1"></label>
     <label>Bloodpoints to earn from now on <input id="goal-once" type="number" min="1" step="1"></label>
+    <label>Last day to earn them (optional) <input id="goal-by" type="date"></label>
     <div class="actions"><span class="grow"></span><button id="goals-cancel" type="button">Cancel</button><button class="primary">Save goals</button></div>
   </form>
 </dialog>

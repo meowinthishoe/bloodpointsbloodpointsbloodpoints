@@ -16,7 +16,7 @@ const saved = (key, allowed) => (allowed.includes(localStorage[key]) ? localStor
 let state = null;
 let view = saved('view', ['day', 'match', 'week', 'month', 'all', 'stats', 'insights', 'balance']);
 let metric = saved('metric', ['bloodpoints', 'games', 'escapes', 'kills']); // what the day, week and month charts show
-let group = saved('group', ['character', 'map', 'offering', 'perk', 'faced']); // what the Insights tab compares
+let group = saved('group', ['character', 'map', 'offering', 'perk', 'power', 'addOn', 'note', 'faced', 'against', 'time']); // what the Insights tab compares
 let sort = { by: 'perHour', down: true }; // in the Insights tab
 let side = saved('side', ['survivor', 'killer']); // whose numbers the Stats tab shows
 let span = saved('span', ['all', 'month']); // and over how long
@@ -112,7 +112,14 @@ function picture(path, size, alt = '') {
   img.src = size === 'full' ? url : url.replace(PICTURES, `picture://${size}-${devicePixelRatio > 1 ? 2 : 1}x/`);
   return img;
 }
-const icon = (kind) => (it) => el('span', { className: `icon ${kind}`, title: it.name || '' }, picture(it.image, 'small', it.name || ''));
+/** Marks an element so that pointing at it tells what the thing does. `kind` is the icon's. */
+function explained(node, kind, name) {
+  if (!name) return node;
+  node.dataset.kind = kind.split(' ').pop(); // "item add-on" is an add-on
+  node.dataset.name = name;
+  return node;
+}
+const icon = (kind) => (it) => explained(el('span', { className: `icon ${kind}`, role: 'img', ariaLabel: it.name || '' }, picture(it.image, 'small')), kind, it.name);
 const portrait = (character, role, title = '') => el('span', { className: `portrait ${role || ''}`, title }, picture(character?.image, 'small'));
 
 /** Four small meters, one per score category. */
@@ -210,13 +217,18 @@ function renderGoals() {
   const goals = Stats.goalProgress(state.matches, state.goals, Date.now());
   $('goals').hidden = !goals.length;
   $('goals').replaceChildren(...goals.map((g) => {
+    const due = g.deadline;
+    const short = { month: 'short', day: 'numeric' };
+    const plan = !due || !g.left ? null
+      : !due.days ? `Ended ${date(due.by, short)}, ${full(g.left)} short`
+        : `${full(due.perDay)} a day needed, ${full(due.today)} so far today. ${due.ahead >= 0 ? 'On track.' : `${full(-due.ahead)} behind.`}`;
     const fill = el('i', { className: g.left ? '' : 'full' });
     fill.style.width = `${Math.min(100, (g.done / g.target) * 100)}%`;
     return el('button', { className: 'goal', title: 'Change your goals', onclick: openGoals },
-      el('strong', {}, names[g.kind]),
+      el('strong', {}, due ? `Goal by ${date(due.by, short)}` : names[g.kind]),
       el('span', { className: 'dim' }, !g.left ? 'Reached' : g.games === null ? `${full(g.left)} left` : `about ${games(g.games)} left`),
       el('span', { className: 'progress' }, fill),
-      el('span', { className: 'dim' }, `${full(g.done)} of ${full(g.target)}`));
+      el('span', { className: 'dim' }, `${full(g.done)} of ${full(g.target)}`, plan && el('span', { className: due.days && due.ahead < 0 ? 'plan behind' : 'plan' }, plan)));
   }));
 }
 
@@ -271,17 +283,45 @@ function niceStep(max) {
   return [1, 2, 2.5, 5, 10].map((n) => n * mag).find((n) => n >= rough && Number.isInteger(n));
 }
 
-/** `lines` are texts, or elements for the parts of a bar. */
-function showTip(target, lines) {
+/** `lines` are texts, or elements for the parts of a bar. `className` is 'info' for a longer text. */
+function showTip(target, lines, className = '') {
   const tip = $('tip');
+  tip.className = className;
   tip.replaceChildren(el('strong', {}, lines[0]), ...lines.slice(1).map((l) => (l instanceof Node ? l.cloneNode(true) : el('span', {}, l))));
   tip.hidden = false;
   const b = target.getBoundingClientRect();
   const t = tip.getBoundingClientRect();
   tip.style.left = `${Math.min(Math.max(8, b.left + b.width / 2 - t.width / 2), innerWidth - t.width - 8)}px`;
-  tip.style.top = `${Math.max(8, b.top - t.height - 6)}px`;
+  const above = b.top - t.height - 6;
+  tip.style.top = `${above >= 8 ? above : Math.max(8, Math.min(b.bottom + 6, innerHeight - t.height - 8))}px`;
 }
-const hideTip = () => { $('tip').hidden = true; };
+let pointed = null; // what the text in the tip is about
+const hideTip = () => { pointed = null; $('tip').hidden = true; };
+
+/** Shows what a perk, offering, item or add-on does. */
+async function explain(target) {
+  const { kind, name } = target.dataset;
+  pointed = target;
+  // Quick answers, which are those saved before, don't flash "Looking it up" first.
+  const slow = setTimeout(() => { if (pointed === target) showTip(target, [name, 'Looking it up…'], 'info'); }, 80);
+  const { status, blocks, more } = await tracker.describe(kind, name).catch(() => ({ status: 'error' }));
+  clearTimeout(slow);
+  if (pointed !== target || !target.isConnected) return;
+  const text = (blocks || []).map(({ level, parts: pieces }) => el('p', { className: level ? `point level-${level}` : '' },
+    ...pieces.map((p) => (p.bold ? el('b', {}, p.text) : p.text))));
+  showTip(target, [name, ...(status === 'ok' ? [...text, el('small', {}, `${more ? 'Shortened. ' : ''}From the Dead by Daylight Wiki (wiki.gg)`)]
+    : [status === 'none' ? 'The wiki has no description of this.' : 'The wiki can\'t be reached right now.'])], 'info');
+}
+for (const [enter, leave] of [['pointerover', 'pointerout'], ['focusin', 'focusout']]) {
+  $('main').addEventListener(enter, (e) => {
+    const target = e.target.closest('[data-kind]');
+    if (target && target !== pointed) explain(target);
+  });
+  $('main').addEventListener(leave, (e) => {
+    if (pointed && !pointed.contains(e.relatedTarget)) hideTip();
+  });
+}
+$('main').addEventListener('scroll', () => { if (pointed) hideTip(); });
 
 /** What the Day, Week, Month and All charts can show. `roles` are the ones a value is about. */
 const METRICS = {
@@ -406,12 +446,16 @@ const COLUMNS = {
   average: ['BP per game', (r) => r.average, full],
   perHour: ['BP per hour', (r) => r.perHour, full, (r) => `Known for ${games(r.timed)}`],
 };
-const GROUP_NAMES = { character: 'Character', map: 'Map', offering: 'Offering', perk: 'Perk', faced: 'Killer' };
+const GROUP_NAMES = { character: 'Character', map: 'Map', offering: 'Offering', perk: 'Perk', power: 'Item or power', addOn: 'Add-on', note: 'Note', faced: 'Killer', against: 'Perk', time: 'When' };
+
+const KINDS = { offering: 'offering', perk: 'perk', against: 'perk', power: 'item', addOn: 'item add-on' }; // those the wiki describes
 
 /** The picture in front of a row, in the shape it has everywhere else. */
 function rowPicture(r) {
   if (group === 'map') return el('span', { className: 'thumb' }, picture(r.item.image, 'medium'));
-  if (group === 'offering' || group === 'perk') return r.item.image ? icon(group)(r.item) : el('span', { className: 'icon' });
+  if (group === 'note' || group === 'time') return null;
+  const kind = KINDS[group];
+  if (kind) return r.item.image ? icon(kind)(r.item) : el('span', { className: `icon ${kind}` });
   return portrait(r.item, r.role);
 }
 
@@ -428,27 +472,65 @@ const sortRows = (rows, value, down, tie) => rows.sort((a, b) => {
   return (down ? y - x : x - y) || tie(a, b);
 });
 
+const weekdayName = (n, style = 'long') => date(new Date(2024, 0, 1 + n), { weekday: style }); // January 1, 2024 was a Monday
+const hourName = (h) => date(new Date(2024, 0, 1, h), { hour: 'numeric', minute: '2-digit' });
+const blockName = (n) => `${hourName(n * 3)} – ${hourName(n * 3 + 3)}`;
+/** What a row of the Insights tab is called. `by` is one of Stats' groups. */
+const rowName = (by, { name, item }) => (by === 'weekday' ? weekdayName(Number(name)) : by === 'block' ? blockName(Number(name)) : item.label || name);
+
+/** The week as a grid: the lighter a square, the more bloodpoints per hour. */
+function renderWeek(list, test) {
+  const STEPS = 5;
+  const cells = Stats.week(list, hours).flat();
+  const enough = cells.filter((c) => c.timed >= FEW);
+  const [low, high] = [Math.min(...enough.map((c) => c.perHour)), Math.max(...enough.map((c) => c.perHour))];
+  const level = (c) => (c.timed < FEW ? 'few' : `level-${high > low ? Math.min(STEPS, 1 + Math.floor(((c.perHour - low) / (high - low)) * STEPS)) : STEPS}`);
+  const best = enough.find((c) => c.perHour === high);
+  $('week-best').textContent = best ? `Best: ${weekdayName(best.weekday)}, ${blockName(best.block)}, with ${full(best.perHour)} per hour.` : `Squares get a colour from ${FEW} games on.`;
+  $('week-legend').replaceChildren(el('span', {}, 'Less'), ...Array.from({ length: STEPS }, (_, i) => el('i', { className: `level-${i + 1}` })), el('span', {}, 'More'),
+    el('i', { className: 'few' }), el('span', {}, `Under ${FEW} games`));
+  const square = (c) => {
+    if (!c.matches) return el('span', { className: 'cell' });
+    const name = `${weekdayName(c.weekday)}, ${blockName(c.block)}`;
+    const lines = [c.perHour === null ? 'BP per hour unknown' : `${full(c.perHour)} BP per hour`, name, games(c.matches), perGame(c)].filter(Boolean);
+    const tip = () => showTip(node, lines);
+    const node = el('button', {
+      className: `cell ${level(c)}`, 'aria-label': lines.join(', '), onpointerenter: tip, onpointerleave: hideTip, onfocus: tip, onblur: hideTip,
+      onclick: () => { hideTip(); showGames(name, (m) => !m.custom && test(m) && Stats.isIn('weekday', String(c.weekday))(m) && Stats.isIn('block', String(c.block))(m)); },
+    });
+    return node;
+  };
+  $('week').replaceChildren(el('span'), ...Array.from({ length: 8 }, (_, b) => el('span', { className: 'hour' }, hourName(b * 3))),
+    ...cells.flatMap((c) => [c.block ? null : el('span', { className: 'weekday' }, weekdayName(c.weekday, 'short')), square(c)]).filter(Boolean));
+}
+
 function renderInsights() {
   const days = Number($('insight-days').value);
   const from = days ? Stats.periodStart(Date.now(), 'day', 1 - days).getTime() : 0;
   const role = $('insight-role').value;
   const test = (m) => m.time >= from && (!role || m.me.role === role);
   const list = state.matches.filter((m) => !m.custom && test(m));
-  const rows = Stats.insights(list, group, hours);
+  // The Time tab has two lists, one below the other.
+  const sections = (group === 'time' ? ['block', 'weekday'] : [group]).map((by_) => ({ by: by_, rows: Stats.insights(list, by_, hours) }));
+  const rows = sections.flatMap((s) => s.rows);
+  $('week-card').hidden = group !== 'time' || !list.length;
+  if (group === 'time') renderWeek(list, test);
   const shown = Object.entries(COLUMNS).filter(([name, [, value]]) => name === 'average' || rows.some((r) => value(r) !== null));
   const by = shown.some(([name]) => name === sort.by) ? sort.by : 'average';
   const [, value] = COLUMNS[by];
-  sortRows(rows, value, sort.down, (a, b) => b.matches - a.matches);
-  const few = rows.filter((r) => r.matches < FEW);
-  const enough = rows.filter((r) => r.matches >= FEW);
+  for (const s of sections) sortRows(s.rows, value, sort.down, (a, b) => b.matches - a.matches);
+  const sorted = sections.flatMap((s) => s.rows);
+  const few = sorted.filter((r) => r.matches < FEW);
+  const enough = sorted.filter((r) => r.matches >= FEW);
   const best = Math.max(1, ...enough.map((r) => value(r) || 0));
 
-  const row = (r) => {
+  const row = (r, by_ = group) => {
+    const name_ = rowName(by_, r);
     const share = el('span', { className: 'share' }, el('i', { className: r.role || 'unknown' }));
     share.style.width = `${Math.min(1, (value(r) || 0) / best) * 100}%`;
-    const open_ = () => showGames(group === 'faced' ? `Against ${r.name}` : r.name, (m) => !m.custom && test(m) && Stats.isIn(group, r.name)(m));
+    const open_ = () => showGames(group === 'faced' || group === 'against' ? `Against ${name_}` : name_, (m) => !m.custom && test(m) && Stats.isIn(by_, r.name)(m));
     return el('tr', { className: `click insight ${r.matches < FEW ? 'few' : ''}`, onclick: open_ },
-      el('td', {}, el('div', { className: 'who' }, rowPicture(r), el('button', { className: 'link strong' }, r.name))),
+      el('td', {}, explained(el('div', { className: 'who' }, rowPicture(r), el('button', { className: 'link strong' }, name_)), KINDS[group] || '', KINDS[group] && r.name !== Stats.NO_OFFERING ? r.name : null)),
       ...shown.map(([name, [, read, write, title]]) => el('td', { className: `num ${name === by ? 'points' : ''}`, title: title ? title(r) : '' }, write(read(r)))),
       el('td', { className: 'shares', 'aria-hidden': 'true' }, share));
   };
@@ -457,14 +539,22 @@ function renderInsights() {
     el('th', { className: 'shares' })));
   const wide = shown.length + 2;
   const heading = (text) => el('tr', { className: 'day' }, el('th', { colSpan: wide, scope: 'colgroup' }, el('div', {}, el('strong', {}, text))));
+  const inSections = sections.flatMap((s) => [heading(s.by === 'block' ? 'Time of day' : 'Weekday'), ...s.rows.map((r) => row(r, s.by))]);
   $('table').replaceChildren(header, el('tbody', {},
-    ...enough.map(row),
-    ...(few.length ? [heading(`Fewer than ${FEW} games`), ...few.map(row)] : []),
+    ...(group === 'time' && rows.length ? inSections : [
+      ...enough.map((r) => row(r)),
+      ...(few.length ? [heading(`Fewer than ${FEW} games`), ...few.map((r) => row(r))] : [])]),
     ...(rows.length ? [] : [el('tr', {}, el('td', { colSpan: wide, className: 'dim' }, 'No games with this known. Games synced from the stats site have all details; those from the scoreboard don\'t.'))])));
   $('pages').hidden = true;
 
   const unclear = [...new Set(list.filter((m) => m.me.role === 'survivor' && m.me.status?.name && !m.me.outcome).map(({ me }) => result(me)))];
+  const about = {
+    note: 'Open a game to give it a note. Notes with a comma count as several, so "2x event, with friends" is in both rows.',
+    against: 'As survivor these are the killer\'s perks, as killer those of all survivors. A perk that several survivors brought counts once per game.',
+    time: 'Games count at the time they started, in your computer\'s time zone.',
+  }[group];
   $('list-notes').replaceChildren(...[
+    about ? el('p', {}, about) : null,
     el('p', {}, 'Bloodpoints include offerings and event bonuses. BP per hour runs from the end of one game to the end of the next, so it counts queues and lobbies, but only when that is under an hour.'),
     unclear.length ? warning(`The stats site gave a result this app doesn't know (${unclear.join(', ')}), so those games are left out of Escaped.`) : null,
   ].filter(Boolean));
@@ -574,7 +664,7 @@ function renderStats() {
   const row = (r, i, list) => [
     isFew(r) && (!i || !isFew(list[i - 1])) ? el('tr', { className: 'day' }, el('th', { colSpan: columns.length + 1, scope: 'colgroup' }, el('div', {}, el('strong', {}, `Fewer than ${FEW} games`)))) : null,
     el('tr', { className: `insight ${isFew(r) ? 'few' : ''}` },
-      el('td', {}, el('div', { className: 'who' }, perks ? icon('perk')(r) : portrait(r, side), el('span', { className: 'strong' }, r.name))),
+      el('td', {}, explained(el('div', { className: 'who' }, perks ? icon('perk')(r) : portrait(r, side), el('span', { className: 'strong' }, r.name)), 'perk', perks ? r.name : null)),
       ...columns.map((name) => num(all[name][1](r[name]), name === now.by ? 'points' : ''))),
   ].filter(Boolean);
   $('table').replaceChildren(
@@ -599,6 +689,7 @@ function renderBalance() {
     return;
   }
   const near = isNearCap(last);
+  const toCap = Stats.gamesFor(state.matches, cap - last.value);
   const fill = el('i', { className: near ? 'full' : '' });
   fill.style.width = `${Math.min(100, (last.value / cap) * 100)}%`;
   $('balance-now').replaceChildren(
@@ -606,7 +697,7 @@ function renderBalance() {
     el('span', { className: 'value' }, full(last.value)),
     el('span', { className: 'progress' }, fill),
     el('span', { className: near ? 'gold' : 'dim' }, last.value >= cap
-      ? 'Full. Games pay nothing until you spend some.' : `${full(cap - last.value)} until the cap of ${full(cap)}${near ? '. Spend some soon.' : ''}`));
+      ? 'Full. Games pay nothing until you spend some.' : `${full(cap - last.value)} until the cap of ${full(cap)}${toCap === null ? '' : `, about ${games(toCap)}`}${near ? '. Spend some soon.' : ''}`));
 
   const all = Stats.balanceDays(balances);
   const byKey = new Map(all.map((d) => [d.key, d]));
@@ -649,6 +740,27 @@ function renderAll() {
       () => showGames(`As ${r.role}`, (m) => m.me.role === r.role), characters.find((c) => c.role === r.role) || r)),
   ].filter(Boolean));
 
+  const { days, escapes, kills } = Stats.streaks(state.matches, Date.now());
+  const busiest = Stats.groupBy(state.matches, 'day').reduce((a, d) => (!a || d.matches > a.matches ? d : a), null);
+  const streak = (label, longest, now, pick) => (!longest ? null : el('button', { className: 'tile', title: 'Show these games', onclick: pick },
+    el('span', { className: 'label' }, el('strong', {}, label)),
+    el('span', { className: `value ${now === longest ? 'gold' : ''}` }, whole.format(longest)),
+    el('span', { className: 'sub' }, now === longest ? 'Going on now' : now ? `Now ${whole.format(now)}` : 'Your longest')));
+  const showRun = (name, run) => { const ids = new Set(run.map((m) => m.id)); showGames(name, (m) => ids.has(m.id)); };
+  const runTiles = [
+    streak('Days in a row', days.longest.count, days.now.count, () => {
+      const [from, to] = [days.longest.start, Stats.periodStart(days.longest.end, 'day', 1).getTime()];
+      showGames('Longest run of days', (m) => m.time >= from && m.time < to);
+    }),
+    streak('Escapes in a row', escapes.longest.length, escapes.now.length, () => showRun('Longest escape streak', escapes.longest)),
+    streak('4-kill games in a row', kills.longest.length, kills.now.length, () => showRun('Longest 4-kill streak', kills.longest)),
+    busiest?.matches ? el('button', { className: 'tile', title: 'Show these games', onclick: () => show('day', busiest.start) },
+      el('span', { className: 'label' }, el('strong', {}, 'Most games in a day')), el('span', { className: 'value' }, whole.format(busiest.matches)),
+      el('span', { className: 'sub' }, periodName(busiest.start, 'day'))) : null,
+  ].filter(Boolean);
+  $('streaks').hidden = !runTiles.length;
+  $('streaks').replaceChildren(...runTiles);
+
   $('characters').hidden = !characters.length;
   $('cast').replaceChildren(...characters.map((c) => el('button', {
     className: `character ${c.role || ''}`, onclick: () => showGames(c.name, (m) => m.me.character?.name === c.name),
@@ -657,7 +769,8 @@ function renderAll() {
   el('span', { className: 'name' }, c.name),
   el('span', { className: 'value' }, full(c.total)),
   el('span', { className: 'sub' }, games(c.matches)),
-  el('span', { className: 'sub' }, perGame(c)))));
+  el('span', { className: 'sub' }, perGame(c)),
+  c.best && el('span', { className: 'sub' }, `best ${full(c.best.bloodpoints)}`))));
 }
 
 function renderPeriods(period) {
@@ -873,9 +986,10 @@ function renderMatches() {
 function renderCapWarning() {
   const { balances, cap, capWarning } = state;
   const last = balances[balances.length - 1];
+  const left = last && Stats.gamesFor(state.matches, cap - last.value);
   const text = !capWarning || !last || !isNearCap(last) ? ''
     : last.value >= cap ? `Your bloodpoints are full: ${full(last.value)}. Games pay nothing until you spend some.`
-      : `Your bloodpoints are almost full: ${full(last.value)} of ${full(cap)}. Spend some soon, or games stop paying out.`;
+      : `Your bloodpoints are almost full: ${full(last.value)} of ${full(cap)}. ${left ? `Spend some, or in about ${games(left)} they stop paying out.` : 'Spend some soon, or games stop paying out.'}`;
   $('cap-warning').hidden = !text;
   if ($('cap-warning').textContent !== text) $('cap-warning').replaceChildren(glyph('warn'), text);
 }
@@ -915,6 +1029,7 @@ function render() {
   $('empty').hidden = any;
   $('content').hidden = !any;
   if (!any) return;
+  if (pointed) hideTip(); // What it is about may be redrawn.
   const focus = document.activeElement?.id;
   const today = Stats.periodKey(Date.now(), 'day');
   if (totals.matches !== state.matches || totals.gaps !== state.gaps) hours = Stats.allHours(state.matches, state.gaps);
@@ -933,6 +1048,8 @@ function render() {
   $('insights-bar').hidden = view !== 'insights';
   $('balance-now').hidden = view !== 'balance';
   $('stats').hidden = view !== 'stats';
+  $('week-card').hidden = true;
+  $('streaks').hidden = true;
   $('chart-card').hidden = view === 'insights' || view === 'stats';
   $('list-notes').replaceChildren();
   for (const b of document.querySelectorAll('[data-metric]')) b.setAttribute('aria-pressed', String(b.dataset.metric === metric));
@@ -1077,6 +1194,10 @@ function openGoals() {
   // A goal that was reached is done with. Its amount can be entered again to start over.
   const reached = once && !Stats.goalProgress(state.matches, { once }, Date.now())[0].left;
   $('goal-once').value = once && !reached ? once.amount : '';
+  $('goal-by').value = (!reached && once?.by) || '';
+  // A day that has passed may stay, so the other goals can still be changed.
+  const today = Stats.periodKey(Date.now(), 'day');
+  $('goal-by').min = $('goal-by').value && $('goal-by').value < today ? $('goal-by').value : today;
   $('goals-dialog').showModal();
 }
 $('show-goals').addEventListener('click', openGoals);
@@ -1084,7 +1205,7 @@ $('goals-cancel').addEventListener('click', () => $('goals-dialog').close());
 $('goals-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const read = (id) => ($(id).value === '' ? null : Number($(id).value));
-  await tracker.setGoals({ day: read('goal-day'), week: read('goal-week'), once: read('goal-once') });
+  await tracker.setGoals({ day: read('goal-day'), week: read('goal-week'), once: read('goal-once'), by: $('goal-by').value || null });
   $('goals-dialog').close();
 });
 
@@ -1174,6 +1295,8 @@ $('export-close').addEventListener('click', () => $('export-dialog').close());
 /* ---------- settings ---------- */
 function renderSettings(settings) {
   for (const box of document.querySelectorAll('[data-setting]')) box.checked = settings[box.dataset.setting];
+  $('overlay-info').hidden = !settings.overlay;
+  $('overlay-corner').value = settings.overlayCorner;
   const { folder, time: last, error, behind } = settings.backup;
   $('backup-info').hidden = !settings.autoBackup;
   $('backup-text').className = error ? 'error' : '';
@@ -1181,6 +1304,7 @@ function renderSettings(settings) {
     : behind ? ['Waiting: the backup in this folder has more games than the app. Restore it from the main window, or choose another folder.']
       : [last ? `Last backup ${when(last)}, in ` : 'Goes in ', el('strong', {}, folder)]));
 }
+$('overlay-corner').addEventListener('change', () => tracker.setOverlayCorner($('overlay-corner').value));
 $('backup-choose').addEventListener('click', () => tracker.chooseBackupFolder());
 $('backup-open').addEventListener('click', () => tracker.openBackupFolder());
 for (const box of document.querySelectorAll('[data-setting]')) {

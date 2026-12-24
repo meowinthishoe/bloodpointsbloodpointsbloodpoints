@@ -47,12 +47,22 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 
 ## Insights, goals and notes
 
-- **Insights** compares characters, maps, offerings, perks and the killers you faced. BP per hour divides all bloodpoints by all the time they took, using only games where that time is known. Rows with fewer than 5 games are listed apart, because one lucky game says little.
+- **Insights** compares characters, maps, offerings, perks, items and killer powers, add-ons, your notes, the killers you faced, the perks used against you, and the time you play. BP per hour divides all bloodpoints by all the time they took, using only games where that time is known. Rows with fewer than 5 games are listed apart, because one lucky game says little.
 - Escapes and kills use the result the stats site gives for each player. A result the app doesn't recognise is left out, and the Insights tab names it. Kills need the usual four survivors, and someone who disconnected doesn't count as a kill.
+- **Goals** can have a last day. The app then shows how much you need per day, and compares what you have with earning evenly from the day you set the goal.
+- The **All** tab shows your streaks. A game without a known result neither adds to a streak nor ends it.
 - **Goals** and **Recap picture** are at the bottom of the window. The picture is made on your computer and only goes where you paste or save it.
-- Open a game to give it a **note**. The search box in the Game tab finds notes too.
+- Open a game to give it a **note**. The search box in the Game tab finds notes too. Separate several with commas to compare each of them in Insights.
 - **Balance** shows the bloodpoints the scoreboard reader sees in the game's menus. It misses what happens while the app is closed.
 - A session ends when you take a break of an hour. **Last session** at the top shows the latest one. You can turn on a message about it in **Settings**: it comes five minutes after you close the game, and needs scoreboard reading.
+
+## What perks and add-ons do
+
+Point at a perk, item, killer power, add-on or offering to read what it does. The text comes from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/). The app asks for one name at a time, when you point at it, and keeps the answer for a week in `%APPDATA%\bloodpoint-tracker\wiki.json`. Long texts are shortened, and quotes are left out.
+
+## On top of the game
+
+In **Settings** you can turn on a small window over a corner of the game, with today's bloodpoints, your goals and your last game. Clicks and keys go through it to the game. It shows while Dead by Daylight is open, also when you switch to another window. It needs scoreboard reading, and can't show over exclusive fullscreen.
 
 ## Importing without signing in to the app
 
@@ -77,6 +87,8 @@ The stats site forgets older games, so your computer has the only full copy. Tha
 You can also press **Export** at the bottom of the window to save a backup, and choose that file in **Import** to bring the games back, on this computer or another. Games you already have aren't counted twice. **Export** can also save a spreadsheet (CSV) with one line per game.
 
 ## Credits
+
+Descriptions of perks, items, powers, add-ons and offerings are by the contributors of the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/), under [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/), shortened by the app.
 
 Match details follow [DBD Detailed Match History](https://greasyfork.org/en/scripts/562996-dbd-detailed-match-history) by Snoggles (MIT), which also runs inside the app's stats window. This is an unofficial fan project, not affiliated with Behaviour Interactive.
 

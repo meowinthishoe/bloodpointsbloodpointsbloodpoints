@@ -105,8 +105,8 @@ test('games share their perks in memory, and the file stays the same', () => {
   }
 });
 
-test('the window gets what it lists, without add-ons and other players', () => {
+test('the window gets what it lists, without other players', () => {
   const [m] = JSON.parse(JSON.stringify(site([1, 100]).map(brief)));
-  assert.deepEqual(Object.keys(m), ['id', 'time', 'map', 'mapImage', 'custom', 'bloodpoints', 'kills', 'faced', 'me']);
-  assert.deepEqual(Object.keys(m.me), ['role', 'character', 'status', 'seconds', 'scores', 'perks', 'offering', 'outcome']);
+  assert.deepEqual(Object.keys(m), ['id', 'time', 'map', 'mapImage', 'custom', 'bloodpoints', 'kills', 'faced', 'against', 'me']);
+  assert.deepEqual(Object.keys(m.me), ['role', 'character', 'status', 'seconds', 'scores', 'perks', 'offering', 'power', 'addOns', 'outcome']);
 });

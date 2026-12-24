@@ -136,34 +136,64 @@
     offering: (m) => [m.me.offering || (m.source !== 'screen' && !m.approx ? { name: NO_OFFERING, image: null } : null)],
     perk: (m) => m.me.perks,
     faced: (m) => [m.faced],
+    power: (m) => [m.me.power],
+    addOn: (m) => m.me.addOns || [],
+    against: (m) => m.against || [],
+    note: (m) => tags(m.note),
+    weekday: (m) => [{ name: String(weekday(m.time)), image: null }],
+    block: (m) => [{ name: String(block(m.time)), image: null }],
   };
   const NO_OFFERING = 'No offering';
+  const NO_NOTE = 'No note';
   const isIn = (by, name) => (m) => GROUPS[by](m).some((it) => it?.name === name);
 
+  /** "2x event, With friends" is two tags. They compare without capitals, which `label` keeps. */
+  function tags(note) {
+    const all = (note || '').split(',').map((t) => t.trim()).filter(Boolean);
+    return all.length ? all.map((label) => ({ name: label.toLowerCase(), label, image: null })) : [{ name: NO_NOTE, image: null }];
+  }
+
+  const BLOCK = 3; // hours of the day that are counted together
+  const weekday = (t) => (new Date(t).getDay() + 6) % 7; // 0 is Monday
+  const block = (t) => Math.floor(new Date(t).getHours() / BLOCK);
+
+  /** Every weekday from Monday, each with its eight blocks of three hours: { weekday, block, matches, timed, perHour, average }. */
+  function week(matches, hours) {
+    const cells = Array.from({ length: 7 }, () => Array.from({ length: 24 / BLOCK }, () => []));
+    for (const m of matches) if (!m.custom) cells[weekday(m.time)][block(m.time)].push(m);
+    return cells.map((row, d) => row.map((list, b) => ({ weekday: d, block: b, ...summarise(list), ...rate(list, hours) })));
+  }
+
+  /** Bloodpoints per hour over the games in `hours`, and how many those are. */
+  function rate(list, hours) {
+    const timed = list.filter((m) => hours.has(m.id));
+    const sum = (value) => timed.reduce((total, m) => total + value(m), 0);
+    return { perHour: timed.length ? sum((m) => m.bloodpoints) / sum((m) => hours.get(m.id)) : null, timed: timed.length };
+  }
+
   /**
-   * Totals for each character, map, offering, perk or killer faced. `hours` comes
-   * from allHours; bloodpoints per hour use only the games that are in it.
+   * Totals for each of the things in GROUPS. `hours` comes from allHours;
+   * bloodpoints per hour use only the games that are in it.
    */
   function insights(matches, by, hours) {
     const groups = new Map();
     for (const m of matches) {
       if (m.custom) continue;
+      const seen = new Set(); // Two survivors can bring the same perk. That is still one game.
       for (const it of GROUPS[by](m)) {
-        if (!it?.name) continue;
+        if (!it?.name || seen.has(it.name)) continue;
+        seen.add(it.name);
         if (!groups.has(it.name)) groups.set(it.name, { item: it, list: [] });
         groups.get(it.name).list.push(m);
       }
     }
     return [...groups].map(([name, { item, list }]) => {
-      const timed = list.filter((m) => hours.has(m.id));
       const roles = new Set(list.map((m) => m.me.role));
-      const sum = (value) => timed.reduce((total, m) => total + value(m), 0);
       return {
         name, item,
         role: by === 'faced' ? 'killer' : roles.size === 1 ? [...roles][0] : null,
         ...summarise(list), ...results(list),
-        perHour: timed.length ? sum((m) => m.bloodpoints) / sum((m) => hours.get(m.id)) : null,
-        timed: timed.length,
+        ...rate(list, hours),
       };
     });
   }
@@ -187,23 +217,57 @@
   /* ---------- goals ---------- */
   const USUAL = 20; // games that make up your usual pace
 
-  /** Progress on each goal that is set. `games` is about how many are left at your usual average, or null. */
-  function goalProgress(matches, goals, now) {
-    const usual = matches.filter((m) => !m.custom && Number.isFinite(m.bloodpoints)).slice(0, USUAL);
+  /** About how many games it takes to earn `amount` at your usual average, or null. */
+  function gamesFor(matches, amount) {
+    const usual = [];
+    for (const m of matches) {
+      if (usual.length === USUAL) break;
+      if (!m.custom && Number.isFinite(m.bloodpoints)) usual.push(m);
+    }
     const pace = summarise(usual).average;
+    return amount > 0 && pace ? Math.ceil(amount / pace) : null;
+  }
+
+  /**
+   * How a goal with a last day is going. `perDay` is what each day from today on
+   * has to bring in, today's games included, so it stays the same during a day.
+   * `ahead` compares with earning evenly up to the end of the last day. The plan
+   * counts until today began, so nobody is behind for not having played yet.
+   */
+  function deadline({ since, by }, { target, done, left }, today, now) {
+    const [y, m, d] = by.split('-').map(Number);
+    const end = new Date(y, m - 1, d + 1).getTime();
+    if (now >= end) return { by: end - 1, days: 0, perDay: null, today, ahead: null };
+    // Rounded, because days with a clock change are an hour off.
+    const days = Math.round((end - periodStart(now, 'day').getTime()) / 86400000);
+    const planned = target * Math.max(0, (periodStart(now, 'day').getTime() - since) / (end - since));
+    return { by: end - 1, days, perDay: left ? Math.ceil((left + today) / days) : 0, today, ahead: done - planned };
+  }
+
+  /**
+   * Progress on each goal that is set. `games` is about how many are left at your
+   * usual average, or null. A goal with a last day has `deadline`.
+   */
+  function goalProgress(matches, goals, now) {
     const progress = (kind, target, test) => {
       const done = summarise(matches.filter(test)).total || 0;
       const left = Math.max(0, target - done);
-      return { kind, target, done, left, games: left && pace ? Math.ceil(left / pace) : null };
+      return { kind, target, done, left, games: gamesFor(matches, left) };
     };
     const inside = (period) => {
       const test = inPeriod(now, period);
       return (m) => test(m.time);
     };
+    const once = goals.once && progress('once', goals.once.amount, (m) => endOf(m) >= goals.once.since);
+    if (once && goals.once.by) {
+      const isToday = inside('day');
+      const today = summarise(matches.filter((m) => isToday(m) && endOf(m) >= goals.once.since)).total || 0;
+      once.deadline = deadline(goals.once, once, today, now);
+    }
     return [
       goals.day && progress('day', goals.day, inside('day')),
       goals.week && progress('week', goals.week, inside('week')),
-      goals.once && progress('once', goals.once.amount, (m) => endOf(m) >= goals.once.since),
+      once,
     ].filter(Boolean);
   }
 
@@ -278,7 +342,54 @@
     return { game: top(known, (m) => m.bloodpoints), day: top(groupBy(known, 'day'), (d) => d.total) };
   }
 
-  /** Totals per character played, most games first. Games without a known character are left out. */
+  /**
+   * Runs of games in a row, as { longest, now }, each a list of games, newest first.
+   * `test` gives null for a game that says nothing, such as one without a known
+   * result: that neither adds to a run nor ends it.
+   */
+  function runs(matches, test) {
+    let longest = [];
+    let now = null;
+    let run = [];
+    for (const m of matches) {
+      const good = m.custom ? null : test(m);
+      if (good === null) continue;
+      if (good) run.push(m);
+      if (run.length > longest.length) longest = run;
+      if (!good) {
+        now = now || run;
+        run = [];
+      }
+    }
+    return { longest, now: now || run };
+  }
+
+  /** Days in a row with a game, as { longest, now } of { count, start, end }. Today may still be empty. */
+  function dayRuns(matches, now) {
+    const days = groupBy(matches.filter((m) => !m.custom), 'day');
+    const all = [];
+    for (const { key, start } of days) {
+      const run = all[all.length - 1];
+      if (run && periodKey(periodStart(run.start, 'day', -1), 'day') === key) {
+        run.count += 1;
+        run.start = start;
+      } else all.push({ count: 1, start, end: start });
+    }
+    const none = { count: 0, start: null, end: null };
+    const alive = all[0] && all[0].end >= periodStart(now, 'day', -1).getTime();
+    return { longest: all.reduce((a, r) => (r.count > a.count ? r : a), none), now: alive ? all[0] : none };
+  }
+
+  /** Your streaks. `matches` must be newest first. */
+  function streaks(matches, now) {
+    return {
+      days: dayRuns(matches, now),
+      escapes: runs(matches, (m) => (m.me.outcome ? m.me.outcome === 'escaped' : null)),
+      kills: runs(matches, (m) => (Number.isFinite(m.kills) ? m.kills === 4 : null)),
+    };
+  }
+
+  /** Totals per character played, most games first, with the best game of each. Games without a known character are left out. */
   function byCharacter(matches) {
     const groups = new Map();
     for (const m of matches) {
@@ -287,12 +398,12 @@
       if (!groups.has(name)) groups.set(name, []);
       groups.get(name).push(m);
     }
-    return [...groups].map(([name, list]) => ({ name, role: list[0].me.role, character: list[0].me.character, ...summarise(list) }))
+    return [...groups].map(([name, list]) => ({ name, role: list[0].me.role, character: list[0].me.character, best: bests(list).game, ...summarise(list) }))
       .sort((a, b) => b.matches - a.matches || (b.total || 0) - (a.total || 0));
   }
 
   return {
-    periodStart, periodKey, inPeriod, summarise, split, groupBy, timeline, fullTimeline, bests, byCharacter, perHour,
-    allHours, results, insights, isIn, lastSession, goalProgress, search, balanceDays, recap,
+    NO_OFFERING, periodStart, periodKey, inPeriod, summarise, split, groupBy, timeline, fullTimeline, bests, byCharacter, perHour,
+    allHours, results, insights, isIn, week, lastSession, gamesFor, goalProgress, streaks, search, balanceDays, recap,
   };
 });

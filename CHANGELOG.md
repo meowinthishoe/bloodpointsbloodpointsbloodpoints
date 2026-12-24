@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.10.0
+- Point at a perk, item, killer power, add-on or offering to read what it does. The text comes from the Dead by Daylight Wiki (wiki.gg), and is kept on your computer for a week.
+- Insights can also compare items and killer powers, add-ons, your notes, the perks used against you, and the time you play. Time shows which weekday and hours give you the most bloodpoints per hour.
+- Notes with a comma count as several in Insights: "2x event, with friends" is in both rows.
+- New small window on top of the game with today's bloodpoints, your goals and your last game. Clicks go through it. Turn it on in Settings, where you can also pick the corner.
+- A goal to earn bloodpoints from now on can have a last day. It then shows how much you need per day and whether you're on track.
+- The Balance tab and the cap warning say about how many games are left until your bloodpoints are full.
+- The All tab shows your longest streaks of days played, escapes and 4-kill games, your most games in a day, and your best game with each character.
+
 ## 1.9.7
 - New button in the window of the stats site: Import statistics into Bloodpoint Tracker. It gets the numbers for the Stats tab from the page you have open.
 - Fixed: the Stats tab could say "the page sent no statistics" at every sync. When the site took more than 10 seconds, the app reloaded its Statistics page, which currently comes up blank that way. The app also kept waiting for game modes that the page has no button for.
