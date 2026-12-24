@@ -80,3 +80,21 @@ test('statistics are saved once for the day the site counted them', () => {
   assert.equal(one[day].survivor.games, 100);
   assert.equal(addToHistory(one, stats, 0), one);
 });
+
+test('all-time without the last 30 days is what it was before them', () => {
+  const period = (games, rate, more) => ({ global: { survivors: survivors(games, rate, { survivorLongestChaseTimeInSeconds: 60, avgTimesHooked: 2, ...more }), killers: { totalMatchesPlayed: games ? 5 : 0, avgKillRate: 0.5, totalKills: 10 } } });
+  const make = (all, month) => fromStatistics({ total: response(all, month), modes: [{ id: 'Regular', response: response(all, month) }] });
+  const stats = make(period(100, 0.4), { global: { survivors: survivors(20, 0.8, { survivorLongestChaseTimeInSeconds: 60, avgTimesHooked: 1 }) } });
+  const history = addToHistory({}, stats, 0);
+  const [before, now] = Object.keys(history).sort();
+  assert.equal(Math.round((new Date(now) - new Date(before)) / 86400000), 30);
+  const { survivor, killer } = history[before];
+  assert.deepEqual([survivor.games, survivor.escapes, survivor.bloodpoints, survivor.longestChase], [80, 24, 8000, null]);
+  assert.deepEqual([survivor.rate.toFixed(6), survivor.hookedAverage], ['0.300000', 2.25]);
+  assert.deepEqual([killer.games, killer.kills, killer.rate], [5, 10, 0.5]); // not played in those 30 days
+  assert.equal(addToHistory(history, stats, 0), history);
+  // What was saved on the day itself is better.
+  assert.equal(addToHistory({ [before]: history[now] }, stats, 0)[before], history[now]);
+  // Everything was played in the last 30 days, or the site gives no such numbers.
+  for (const month of [period(100, 0.4), {}]) assert.deepEqual(Object.keys(addToHistory({}, make(period(100, 0.4), month), 0)), [now]);
+});

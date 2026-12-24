@@ -1,20 +1,22 @@
 'use strict';
-// Shrinks the stats site's pictures before the window gets them. A picture
+// Shrinks the pictures of the stats site and the wiki before the window gets them. A picture
 // takes memory for its full size however small it is shown, and with dozens of
 // characters, perks and maps on a page that was most of what the app used.
 const { nativeImage, net, protocol } = require('electron');
 
 const SCHEME = 'picture';
-const SITE = 'https://assets.live.bhvraccount.com';
+// By the start of the name in the address.
+const SITES = { site: 'https://assets.live.bhvraccount.com', wiki: 'https://deadbydaylight.wiki.gg/images' };
 // The most pixels across, by the name in the address. The 2x ones are for
 // screens set to more than 100%. ui.css shows none of them larger than this.
 const WIDTHS = { 'small-1x': 64, 'small-2x': 128, 'medium-1x': 200, 'medium-2x': 400 };
 
-/** Where a `picture://small-1x/path/on/the/site.png` address comes from, and how wide it may be. Null when it isn't one. */
+/** Where a `picture://site-small-1x/path/on/the/site.png` address comes from, and how wide it may be. Null when it isn't one. */
 function source(address) {
   const { host, pathname, search } = new URL(address);
-  if (!Object.hasOwn(WIDTHS, host)) return null;
-  return { url: SITE + pathname + search, width: WIDTHS[host] };
+  const [, from, size] = host.match(/^(\w+)-(.+)$/) || [];
+  if (!Object.hasOwn(SITES, from) || !Object.hasOwn(WIDTHS, size)) return null;
+  return { url: SITES[from] + pathname + search, width: WIDTHS[size] };
 }
 
 /** `bytes` as a smaller PNG, or as they are when that isn't needed or possible. */

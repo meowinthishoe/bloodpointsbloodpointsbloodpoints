@@ -136,26 +136,51 @@ function sameName(name, titles) {
   return best && best.off <= most ? best.title : null;
 }
 
-/** The address of the wiki's table with every perk. */
-const TABLE = `${API}?${new URLSearchParams({ action: 'query', prop: 'revisions', rvprop: 'content', rvslots: 'main', titles: 'Module:Datatable/Loadout', format: 'json', formatversion: '2' })}`;
+const PERKS = 'Module:Datatable/Loadout';
+const ICONS = 'Module:Datatable/Icons';
+const IMAGES = 'https://deadbydaylight.wiki.gg/images/';
+/** The address of the wiki's tables with every perk and with its pictures. */
+const TABLE = `${API}?${new URLSearchParams({ action: 'query', prop: 'revisions', rvprop: 'content', rvslots: 'main', titles: `${PERKS}|${ICONS}`, format: 'json', formatversion: '2' })}`;
 const FEWEST = 50; // perks per role; with fewer, the table must have changed its format
 
+const tableIn = (answer, title) => answer?.query?.pages?.find((p) => p.title === title)?.revisions?.[0]?.slots?.main?.content;
+const unescaped = (text) => text.replace(/\\(.)/g, '$1');
+
+/** A function that gives the address of a perk's picture by its name, or null. */
+function iconsInTable(answer) {
+  const files = new Map(); // a file, or for a perk with the picture of another one that perk's name
+  for (const line of (tableIn(answer, ICONS) || '').split('\n')) {
+    const [, name, file, other] = line.match(/^\s*\["((?:[^"\\]|\\.)+)"\]\s*=\s*(?:\{\s*iconFile\s*=\s*"([^"]+)"|"((?:[^"\\]|\\.)+)")/) || [];
+    if (name) files.set(unescaped(name), file ? { file } : { other: unescaped(other) });
+  }
+  return (name) => {
+    let found = files.get(name);
+    for (let i = 0; found?.other && i < 5; i += 1) found = files.get(found.other);
+    return found?.file ? IMAGES + encodeURIComponent((found.file[0].toUpperCase() + found.file.slice(1)).replace(/ /g, '_')) : null;
+  };
+}
+
 /**
- * Every perk in the table: [{ name, role }]. A perk that got another name is
- * also there by its old one, but without a number. Unused ones say so.
+ * Every perk in the table: [{ name, role, former, icon }]. A perk that got another
+ * name (`former` is the old one) is also there by its old one, which is left out.
+ * Unused ones say so.
  */
 function perksInTable(answer) {
-  const table = answer?.query?.pages?.[0]?.revisions?.[0]?.slots?.main?.content;
+  const table = tableIn(answer, PERKS);
   if (typeof table !== 'string') throw new Error('the wiki answered in a format this version does not understand');
   const from = table.search(/^p\.perks\s*=\s*\{/m);
   const to = table.indexOf('\np.', from + 1);
-  const perks = [];
+  const iconOf = iconsInTable(answer);
+  const all = [];
   for (const line of table.slice(from, to < 0 ? undefined : to).split('\n')) {
     const [, name, fields] = line.match(/^\s*\["((?:[^"\\]|\\.)+)"\]\s*=\s*\{(.*)/) || [];
     const role = fields?.match(/\bcharType\s*=\s*['"]([SK])['"]/)?.[1];
     if (!role || !/\bid\s*=\s*\d/.test(fields) || /\b(unused|retired)\s*=\s*true/.test(fields)) continue;
-    perks.push({ name: name.replace(/\\(.)/g, '$1'), role: role === 'K' ? 'killer' : 'survivor' });
+    const former = fields.match(/\bformerName\s*=\s*"((?:[^"\\]|\\.)+)"/)?.[1];
+    all.push({ name: unescaped(name), role: role === 'K' ? 'killer' : 'survivor', former: former ? unescaped(former) : null, icon: iconOf(unescaped(name)) });
   }
+  const old = new Set(all.map((p) => p.former));
+  const perks = all.filter((p) => !old.has(p.name));
   for (const role of ['survivor', 'killer']) {
     if (from < 0 || perks.filter((p) => p.role === role).length < FEWEST) throw new Error('the wiki\'s list of perks changed');
   }
@@ -169,6 +194,9 @@ function fromAnswer(answer) {
   const [found] = html.split('<div class="answer">').slice(1).map(toBlocks).filter((b) => b.length);
   return found ? trim(found) : null;
 }
+
+/** The other perk, when all that a description says is "Identical to One-Track Mind.", else null. */
+const twinOf = (found) => (found?.blocks.length === 1 && found.blocks[0].parts.map((p) => p.text).join('').match(/^Identical to (.+)\.$/)?.[1]) || null;
 
 /**
  * `fetch` gets an address, `cache` is a store with { texts, perks }. The answer
@@ -186,6 +214,8 @@ function createWiki({ fetch, cache, now = Date.now }) {
 
   async function ask(key, kind, plain) {
     let found = fromAnswer(await get(addressFor(kind, plain)));
+    const twin = askable(kind, twinOf(found));
+    if (twin) found = fromAnswer(await get(addressFor(kind, twin))) || found;
     if (!found) {
       const titles = (await get(searchFor(plain)))?.[1];
       const title = askable(kind, sameName(plain, Array.isArray(titles) ? titles.filter((t) => typeof t === 'string') : []));
@@ -196,10 +226,11 @@ function createWiki({ fetch, cache, now = Date.now }) {
     return saved;
   }
 
-  /** Every perk in the game as [{ name, role }], or null when the wiki can't tell. */
+  /** Every perk in the game as perksInTable gives them, or null when the wiki can't tell. */
   async function perks() {
     const old = cache.get().perks;
-    if (old && now() - old.time < KEEP) return old.list;
+    // Until 1.11.0 the list was kept without pictures.
+    if (old && now() - old.time < KEEP && old.list[0]?.icon !== undefined) return old.list;
     try {
       const list = perksInTable(await get(TABLE));
       cache.update({ perks: { time: now(), list } });
@@ -215,7 +246,8 @@ function createWiki({ fetch, cache, now = Date.now }) {
     const key = `${kind}:${plain}`;
     const { texts } = cache.get();
     const old = Object.hasOwn(texts, key) ? texts[key] : null;
-    if (old && now() - old.time < (old.found ? KEEP : KEEP_NONE)) return answer(old);
+    // 1.11.0 kept the name of a twin in place of its text.
+    if (old && !twinOf(old.found) && now() - old.time < (old.found ? KEEP : KEEP_NONE)) return answer(old);
     if (!asking.has(key)) asking.set(key, ask(key, kind, plain).finally(() => asking.delete(key)));
     try {
       return answer(await asking.get(key));
@@ -229,16 +261,18 @@ function createWiki({ fetch, cache, now = Date.now }) {
 
 /**
  * The wiki's perks as the stats site calls them, with its pictures. `known` are
- * the perks the site ever sent: [{ name, role, image }]. Without the wiki's
- * list, those are all there is.
+ * the perks the site ever sent: [{ name, role, image }]. One the site never sent
+ * gets the wiki's picture, which is also in `spare` for when the site's doesn't
+ * load. Without the wiki's list, the known ones are all there is.
  */
 function withPictures(list, known) {
   const byBare = new Map(known.map((p) => [bare(p.name), p]));
   if (!list) return [...byBare.values()];
   const names = [...byBare.values()].map((p) => p.name);
-  return list.map(({ name, role }) => {
-    const found = byBare.get(bare(name)) || byBare.get(bare(sameName(name, names) || ''));
-    return found?.role === role ? { ...found } : { name, role, image: null };
+  const find = (name) => byBare.get(bare(name)) || byBare.get(bare(sameName(name, names) || ''));
+  return list.map(({ name, role, former = null, icon: spare = null }) => {
+    const found = [name, former].map((n) => n && find(n)).find((p) => p?.role === role);
+    return { name: found?.name || name, role, image: found?.image || spare, spare, former };
   });
 }
 

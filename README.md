@@ -43,7 +43,7 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 - The site counts them once a day. The app gets them during a sync, at most every six hours.
 - To get them yourself, press **Match history site** and then **Import statistics into Bloodpoint Tracker** in that window.
 - The rate for **saved games** beside them is worked out from the games in the app. A disconnect doesn't count as an escape. The two differ when the app has only some of your games.
-- The site only gives its latest numbers, so the app saves them each day to show them **over time**. The line starts on the day you got version 1.11.0. It is part of the backup.
+- The site only gives its latest numbers, so the app saves them each day to show them **over time**. The line starts 30 days before the first day it saved: that is all-time without the last 30 days. Only the longest chase starts on that first day itself. It is part of the backup.
 - **Best survivor** and **Usual place** compare the four scores on the scoreboard, without offerings and bonuses. They need the full details of a game from the stats site.
 - After linking a platform, it can take a day before the site has statistics for you.
 
@@ -55,7 +55,7 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 - The **All** tab shows your streaks. A game without a known result neither adds to a streak nor ends it.
 - **Milestones** in the All tab are at 100, 250, 500, 1,000, 2,500 games and so on, in total and per character, and at 1, 2.5, 5, 10 million bloodpoints and so on. They use the numbers of the stats site where those go back further than the saved games.
 - **Compare** sets two periods side by side. For this week and this month, the one before it stops at the same day and time.
-- **Random build** picks from every perk in the game. Press **I'll play this** to see how the games go in which you used those four perks. A perk nobody had in your saved games has no picture yet.
+- **Random build** picks from every perk in the game. Press **I'll play this** to see how the games go in which you used those four perks.
 - **Goals**, **Compare**, **Random build** and **Recap picture** are at the bottom of the window. The picture is made on your computer and only goes where you paste or save it.
 - Open a game to give it a **note**. The search box in the Game tab finds notes too. Separate several with commas to compare each of them in Insights. The button beside it puts the note on every game of that session.
 - **Balance** shows the bloodpoints the scoreboard reader sees in the game's menus. It misses what happens while the app is closed.
@@ -63,7 +63,7 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 
 ## What perks and add-ons do
 
-Point at a perk, item, killer power, add-on or offering to read what it does. The text comes from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/). The app asks for one name at a time, when you point at it, and keeps the answer for a week in `%APPDATA%\bloodpoint-tracker\wiki.json`. **Random build** gets its list of perks there too. Long texts are shortened, and quotes are left out.
+Point at a perk, item, killer power, add-on or offering to read what it does. The text comes from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/). The app asks for one name at a time, when you point at it, and keeps the answer for a week in `%APPDATA%\bloodpoint-tracker\wiki.json`. **Random build** gets its list of perks there too, and a perk without a picture on the stats site gets the one of the wiki. Long texts are shortened, and quotes are left out.
 
 ## On top of the game
 

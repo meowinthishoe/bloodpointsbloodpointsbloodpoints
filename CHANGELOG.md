@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.1
+- Every perk has a picture now, also one that nobody had in your saved games. Those come from the Dead by Daylight Wiki (wiki.gg).
+- Random build no longer offers three perks twice under two names, such as Friends 'til the End, which is identical to One-Track Mind.
+- Pointing at a perk with two names shows what it does, not just which perk it is identical to.
+- The line over time in the Stats tab is there straight away: it starts with your numbers from 30 days ago, which follow from what the stats site counts for all time and for the last 30 days.
+
 ## 1.11.0
 - How many games are left, for a goal or until your bloodpoints are full, now goes by your last 5 games instead of 20. So it follows quickly when an event starts or ends. The warning also says how much those games paid.
 - Insights compares whole builds: the four perks you used together.

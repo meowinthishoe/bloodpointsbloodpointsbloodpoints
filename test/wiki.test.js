@@ -48,7 +48,7 @@ function setUp() {
       const q = new URL(address).searchParams;
       state.asked.push(q.get('action'));
       const body = q.get('action') === 'opensearch' ? [q.get('search'), ['Ranger Med-Kit']]
-        : answer(/1=(Lithe|Ranger Med-Kit)\}/.test(q.get('text')) ? PERK : ERROR);
+        : /1=Old Lithe\}/.test(q.get('text')) ? answer('Identical to <b>Lithe</b>.') : answer(/1=(Lithe|Ranger Med-Kit)\}/.test(q.get('text')) ? PERK : ERROR);
       return { ok: true, json: async () => body };
     },
   });
@@ -77,6 +77,13 @@ test('a name the wiki spells differently is found, an unknown one is not', async
   assert.equal((await describe('perk', 'Something else')).status, 'none');
 });
 
+test('a perk that is only called identical to another gets the text of that one', async () => {
+  const { describe, state } = setUp();
+  assert.deepEqual((await describe('perk', 'Old Lithe')).blocks, (await describe('perk', 'Lithe')).blocks);
+  await describe('perk', 'Old Lithe');
+  assert.deepEqual(state.asked, ['parse', 'parse', 'parse']);
+});
+
 test('names that could be read as wiki code are never sent', async () => {
   const { describe, state } = setUp();
   for (const [kind, name] of [['perk', 'Lithe}}{{x'], ['perk', 'a|b'], ['perk', '<b>'], ['perk', ''], ['perk', null], ['constructor', 'Lithe']]) {
@@ -85,8 +92,9 @@ test('names that could be read as wiki code are never sent', async () => {
   assert.deepEqual(state.asked, []);
 });
 
+const ICONS = ['p.icons = {', '    ["Perk K0"] =    {iconFile = "IconPerks perkZero.png", paddingLeft = "4px"},', '    ["New Name"] =   "Old Name",', '    ["Old Name"] =   {iconFile = "iconPerks old&Name.png"},', '    ["Loop"] = "Loop",', '}'].join('\n');
 /** A table as the wiki has it, with `more` lines. */
-const table = (more, n = 60) => ({ query: { pages: [{ revisions: [{ slots: { main: { content: [
+const table = (more, n = 60) => ({ query: { pages: [{ title: 'Module:Datatable/Icons', revisions: [{ slots: { main: { content: ICONS } } }] }, { title: 'Module:Datatable/Loadout', revisions: [{ slots: { main: { content: [
   'p.addons = {', '    ["Not a Perk"] = {id = 1, charType = \'S\'},', '}', '', 'p.perks = {',
   ...['S', 'K'].flatMap((r) => [...Array(n)].map((_, i) => `    ["Perk ${r}${i}"]   = {id = ${i}, units = {1}, charType = '${r}', level = 30},`)), ...more, '}', 'p.perksCount = #p.perks', 'p.powers = {', '    ["Bear Trap"] = {id = 1, charType = \'K\'},', '}',
 ].join('\n') } } }] }] } });
@@ -94,14 +102,34 @@ const table = (more, n = 60) => ({ query: { pages: [{ revisions: [{ slots: { mai
 test('the list of perks leaves out old names and unused perks', () => {
   const list = perksInTable(table(['    ["Hex: \\"Quoted\\""] = {id = 9, charType = \'K\'},', '    ["Decisive Strike"] = {charType = \'S\', character = 6},', '    ["In the Dark"] = {id = 2, charType = \'K\', unused = true},']));
   assert.equal(list.length, 121);
-  assert.deepEqual(list[120], { name: 'Hex: "Quoted"', role: 'killer' });
+  assert.deepEqual(list[120], { name: 'Hex: "Quoted"', role: 'killer', former: null, icon: null });
   assert.throws(() => perksInTable(table([], 3)), /changed/);
   assert.throws(() => perksInTable({}), /format/);
+});
+
+test('a renamed perk is there once, and perks have the wiki\'s pictures', () => {
+  const list = perksInTable(table(['    ["Old Name"] = {id = 260, charType = \'K\', character = 34},', '    ["New Name"] = {id = 349, formerCharacter = 34, charType = \'K\', formerName = "Old Name", tags = {"Auras"}},', '    ["Loop"] = {id = 350, charType = \'K\'},']));
+  assert.equal(list.length, 122);
+  assert.deepEqual(list[120], { name: 'New Name', role: 'killer', former: 'Old Name', icon: 'https://deadbydaylight.wiki.gg/images/IconPerks_old%26Name.png' });
+  assert.equal(list.find((p) => p.name === 'Perk K0').icon, 'https://deadbydaylight.wiki.gg/images/IconPerks_perkZero.png');
+  assert.equal(list[121].icon, null);
+  const [byOld] = withPictures([list[120]], [{ name: 'Old Name', role: 'killer', image: 'old.png' }]);
+  assert.deepEqual([byOld.name, byOld.image, byOld.spare], ['Old Name', 'old.png', list[120].icon]);
+  assert.deepEqual(withPictures([list[120]], [])[0], { name: 'New Name', role: 'killer', image: list[120].icon, spare: list[120].icon, former: 'Old Name' });
+});
+
+test('a list from before there were pictures is asked for again', async () => {
+  let saved = { texts: {}, perks: { time: 0, list: [{ name: 'Lithe', role: 'survivor' }] } };
+  let asked = 0;
+  const { perks } = createWiki({ now: () => 1, cache: { get: () => saved, update: (next) => { saved = { ...saved, ...next }; } }, fetch: async () => { asked += 1; return { ok: true, json: async () => table([]) }; } });
+  assert.equal((await perks()).length, 120);
+  await perks();
+  assert.equal(asked, 1);
 });
 
 test('perks get the name and picture of the stats site', () => {
   const known = [{ name: 'Barbecue & Chili', role: 'killer', image: 'bbq.png' }, { name: 'Déjà Vu', role: 'survivor', image: 'dv.png' }];
   const list = [{ name: 'Barbecue & Chilli', role: 'killer' }, { name: 'Deja Vu', role: 'survivor' }, { name: 'Lithe', role: 'survivor' }];
-  assert.deepEqual(withPictures(list, known), [...known, { name: 'Lithe', role: 'survivor', image: null }]);
+  assert.deepEqual(withPictures(list, known).map(({ name, role, image }) => ({ name, role, image })), [...known, { name: 'Lithe', role: 'survivor', image: null }]);
   assert.deepEqual(withPictures(null, known), known);
 });

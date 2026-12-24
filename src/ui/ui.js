@@ -99,20 +99,44 @@ function glyph(name) {
 
 /* ---------- pictures ---------- */
 const PICTURES = 'https://assets.live.bhvraccount.com/';
+const WIKI_PICTURES = 'https://deadbydaylight.wiki.gg/images/';
 const address = (path) => (!path ? null : path.startsWith('https') ? path : PICTURES + path);
 /**
- * A picture from the stats site. It disappears quietly when it can't load.
+ * A picture from the stats site, or when there is none or it can't load the one
+ * that `spare` finds. Without either it disappears quietly.
  * `size` is 'small' up to 64 pixels across, 'medium' up to 200, or 'full':
  * a picture takes memory for its whole size, however small it is shown.
  */
-function picture(path, size, alt = '') {
-  if (!path) return null;
-  const img = el('img', { alt, loading: 'lazy', onerror: () => img.remove() });
-  const url = address(path);
-  // See pictures.js.
-  img.src = size === 'full' ? url : url.replace(PICTURES, `picture://${size}-${devicePixelRatio > 1 ? 2 : 1}x/`);
+function picture(path, size, alt = '', spare = null) {
+  if (!path && !spare) return null;
+  const load = (from) => {
+    const url = address(from);
+    const small = `${size}-${devicePixelRatio > 1 ? 2 : 1}x/`; // See pictures.js.
+    img.src = size === 'full' ? url : url.replace(PICTURES, `picture://site-${small}`).replace(WIKI_PICTURES, `picture://wiki-${small}`);
+  };
+  const other = async () => {
+    const found = await spare?.();
+    spare = null; // only once
+    if (found && found !== path) load(found);
+    else img.remove();
+  };
+  const img = el('img', { alt, loading: 'lazy', onerror: other });
+  if (path) load(path);
+  else other();
   return img;
 }
+
+let everyPerk = null;
+/** Every perk in the game, asked for once: a promise of [{ name, role, image, spare, former }], empty when it can't be loaded. */
+function allPerks() {
+  everyPerk ||= tracker.perks().catch(() => []).then((list) => {
+    if (!list.length) everyPerk = null;
+    return list;
+  });
+  return everyPerk;
+}
+/** A perk's picture. The wiki helps out where the stats site has none. */
+const perkPicture = (p, size) => picture(p.image, size, '', p.name ? async () => (await allPerks()).find((o) => o.name === p.name || o.former === p.name)?.spare : null);
 /** Marks an element so that pointing at it tells what the thing does. `kind` is the icon's. */
 function explained(node, kind, name) {
   if (!name) return node;
@@ -120,7 +144,7 @@ function explained(node, kind, name) {
   node.dataset.name = name;
   return node;
 }
-const icon = (kind) => (it) => explained(el('span', { className: `icon ${kind}`, role: 'img', ariaLabel: it.name || '' }, picture(it.image, 'small')), kind, it.name);
+const icon = (kind) => (it) => explained(el('span', { className: `icon ${kind}`, role: 'img', ariaLabel: it.name || '' }, kind === 'perk' ? perkPicture(it, 'small') : picture(it.image, 'small')), kind, it.name);
 const portrait = (character, role, title = '') => el('span', { className: `portrait ${role || ''}`, title }, picture(character?.image, 'small'));
 
 /** Four small meters, one per score category. */
@@ -720,9 +744,12 @@ function renderTrend() {
   const known = saved_.map(({ day, totals }) => ({ start: new Date(`${day}T00:00`).getTime(), value: totals[name] })).filter((p) => Number.isFinite(p.value)).map((p) => ({ ...p, value: p.value * factor }));
   const [first, last] = [known[0], known[known.length - 1]];
   const short = (t) => date(t, { month: 'short', day: 'numeric', year: 'numeric' });
+  const unit = name === 'rate' ? '%' : '';
+  const exact = new Intl.NumberFormat(undefined, { maximumFractionDigits: name === 'rate' ? 2 : 1 });
+  const write = (v) => (name === 'longestChase' ? duration(v) : exact.format(v) + unit);
   $('trend-chart').hidden = known.length < 2;
   if (known.length < 2) {
-    $('trend-text').textContent = `First saved for ${short(first.start)}. A line shows up here once the stats site has counted again, which it does once a day.`;
+    $('trend-text').textContent = `${write(first.value)} on ${short(first.start)}. This is the first day the app has, so there is nothing to compare it with yet. The stats site counts again once a day, and then a line shows up here.`;
     return;
   }
 
@@ -731,10 +758,7 @@ function renderTrend() {
   const from = Math.floor(low / step) * step;
   const to = Math.max(from + step, Math.ceil(high / step) * step);
   const digits = Math.min(4, Math.max(0, -Math.floor(Math.log10(step) + 1e-9)));
-  const unit = name === 'rate' ? '%' : '';
-  const exact = new Intl.NumberFormat(undefined, { maximumFractionDigits: name === 'rate' ? 2 : 1 });
   const axis = new Intl.NumberFormat(undefined, to >= 1e6 ? { notation: 'compact', maximumSignificantDigits: 5 } : { minimumFractionDigits: digits, maximumFractionDigits: digits });
-  const write = (v) => (name === 'longestChase' ? duration(v) : exact.format(v) + unit);
   const change = last.value - first.value;
   const by = name === 'rate' ? `${exact.format(Math.abs(change))} points` : write(Math.abs(change));
   $('trend-text').textContent = `${write(last.value)} on ${short(last.start)}, ${change ? `${by} ${change > 0 ? 'up' : 'down'} from` : 'the same as on'} ${short(first.start)}. All game modes, counted by the stats site.`;
@@ -1422,7 +1446,7 @@ function renderRandom() {
   $('random-text').textContent = !perks ? 'Getting the perks…' : `From ${whole.format(perks.filter((p) => p.role === randomRole).length)} ${randomRole} perks`;
   $('random-perks').replaceChildren(...build.map((p, i) => explained(el('button', {
     id: `random-${i}`, onclick: () => { build = build.with(i, pickFrom(pool()) || p); renderRandom(); },
-  }, el('span', { className: 'icon perk' }, picture(p.image, 'medium')), p.name), 'perk', p.name)));
+  }, el('span', { className: 'icon perk' }, perkPicture(p, 'medium')), p.name), 'perk', p.name)));
   const isUsed = state.builds.some((b) => b.role === randomRole && Stats.buildKey(b.perks.map((p) => p.name)) === Stats.buildKey(build.map((p) => p.name)));
   $('random-use').disabled = build.length < 4 || isUsed;
   $('random-use').textContent = isUsed ? 'Added below' : 'I\'ll play this';
@@ -1451,7 +1475,7 @@ $('show-random').addEventListener('click', async () => {
   renderRandom();
   $('random-dialog').showModal();
   if (perks) return;
-  const all = await tracker.perks().catch(() => []);
+  const all = await allPerks();
   if (['survivor', 'killer'].every((r) => all.filter((p) => p.role === r).length < 4)) {
     $('random-text').textContent = 'The list of perks could not be loaded. Try again later.';
     return;

@@ -170,17 +170,51 @@ function fromStatistics({ total, modes }) {
 }
 
 /* ---------- over time ---------- */
+const MONTH = 30 * 24 * 60 * 60 * 1000;
+
+/** One role's all-time totals without those of the last 30 days. Null when there were none yet, or when they don't fit together. */
+function without(all, month) {
+  const games = all.games - month.games;
+  if (all.games === null || month.games === null || games <= 0) return null;
+  const totals = Object.fromEntries(Object.keys(all).map((key) => {
+    if (all[key] === null || key === 'longestChase') return [key, null]; // It doesn't say when the longest was.
+    if (!month.games) return [key, all[key]];
+    if (month[key] === null) return [key, null];
+    if (!PER_GAME.includes(key)) return [key, all[key] - month[key]];
+    const value = Math.max(0, (all[key] * all.games - month[key] * month.games) / games); // The site's rounding can take it just below 0.
+    return [key, key === 'rate' ? Math.min(1, value) : value];
+  }));
+  return Object.values(totals).some((v) => v < 0) ? null : totals;
+}
+
+/** The all-time totals of 30 days before the site counted, or null when it doesn't tell enough. */
+function monthAgo({ modes: [{ all, month }], games }) {
+  if (!month.survivor && !month.killer) return null;
+  const before = (role) => {
+    if (!all[role]) return null;
+    if (month[role]) return without(all[role].totals, month[role].totals);
+    return games.month[role] ? null : { ...all[role].totals, longestChase: null }; // not played since
+  };
+  const [survivor, killer] = ['survivor', 'killer'].map(before);
+  return survivor || killer ? { survivor, killer } : null;
+}
+
 /**
  * Adds the all-time totals to `history`, which has them by day, such as
  * { '2026-12-24': { survivor: {…}, killer: {…} } }. The site only gives its
- * latest numbers, so this is the only place that has the earlier ones.
+ * latest numbers, so this is the only place that has the earlier ones. All-time
+ * without the last 30 days is what it was 30 days ago, so that day is added too.
  */
 function addToHistory(history, stats, now) {
   const { survivor, killer } = stats.modes[0].all;
   const day = periodKey(stats.updated || now, 'day');
   const next = { survivor: survivor?.totals || null, killer: killer?.totals || null };
-  if ((!survivor && !killer) || JSON.stringify(history[day]) === JSON.stringify(next)) return history;
-  return { ...history, [day]: next };
+  if (!survivor && !killer) return history;
+  const before = monthAgo(stats);
+  const dayBefore = periodKey((stats.updated || now) - MONTH, 'day');
+  const isNew = before && !Object.hasOwn(history, dayBefore); // What the site said on the day itself stays.
+  if (!isNew && JSON.stringify(history[day]) === JSON.stringify(next)) return history;
+  return { ...history, ...(isNew ? { [dayBefore]: before } : {}), [day]: next };
 }
 
 const isDay = (key) => /^\d{4}-\d{2}-\d{2}$/.test(key);

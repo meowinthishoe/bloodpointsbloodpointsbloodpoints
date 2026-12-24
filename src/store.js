@@ -15,7 +15,7 @@ const BALANCES = { version: 1, balances: [] };
 const SITE_STATS = { version: 2, read: null, complete: true, stats: null, history: {} };
 
 // Descriptions from the wiki, as wiki.js makes them, by "perk:Lithe" and the like.
-// `perks` is every perk in the game: { time, list: [{ name, role }] }.
+// `perks` is every perk in the game: { time, list: [{ name, role, former, icon }] }.
 const WIKI = { version: 1, texts: {}, perks: null };
 
 /** Keeps `empty`'s fields in a file. */
