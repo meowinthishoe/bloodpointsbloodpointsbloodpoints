@@ -36,6 +36,14 @@ test('seeing the same scoreboard again is one game, the next match is another', 
   assert.deepEqual(play([[0, null, 1000], [600, 20000, 41000], [900, 20000, 41000], [1500, 25000, 91000]]), [[20000, 40000], [25000, 50000]]);
 });
 
+test('what the match before paid is not taken for this one while the new balance is still unread', () => {
+  // The balance shows from the first scoreboard until the second match starts.
+  const lobby = Array.from({ length: 5 }, (_, i) => [630 + i * 30, null, 130000]);
+  const steps = [[0, null, 100000], [600, 25000, 130000], ...lobby, [1500, 20000, null]];
+  assert.deepEqual(play(steps), [[25000, 30000], [20000, null]]);
+  assert.deepEqual(play([...steps, [1510, null, 155000]]), [[25000, 30000], [20000, 25000]]);
+});
+
 test('a number seen on one screen only is ignored', () => {
   const seen = [];
   const p = createPayout((g) => seen.push(g));

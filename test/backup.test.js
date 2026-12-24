@@ -75,7 +75,10 @@ test('the spreadsheet has one line per game and keeps unknown values empty', () 
   assert.equal(lines.length, 4);
   assert.match(lines[0], /^\ufeffTime,Role,Character,Map,/);
   assert.match(lines[1], /,survivor,Meg Thomas,"Coal Tower, ""Autohaven""",,,600,0,/);
-  assert.match(lines[2], /,100,600,0,0,0,0,no,stats site,$/);
+  assert.match(lines[2], /,100,600,0,0,0,0,no,stats site,,,,Dead Hard,,,$/);
+  const nurse = { playerRole: 'VE_Slasher', characterName: { name: 'The Nurse' } };
+  const [faced] = fromResponse([{ ...raw(1, 100), opponentStat: [nurse] }]);
+  assert.match(toCsv([faced]).split('\r\n')[1], /,stats site,,The Nurse,,Dead Hard,,,$/);
 });
 
 test('a sync with nothing new leaves the saved list as it is', () => {

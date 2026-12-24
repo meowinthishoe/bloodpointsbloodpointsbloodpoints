@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createBackups, latestBackup, outdated, saveBackup } = require('../src/backup');
 const { addBalance, mergeBalances } = require('../src/balance');
-const { addScreenGame, brief, fromResponse, merge, noteLatest, restore, setNote } = require('../src/matches');
+const { addScreenGame, brief, fromResponse, merge, noteLatest, removeGame, restore, setNote } = require('../src/matches');
 const { parseImport } = require('../src/import');
 const { toBackup } = require('../src/export');
 const { createPayout } = require('../src/payout');
@@ -174,3 +174,39 @@ test('the hotkey\'s note goes on the session that is going on, and on games it d
   assert.deepEqual(notes(noteLatest(read(list, 420), 'x', 400 * MIN)), ['x', 'With Friends, cake', '', '']);
   assert.equal(noteLatest([], 'x', 0).length, 0);
 });
+
+test('only a game that the stats site would not bring back can be removed', () => {
+  const [read] = addScreenGame([], { time: START * 1000, score: 20000, killer: false, paid: null });
+  const pasted = { ...read, id: '~1', source: undefined, approx: true };
+  const [synced] = site(5);
+  const all = [synced, read, pasted];
+  assert.deepEqual(removeGame(all, read.id), [synced, pasted]);
+  assert.deepEqual(removeGame(all, pasted.id), [synced, read]);
+  assert.equal(removeGame(all, synced.id), all);
+  assert.equal(removeGame(all, 'unknown'), all);
+});
+
+test('saving waits for a file that another program holds for a moment', inFolder(async (dir) => {
+  const file = path.join(dir, 'balances.json');
+  const store = createStore(file, BALANCES);
+  const { renameSync } = fs;
+  const failing = (times, code) => {
+    let left = times;
+    fs.renameSync = (...args) => {
+      if (left > 0) { left -= 1; throw Object.assign(new Error(code), { code }); }
+      return renameSync(...args);
+    };
+  };
+  try {
+    failing(3, 'EPERM');
+    store.update({ balances: [{ time: 1, value: 2 }] });
+    assert.deepEqual(createStore(file, BALANCES).get().balances, [{ time: 1, value: 2 }]);
+    failing(Infinity, 'EBUSY');
+    assert.throws(() => store.update({ balances: [] }), /EBUSY/);
+    failing(1, 'ENOSPC');
+    assert.throws(() => store.update({ balances: [] }), /ENOSPC/);
+  } finally {
+    fs.renameSync = renameSync;
+  }
+  assert.deepEqual(store.get().balances, [{ time: 1, value: 2 }]);
+}));

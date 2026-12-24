@@ -26,6 +26,8 @@ function createPayout(onGame, onBalance = () => {}) {
 
   const measure = () => {
     if (before === null || balance === null) return;
+    // Still the balance from before the match, so its rise is what the match before that paid.
+    if (game.seen - balance.time >= MATCH_GAP) return;
     // A round million means the balance hit the game's cap, so the rise falls short.
     if (balance.value % 1000000 === 0) return;
     const paid = balance.value - before;

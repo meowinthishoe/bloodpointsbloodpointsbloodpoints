@@ -278,6 +278,20 @@ function behindNote() {
     }, 'Restore this backup')));
 }
 
+const gapKey = ({ from, to }) => `${from}-${to}`;
+/** The messages about missing games that you have hidden. */
+function hiddenGaps() {
+  try {
+    const list = JSON.parse(localStorage.hiddenGaps || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch { return []; }
+}
+function hideGap(gap) {
+  const all = state.gaps.map(gapKey);
+  localStorage.hiddenGaps = JSON.stringify([...hiddenGaps().filter((k) => all.includes(k)), gapKey(gap)]);
+  renderTiles(Date.now());
+}
+
 function renderTiles(now) {
   const inside = (period) => {
     const test = Stats.inPeriod(now, period);
@@ -297,9 +311,11 @@ function renderTiles(now) {
   ].filter(Boolean));
 
   const notes = [behindNote()].filter(Boolean);
-  for (const g of state.gaps.slice(-3)) {
-    notes.push(warning(
-      `Games between ${when(g.from)} and ${when(g.to)} may be missing. The stats site no longer listed them, so totals for those days could be low.`));
+  const hidden = hiddenGaps();
+  for (const g of state.gaps.filter((x) => !hidden.includes(gapKey(x))).slice(-3)) {
+    notes.push(warning(el('span', {},
+      `Games between ${when(g.from)} and ${when(g.to)} may be missing. The stats site no longer listed them, so totals for those days could be low. `,
+      el('button', { className: 'link', 'aria-label': `Hide the message about games between ${when(g.from)} and ${when(g.to)}`, onclick: () => hideGap(g) }, 'Hide'))));
   }
   const { unknown } = Stats.summarise(state.matches);
   if (unknown) notes.push(warning(`${games(unknown)} had no bloodpoints value on the stats site, so only the game count includes ${unknown === 1 ? 'it' : 'them'}.`));
@@ -426,7 +442,9 @@ function thin(labels) {
 const head = (...cells) => el('thead', {}, el('tr', {}, ...cells.map(([t, cls = '']) => el('th', { className: cls, scope: 'col' }, t))));
 const num = (value, cls = '') => el('td', { className: `num ${cls}` }, value);
 
+/** Shows the games that pass. What was still in the search form would leave some of them out. */
 function showGames(name, test) {
+  $('search').reset();
   view = 'match';
   filter = { name, test };
   page = 0;
@@ -436,6 +454,7 @@ function showGames(name, test) {
 /** Opens one game in the full list. */
 async function reveal(id) {
   await load(id);
+  $('search').reset();
   view = 'match';
   filter = null;
   page = Math.max(0, Math.floor(state.matches.findIndex((m) => m.id === id) / PAGE));
@@ -634,7 +653,7 @@ const TOTALS = {
 };
 /** 2v8 has cages in place of hooks. */
 function caged(label) {
-  const { modes } = state.siteStats;
+  const modes = state.siteStats?.modes || [];
   const has = (id) => modes.some((m) => m.id === id);
   if (mode === 'Calamari' && has(mode)) return label.replace('Hooks', 'Cages').replace(/hooked/i, (w) => (w === 'Hooked' ? 'Caged' : 'caged'));
   return !has('Calamari') || has(mode) && mode !== 'all' ? label : label.replace('Hooks', 'Hooks and cages').replace(/hooked/i, '$& or caged');
@@ -1039,7 +1058,22 @@ function detail(m) {
   return el('div', { className: 'players' }, el('table', {},
     ...side('Survivors', all.filter((p) => p.role === 'survivor')),
     ...side('Killer', all.filter((p) => p.role === 'killer')),
-    ...side('Players', all.filter((p) => !p.role))), check, note);
+    ...side('Players', all.filter((p) => !p.role))), check, note, removal(m));
+}
+
+/** Removes a game that isn't from the stats site, on the second click. Null for the others, which would come back. */
+function removal(m) {
+  if (m.source !== 'screen' && !m.approx) return null;
+  let sure = false;
+  const button = el('button', {
+    className: 'link', onclick: () => {
+      if (sure) { tracker.removeGame(m.id); return; }
+      sure = true;
+      button.textContent = 'Click again to remove it';
+    },
+    onblur: () => { sure = false; button.textContent = 'Remove this game'; },
+  }, 'Remove this game');
+  return el('p', { className: 'check' }, m.source === 'screen' ? 'Read from the scoreboard.' : 'Pasted.', button);
 }
 
 /** Fetches everything about a game, for its details. */
@@ -1637,10 +1671,13 @@ $('show-random').addEventListener('click', async () => {
   if (!state) return;
   renderRandom();
   $('random-dialog').showModal();
-  if (perks) return;
+  if (perks && gear && tiers) return;
   const [all, things, list] = await Promise.all([allPerks(), tracker.gear().catch(() => null), tracker.tiers().catch(() => null)]);
-  gear = things;
-  tiers = list;
+  // What could not be loaded the last time may be there now.
+  const isNew = !perks || (!gear && things) || (!tiers && list);
+  gear ||= things;
+  tiers ||= list;
+  if (!isNew) return;
   if (['survivor', 'killer'].every((r) => all.filter((p) => p.role === r).length < 4)) {
     $('random-text').textContent = 'The list of perks could not be loaded. Try again later.';
     return;
@@ -1830,13 +1867,19 @@ $('show-settings').addEventListener('click', async () => {
 $('settings-close').addEventListener('click', () => $('settings-dialog').close());
 tracker.onSettings((settings) => {
   renderSettings(settings);
-  if (settings.showWeek !== weekOn) loadWeek();
+  if (settings.showWeek === weekOn) return;
+  weekOn = settings.showWeek;
+  loadWeek();
 });
 
 /* ---------- this week in the game ---------- */
 let weekOn = null; // whether it shows, once that is known
+let weekAsked = 0;
 async function loadWeek() {
+  weekAsked += 1;
+  const mine = weekAsked;
   const { on, failed, shrine, events = [] } = await tracker.thisWeek();
+  if (mine !== weekAsked) return; // It was turned on or off in the meantime.
   weekOn = on;
   $('this-week-on').checked = on;
   const until = (t) => `until ${date(t, { month: 'long', day: 'numeric' })}`;

@@ -49,8 +49,9 @@ async function latestBackup(folder) {
 const FEWER = 5; // games; pairing a scoreboard reading can take one or two away
 
 /**
- * Decides when to back up. The app never deletes games, so a backup with more
- * games than the app has means some got lost here, or come from another computer.
+ * Decides when to back up. The app only deletes a game when you remove it, one
+ * at a time, so a backup with many more games than the app has means some got lost
+ * here, or come from another computer.
  * Such a backup is never replaced: `behind` offers it for restoring instead.
  */
 function createBackups() {

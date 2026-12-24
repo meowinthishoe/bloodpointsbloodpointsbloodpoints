@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('tracker', {
   dropChallenge: (time) => ipcRenderer.invoke('drop-challenge', time),
   noteSession: (id, text, remove) => ipcRenderer.invoke('note-session', id, text, remove),
   setNote: (id, text) => ipcRenderer.invoke('set-note', id, text),
+  removeGame: (id) => ipcRenderer.invoke('remove-game', id),
   setGoals: (goals) => ipcRenderer.invoke('set-goals', goals),
   restoreBackup: () => ipcRenderer.invoke('restore-backup'),
   chooseBackupFolder: () => ipcRenderer.invoke('choose-backup-folder'),

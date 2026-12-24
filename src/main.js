@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, shell, Tray } = require('electron');
-const { addScreenGame, brief, LONGEST_NOTE, fromResponse, merge, noteLatest, noteSession, restore, setNote } = require('./matches');
+const { addScreenGame, brief, LONGEST_NOTE, fromResponse, merge, noteLatest, noteSession, removeGame, restore, setNote } = require('./matches');
 const { CAP, addBalance, mergeBalances } = require('./balance');
 const { createBackups } = require('./backup');
 const { changesSince, readChangelog } = require('./changelog');
@@ -250,6 +250,16 @@ function noteGame(id, text) {
   if (next === matches) return;
   store.update({ matches: next });
   sendState();
+}
+
+/** Removes a game that was read from the screen or pasted. */
+function dropGame(id) {
+  const { matches } = store.get();
+  const next = removeGame(matches, id);
+  if (next === matches) return;
+  store.update({ matches: next });
+  sendState();
+  backUp(); // Right away, so the newest backup doesn't end up with more games than the app.
 }
 
 /** Puts a note on every game of a session, or takes it off. Game `id` itself gets `text` as its note. */
@@ -829,6 +839,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('drop-challenge', (_e, time) => dropChallenge(time));
     ipcMain.handle('note-session', (_e, id, text, remove) => noteWholeSession(id, text, remove));
     ipcMain.handle('set-note', (_e, id, text) => noteGame(id, text));
+    ipcMain.handle('remove-game', (_e, id) => dropGame(id));
     ipcMain.handle('set-goals', (_e, goals) => setGoals(goals));
     ipcMain.handle('restore-backup', () => restoreBackup());
     ipcMain.handle('choose-backup-folder', () => chooseBackupFolder());

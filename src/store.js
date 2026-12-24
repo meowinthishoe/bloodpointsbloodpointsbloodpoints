@@ -24,6 +24,21 @@ const WIKI = { version: 1, texts: {}, perks: null, gear: null, tiers: null, week
 // The texts of dbd.tricky.lol by kind, as spareTexts.js makes them: { perk: { time, list: [[name, html]] } }.
 const SPARE_TEXTS = { version: 1, lists: {} };
 
+const BUSY = ['EPERM', 'EBUSY', 'EACCES'];
+const TRIES = 10;
+/** Puts a finished file in place. On Windows a virus scanner or backup program can hold the old one for a moment. */
+function swap(from, to) {
+  for (let left = TRIES - 1; ; left -= 1) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (e) {
+      if (!left || !BUSY.includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20); // ms
+    }
+  }
+}
+
 /** Keeps `empty`'s fields in a file. */
 function createStore(file, empty = GAMES) {
   let data = { ...empty };
@@ -43,9 +58,10 @@ function createStore(file, empty = GAMES) {
     get: () => data,
     update(changes) {
       const next = { ...data, ...changes };
-      // Write beside, then swap, so a crash can't leave a half-written history.
-      fs.writeFileSync(`${file}.tmp`, JSON.stringify(next));
-      fs.renameSync(`${file}.tmp`, file);
+      // Write beside, then swap, so a crash can't leave a half-written history. `flush` waits until it is
+      // really on the disk: otherwise a power cut just after the swap can leave an empty file.
+      fs.writeFileSync(`${file}.tmp`, JSON.stringify(next), { flush: true });
+      swap(`${file}.tmp`, file);
       data = next;
     },
   };

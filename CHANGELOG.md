@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.15.0
+- Fixed: a game read from the scoreboard could get the bloodpoints of the game before it. That happened when you left the scoreboard before the app had read your new balance. Such a game now waits for the new balance, or is marked "without bonuses".
+- Fixed: pressing Last game, or a row in Insights, could show the wrong games or "No games match" when something was still in the search box. The search is now cleared first.
+- Fixed: without numbers from the stats site, the Stats tab stopped halfway and didn't say what to do to get them.
+- Fixed: saving could fail when a virus scanner or backup program held the file for a moment. The app now tries again, and a power cut right after saving can no longer leave an empty file.
+- Fixed: turning off "Show shrine and events" while they were loading could show them anyway.
+- You can remove a game that was read from the scoreboard or pasted, such as a wrong screenshot: open the game and press Remove this game. Games from the stats site stay, because the next sync would bring them back.
+- The message that games may be missing has a Hide button.
+- The spreadsheet from Export also has the killer you faced, kills, perks, offering, item or power, and add-ons.
+- Random build tries again to get the tier list and characters when you reopen it, if they could not be loaded the first time.
+
 ## 1.14.1
 - Self-Preservation shows what it does. The wiki refuses to answer the app about some names, which gave "The wiki can't be reached right now". For those, and when the wiki is down, you now get the text of dbd.tricky.lol. That goes for perks, items, add-ons and offerings.
 - Decisive Strike shows what it does, not just "Identical to Will to Live". Its name has a space again too.
