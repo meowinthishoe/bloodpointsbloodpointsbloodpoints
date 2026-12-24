@@ -59,6 +59,13 @@
       <section id="tiles" class="tiles" aria-label="Totals"></section>
       <section id="goals" aria-label="Goals" hidden></section>
       <div id="notes" class="notes"></div>
+      <section id="this-week" class="card" aria-labelledby="this-week-title" hidden>
+        <div class="chart-head">
+          <h2 id="this-week-title">This week in the game</h2>
+          <label class="tick"><input id="this-week-on" data-setting="showWeek" type="checkbox"> Show shrine and events</label>
+        </div>
+        <div id="this-week-body"></div>
+      </section>
 
       <div id="views">
         <div class="tabs" role="group" aria-label="Show totals per">

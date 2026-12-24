@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('tracker', {
   perks: () => ipcRenderer.invoke('perks'),
   gear: () => ipcRenderer.invoke('gear'),
   tiers: () => ipcRenderer.invoke('tiers'),
+  thisWeek: () => ipcRenderer.invoke('this-week'),
   useBuild: (build) => ipcRenderer.invoke('use-build', build),
   forgetBuild: (time) => ipcRenderer.invoke('forget-build', time),
   takeChallenge: (id) => ipcRenderer.invoke('take-challenge', id),

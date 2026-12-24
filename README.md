@@ -62,6 +62,7 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 - **Random build** picks four perks, a character, an item and add-ons. Good builds take perks from the S and A tiers of the [dbdbuilds.com tier list](https://www.dbdbuilds.com/tiers), OK ones from B, and ass ones from C and D. Complete random picks from every perk in the game. As survivor, a good build also gets one of the best med-kits or toolboxes, with add-ons for more charges or speed. The other kinds can have any item, and a killer any add-ons. Press **I'll play this** to see how the games go in which you used those four perks.
 - **Challenge** gives you something to try, such as "Kill all four". Take it on and it shows at the top of the window until a game does it, with how many games you tried. You can have one as survivor and one as killer. It needs the details of a game from the stats site.
 - **Goals**, **Compare**, **Spending plan**, **Random build**, **Challenge** and **Recap picture** are at the bottom of the window. The picture is made on your computer and only goes where you paste or save it.
+- **This week in the game** shows the perks in the Shrine of Secrets and the events that are on. It comes from [dbd.tricky.lol](https://dbd.tricky.lol/), a fan site, which the app asks every few hours. Nothing about you is sent. Turn it off with **Show shrine and events**, and the app stops asking. Events the site has no name for are left out.
 - Open a game to give it a **note**. The search box in the Game tab finds notes too. Separate several with commas to compare each of them in Insights. The button beside it puts the note on every game of that session.
 - **Balance** shows the bloodpoints the scoreboard reader sees in the game's menus. It misses what happens while the app is closed.
 - A session ends when you take a break of an hour. **Last session** at the top shows the latest one. You can turn on a message about it in **Settings**: it comes five minutes after you close the game, and needs scoreboard reading.
@@ -103,6 +104,8 @@ You can also press **Export** at the bottom of the window to save a backup, and 
 Descriptions of perks, items, powers, add-ons and offerings are by the contributors of the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/), under [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/), shortened by the app.
 
 Perk tiers are by [dbdbuilds.com](https://www.dbdbuilds.com/tiers). The app reads that page once a week when you use **Random build**.
+
+The Shrine of Secrets and events come from [dbd.tricky.lol](https://dbd.tricky.lol/).
 
 Match details follow [DBD Detailed Match History](https://greasyfork.org/en/scripts/562996-dbd-detailed-match-history) by Snoggles (MIT), which also runs inside the app's stats window. This is an unofficial fan project, not affiliated with Behaviour Interactive.
 

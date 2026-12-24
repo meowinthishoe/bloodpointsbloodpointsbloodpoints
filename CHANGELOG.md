@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.14.0
+- New "This week in the game" on the main window: the four perks in the Shrine of Secrets and until when, and the events that are on. Point at a perk to read what it does. Turn it off with "Show shrine and events". It comes from dbd.tricky.lol, a fan site.
+
 ## 1.13.0
 - A good random build for survivor now brings one of the best items: a Ranger or Emergency Med-Kit, or a Commodious or Engineer's Toolbox. The add-ons give more charges or make it faster.
 - Challenges are their own thing now, no longer part of Random build. Press Challenge at the bottom of the window and take one on: it stays at the top until you do it, and the app counts how many games it took.
