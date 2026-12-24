@@ -56,6 +56,7 @@ let lastTry = 0;
 let toldSignedOut = false;
 let toldUpdate = null;
 let sync = { status: 'idle' };
+let gameOpen = false; // as far as the scoreboard reader knows
 
 const send = (channel, value) => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, value);
@@ -68,7 +69,7 @@ const state = () => {
   const { behind } = backups.state();
   const { stats, history } = siteStats.get();
   const result = {
-    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, goals, builds: builds || [], cap: CAP, capWarning, statsProblem, readingStats, siteOpen: siteIsOpen(),
+    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, gameOpen, goals, builds: builds || [], cap: CAP, capWarning, statsProblem, readingStats, siteOpen: siteIsOpen(),
     behind: behind && { count: behind.count, time: behind.time },
   };
   if (matches !== sent.matches) result.matches = matches.map(brief);
@@ -685,7 +686,11 @@ if (!app.requestSingleInstanceLock()) {
       },
       onBalance,
       onStopped,
-      onOpen: (open) => overlay.gameOpen(open),
+      onOpen: (open) => {
+        gameOpen = open;
+        overlay.gameOpen(open);
+        sendState();
+      },
     });
     overlay = createOverlay({ isOn: () => store.get().overlay, corner: () => store.get().overlayCorner, data: overlayData });
     const recap = createRecap(() => win);

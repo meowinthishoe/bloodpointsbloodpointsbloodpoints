@@ -1161,7 +1161,7 @@ function renderSync() {
     unlinked: 'No game platform linked',
     signedout: 'The stats site signed you out',
   }[status] || last;
-  const reading = state.readingScreen && status !== 'syncing' ? 'Reading the scoreboard while you play' : '';
+  const reading = state.readingScreen && state.gameOpen && status !== 'syncing' ? 'Reading the scoreboard while you play' : '';
   const node = $('sync-text');
   node.className = ['error', 'unlinked', 'signedout'].includes(status) ? 'bad' : status;
   node.title = [text, reading].filter(Boolean).join('. ');
