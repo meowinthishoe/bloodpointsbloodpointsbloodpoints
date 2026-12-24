@@ -263,3 +263,11 @@ test('challenges only count what is known', () => {
   // A game off the screen has none of the details.
   for (const c of Stats.CHALLENGES) assert.ok(!c.done(game({ role: c.role, seconds: null, source: 'screen' })), c.id);
 });
+
+test('a challenge counts the games from when you took it on until one does it', () => {
+  const list = [game({ time: 50, outcome: 'escaped' }), game({ time: 40, outcome: 'escaped' }), game({ time: 35, outcome: 'escaped', custom: true }),
+    game({ time: 30, role: 'killer', kills: 4 }), game({ time: 20 }), game({ time: 5, outcome: 'escaped' })];
+  const [escape, four, old] = Stats.challengeProgress(list, [{ id: 'escape', time: 10 }, { id: 'four', time: 31 }, { id: 'gone', time: 1 }]);
+  assert.deepEqual([escape.by.time, escape.games.map((m) => m.time)], [40, [20, 40]]);
+  assert.deepEqual([four.by, four.games.length, old], [null, 0, undefined]);
+});

@@ -241,7 +241,11 @@ function escapeTile() {
 function renderGoals() {
   const names = { day: 'Today', week: 'This week', once: 'Goal' };
   const goals = Stats.goalProgress(state.matches, state.goals, Date.now());
-  $('goals').hidden = !goals.length;
+  // The latest one of each role. When you did it, it stays for the rest of the day.
+  const isToday = Stats.inPeriod(Date.now(), 'day');
+  const all = Stats.challengeProgress(state.matches, state.challenges);
+  const taken = ['survivor', 'killer'].map((role) => all.find((t) => t.challenge.role === role)).filter((t) => t && (!t.by || isToday(t.by.time)));
+  $('goals').hidden = !goals.length && !taken.length;
   $('goals').replaceChildren(...goals.map((g) => {
     const due = g.deadline;
     const short = { month: 'short', day: 'numeric' };
@@ -255,7 +259,10 @@ function renderGoals() {
       el('span', { className: 'dim' }, !g.left ? 'Reached' : g.games === null ? `${full(g.left)} left` : el('span', { title: `Going by your last few games, which paid ${full(Stats.recentPace(state.matches))} on average` }, `about ${games(g.games)} left`)),
       el('span', { className: 'progress' }, fill),
       el('span', { className: 'dim' }, `${full(g.done)} of ${full(g.target)}`, plan && el('span', { className: due.days && due.ahead < 0 ? 'plan behind' : 'plan' }, plan)));
-  }));
+  }), ...taken.map((t) => el('button', { className: 'goal', title: 'Open your challenge', onclick: () => openChallenge(t.challenge.role) },
+    el('strong', {}, t.challenge.role === 'killer' ? 'Killer challenge' : 'Survivor challenge'),
+    el('span', { className: t.by ? 'gold' : 'dim' }, t.by ? 'Done' : t.games.length ? `${games(t.games.length)} so far` : 'Not tried yet'),
+    el('span', {}, t.challenge.text))));
 }
 
 /** A backup with more games than the app, as after a lost or damaged history. */
@@ -1225,9 +1232,9 @@ function render() {
     hours = Stats.allHours(state.matches, state.gaps);
     waits = Stats.allWaits(state.matches, state.gaps);
   }
-  if (['matches', 'goals', 'behind', 'gaps', 'siteStats'].some((k) => totals[k] !== state[k]) || totals.today !== today) {
-    const { matches, goals, behind, gaps, siteStats } = state;
-    totals = { matches, goals, behind, gaps, siteStats, today };
+  if (['matches', 'goals', 'challenges', 'behind', 'gaps', 'siteStats'].some((k) => totals[k] !== state[k]) || totals.today !== today) {
+    const { matches, goals, challenges, behind, gaps, siteStats } = state;
+    totals = { matches, goals, challenges, behind, gaps, siteStats, today };
     renderGoals();
     $('used-notes').replaceChildren(...[...new Set(matches.map((m) => m.note).filter(Boolean))].slice(0, 50).map((value) => el('option', { value })));
     renderHero(Date.now());
@@ -1519,7 +1526,7 @@ let quality = saved('quality', ['any', 'good', 'ok', 'ass']);
 let tiers = null; // the tier of each perk by its name, or null when the tier list can't be loaded
 let gear = null; // { characters, items, addOns }, or null when the wiki can't tell
 let build = []; // the four that are showing
-let extras = {}; // and what goes with them: { character, item, addOns, challenge }
+let extras = {}; // and what goes with them: { character, item, addOns }
 // Which tiers each kind of build picks from, with how likely each is for a perk.
 const TIERS = { good: { S: 0.5, A: 0.5 }, ok: { B: 1 }, ass: { C: 0.4, D: 0.6 } };
 /** The perks the next one can be. For all but a complete random build these are of one tier, picked by chance. */
@@ -1542,43 +1549,46 @@ function pickCharacter() {
   const played = all.filter((c) => c.played);
   return other($('random-played').checked && played.length ? played : all, extras.character);
 }
+/** For a good build only the best of these items or add-ons. All of them if none is known to be. */
+function goodEnough(list) {
+  const best = tiers && quality === 'good' ? list.filter((it) => it.best) : [];
+  return best.length ? best : list;
+}
+const pickItem = () => other(goodEnough(gear.items), extras.item);
 /** The add-ons that fit the killer or the item that is showing. */
 function fitting() {
   const of = randomRole === 'killer' ? extras.character?.id : extras.item?.type;
-  return gear?.addOns.filter((a) => a.role === randomRole && a.of === of) || [];
+  return goodEnough(gear?.addOns.filter((a) => a.role === randomRole && a.of === of) || []);
 }
 function pickAddOns() {
   const first = pickFrom(fitting());
   return [first, pickFrom(fitting().filter((a) => a !== first))].filter(Boolean);
 }
-const pickChallenge = () => other(Stats.CHALLENGES.filter((c) => c.role === randomRole), extras.challenge);
 
 function roll() {
   build = [];
   for (let next = pickFrom(pool()); next && build.length < 4; next = pickFrom(pool())) build = [...build, next];
   extras.character = pickCharacter();
-  extras.item = randomRole === 'survivor' && gear ? pickFrom(gear.items) : null;
+  extras.item = randomRole === 'survivor' && gear ? pickItem() : null;
   extras.addOns = pickAddOns();
-  extras.challenge = pickChallenge();
   renderRandom();
 }
 
-/** The character, item, add-ons and challenge below the four perks. */
+/** The character, item and add-ons below the four perks. */
 function renderGear() {
-  const { character, item, addOns = [], challenge } = extras;
+  const { character, item, addOns = [] } = extras;
   const button = (id, label, it, kind, swap) => {
-    const face = kind === 'character' ? el('span', { className: `portrait ${randomRole}` }, picture(it.image, 'small', '', async () => it.spare)) : kind && el('span', { className: `icon ${kind}` }, picture(it.image, 'small'));
-    const node = el('button', { id, onclick: () => { swap(); renderRandom(); } }, face, el('span', {}, el('span', { className: 'dim' }, label), it.name || it.text));
-    return kind && kind !== 'character' ? explained(node, kind, it.name) : node;
+    const face = kind === 'character' ? el('span', { className: `portrait ${randomRole}` }, picture(it.image, 'small', '', async () => it.spare)) : el('span', { className: `icon ${kind}` }, picture(it.image, 'small'));
+    const node = el('button', { id, onclick: () => { swap(); renderRandom(); } }, face, el('span', {}, el('span', { className: 'dim' }, label), it.name));
+    return kind !== 'character' ? explained(node, kind, it.name) : node;
   };
   $('random-gear').replaceChildren(...[
     character && button('random-character', randomRole === 'killer' ? 'Killer' : 'Survivor', character, 'character', () => {
       extras.character = pickCharacter();
       if (randomRole === 'killer') extras.addOns = pickAddOns();
     }),
-    item && button('random-item', 'Item', item, 'item', () => { extras.item = other(gear.items, item); extras.addOns = pickAddOns(); }),
+    item && button('random-item', 'Item', item, 'item', () => { extras.item = pickItem(); extras.addOns = pickAddOns(); }),
     ...addOns.map((a, i) => button(`random-add-on-${i}`, 'Add-on', a, 'item add-on', () => { extras.addOns = addOns.with(i, pickFrom(fitting().filter((x) => !addOns.includes(x))) || a); })),
-    challenge && button('random-challenge', 'Challenge', challenge, null, () => { extras.challenge = pickChallenge(); }),
   ].filter(Boolean));
 }
 const QUALITY = { good: 'Good', ok: 'OK', ass: 'Ass', any: 'Complete random' };
@@ -1590,7 +1600,7 @@ function renderRandom() {
     b.disabled = !tiers && b.dataset.quality !== 'any';
   }
   $('random-about').textContent = !perks ? '' : !tiers ? 'The tier list of dbdbuilds.com could not be loaded, so only complete random works for now.'
-    : { good: 'Perks from the S and A tiers of dbdbuilds.com.', ok: 'Perks from the B tier of dbdbuilds.com.', ass: 'Perks from the C and D tiers of dbdbuilds.com, mostly D.', any: 'Any perk. The letters are the tiers of dbdbuilds.com.' }[quality];
+    : { good: `Perks from the S and A tiers of dbdbuilds.com.${randomRole === 'survivor' ? ' The item is one of the best med-kits or toolboxes, with add-ons for more charges or speed.' : ''}`, ok: 'Perks from the B tier of dbdbuilds.com.', ass: 'Perks from the C and D tiers of dbdbuilds.com, mostly D.', any: 'Any perk. The letters are the tiers of dbdbuilds.com.' }[quality];
   hideTip();
   const focus = document.activeElement?.id;
   $('random-text').textContent = !perks ? 'Getting the perks…' : `From ${whole.format(perks.filter((p) => p.role === randomRole).length)} ${randomRole} perks`;
@@ -1612,13 +1622,11 @@ function renderRandom() {
     const { escapes, kills } = Stats.results(list);
     const how = b.role === 'survivor' ? (escapes.of ? `${percent(escapes.rate)} escaped` : '–') : kills.of ? `${tenths(kills.average)} kills` : '–';
     const name = buildName(b.perks);
-    const challenge = Stats.CHALLENGES.find((c) => c.id === b.challenge);
-    const done = challenge && list.some(challenge.done);
     const about = [b.quality && b.quality !== 'any' ? QUALITY[b.quality] : null, b.character?.name, b.item?.name, ...(b.addOns || []).map((a) => a.name)].filter(Boolean).join(', ');
     return el('tr', {},
       el('td', {}, el('div', { className: 'who' }, el('span', { className: 'build' }, ...b.perks.map(icon('perk'))),
         el('div', {}, name, about ? el('div', { className: 'dim' }, about) : null,
-          challenge ? el('div', { className: done ? 'gold' : 'dim' }, done ? glyph('check') : null, `${challenge.text}${done ? ', done' : ''}`) : null, el('div', {}, list.length
+          el('div', {}, list.length
           ? el('button', { className: 'link', onclick: () => { $('random-dialog').close(); showGames(name, test); } }, 'Show games') : el('span', { className: 'dim' }, 'Not played yet'))))),
       num(whole.format(list.length)), num(how), num(full(Stats.summarise(list).average)),
       el('td', {}, el('button', { className: 'link dim', 'aria-label': `Remove ${name}`, onclick: () => tracker.forgetBuild(b.time) }, 'Remove')));
@@ -1647,7 +1655,7 @@ for (const b of document.querySelectorAll('[data-quality]')) {
   b.addEventListener('click', () => { quality = b.dataset.quality; localStorage.quality = quality; if (perks) roll(); });
 }
 $('random-roll').addEventListener('click', roll);
-$('random-use').addEventListener('click', () => tracker.useBuild({ role: randomRole, quality: tiers ? quality : 'any', challenge: extras.challenge?.id, perks: build.map(only), character: only(extras.character), item: only(extras.item), addOns: extras.addOns.map(only),
+$('random-use').addEventListener('click', () => tracker.useBuild({ role: randomRole, quality: tiers ? quality : 'any', perks: build.map(only), character: only(extras.character), item: only(extras.item), addOns: extras.addOns.map(only),
 }));
 $('random-played').checked = localStorage.randomPlayed !== 'no';
 $('random-played').addEventListener('change', () => {
@@ -1659,6 +1667,53 @@ $('random-played').addEventListener('change', () => {
   }
 });
 $('random-close').addEventListener('click', () => $('random-dialog').close());
+
+/* ---------- challenge ---------- */
+let challengeRole = saved('challengeRole', ['survivor', 'killer']);
+const offered = {}; // the challenge that is showing for each role, before you take it on
+const offer = () => { offered[challengeRole] = other(Stats.CHALLENGES.filter((c) => c.role === challengeRole), offered[challengeRole]); };
+
+function renderChallenge() {
+  for (const b of document.querySelectorAll('[data-challenge]')) b.setAttribute('aria-pressed', String(b.dataset.challenge === challengeRole));
+  const all = Stats.challengeProgress(state.matches, state.challenges);
+  const now = all.find((t) => !t.by && t.challenge.role === challengeRole);
+  if (!now && !offered[challengeRole]) offer();
+  const show = (t) => () => { $('challenge-dialog').close(); const ids = new Set(t.games.map((m) => m.id)); showGames(t.challenge.text, (m) => ids.has(m.id)); };
+  const { text } = now ? now.challenge : offered[challengeRole];
+  $('challenge-card').replaceChildren(el('strong', {}, text), now ? el('span', { className: 'dim' }, `Taken on ${date(now.time, { month: 'short', day: 'numeric' })}. `,
+    now.games.length ? el('button', { className: 'link', onclick: show(now) }, `${games(now.games.length)} so far`) : 'No games yet.') : el('span', { className: 'dim' }, 'Counts from the next game you start.'));
+  $('challenge-other').hidden = $('challenge-take').hidden = Boolean(now);
+  $('challenge-drop').hidden = !now;
+
+  const past = all.filter((t) => t.by).sort((a, b) => b.by.time - a.by.time);
+  $('challenge-past').hidden = !past.length;
+  $('challenge-table').replaceChildren(head(['Challenge'], ['Done'], ['Took', 'num'], ['']), el('tbody', {}, ...past.map((t) => el('tr', {},
+    el('td', {}, el('div', {}, t.challenge.text), el('div', { className: 'dim' }, t.by.me.character?.name || (t.challenge.role === 'killer' ? 'Killer' : 'Survivor'))),
+    el('td', {}, date(t.by.time, { month: 'short', day: 'numeric' })),
+    el('td', { className: 'num' }, el('button', { className: 'link', onclick: show(t) }, games(t.games.length))),
+    el('td', {}, el('button', { className: 'link dim', 'aria-label': `Remove ${t.challenge.text}`, onclick: () => tracker.dropChallenge(t.time) }, 'Remove'))))));
+}
+function openChallenge(role = challengeRole) {
+  if (!state) return;
+  challengeRole = role;
+  renderChallenge();
+  $('challenge-dialog').showModal();
+}
+$('show-challenge').addEventListener('click', () => openChallenge());
+for (const b of document.querySelectorAll('[data-challenge]')) {
+  b.addEventListener('click', () => { challengeRole = b.dataset.challenge; localStorage.challengeRole = challengeRole; renderChallenge(); });
+}
+$('challenge-other').addEventListener('click', () => { offer(); renderChallenge(); });
+$('challenge-take').addEventListener('click', () => {
+  const { id } = offered[challengeRole];
+  offered[challengeRole] = null; // so there is a new one after this
+  tracker.takeChallenge(id);
+});
+$('challenge-drop').addEventListener('click', () => {
+  const now = Stats.challengeProgress(state.matches, state.challenges).find((t) => !t.by && t.challenge.role === challengeRole);
+  if (now) tracker.dropChallenge(now.time);
+});
+$('challenge-close').addEventListener('click', () => $('challenge-dialog').close());
 
 /* ---------- recap ---------- */
 let recap = { period: 'month', offset: 0 };
@@ -1830,13 +1885,14 @@ async function receive({ matches, ...rest }) {
   if (!state && !(matches && rest.balances)) return; // The first full answer is still on its way.
   const old = state;
   // An unchanged object arrives as a new copy each time. Keep the old one, so nothing is redrawn for it.
-  for (const k of ['goals', 'behind', 'gaps', 'builds']) if (old && JSON.stringify(old[k]) === JSON.stringify(rest[k])) rest[k] = old[k];
+  for (const k of ['goals', 'behind', 'gaps', 'builds', 'challenges']) if (old && JSON.stringify(old[k]) === JSON.stringify(rest[k])) rest[k] = old[k];
   state = { ...old, ...rest, matches: matches || old.matches };
-  const redraw = ['goals', 'behind', 'gaps', 'balances', 'siteStats', 'statHistory', 'builds', 'statsProblem', 'readingStats', 'siteOpen', 'linked'].some((k) => old?.[k] !== state[k]);
+  const redraw = ['goals', 'behind', 'gaps', 'balances', 'siteStats', 'statHistory', 'builds', 'challenges', 'statsProblem', 'readingStats', 'siteOpen', 'linked'].some((k) => old?.[k] !== state[k]);
   if (!matches && !redraw) { renderSync(); return; }
   await Promise.all([...open.keys()].map(load));
   render();
   if ($('random-dialog').open) renderRandom();
+  if ($('challenge-dialog').open) renderChallenge();
   if ($('compare-dialog').open) renderCompare();
   if ($('plan-dialog').open) renderPlan();
 }

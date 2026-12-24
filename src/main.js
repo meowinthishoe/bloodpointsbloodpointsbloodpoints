@@ -17,7 +17,7 @@ const { milestoneText, sessionText } = require('./session');
 const Stats = require('./stats');
 const { addToHistory, fromStatistics } = require('./siteStats');
 const { createStore, BALANCES, SITE_STATS, WIKI } = require('./store');
-const { byPerk, createTiers } = require('./tiers');
+const { byPerk, createTiers, markBest } = require('./tiers');
 const { createUpdater } = require('./updater');
 const { createWiki, withPictures, withPortraits } = require('./wiki');
 const site = require('./site');
@@ -69,11 +69,11 @@ const isLinked = () => Boolean(store.get().historyUrl || store.get().lastSync);
 const backups = createBackups();
 /** What the window shows. The games and balances are left out when the window has them: there can be thousands. */
 const state = () => {
-  const { matches, gaps, lastSync, readScreen, goals, capWarning, builds } = store.get();
+  const { matches, gaps, lastSync, readScreen, goals, capWarning, builds, challenges } = store.get();
   const { behind } = backups.state();
   const { stats, history } = siteStats.get();
   const result = {
-    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, gameOpen, goals, builds: builds || [], cap: CAP, capWarning, statsProblem, readingStats, siteOpen: siteIsOpen(),
+    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, gameOpen, goals, builds: builds || [], challenges: challenges || [], cap: CAP, capWarning, statsProblem, readingStats, siteOpen: siteIsOpen(),
     behind: behind && { count: behind.count, time: behind.time },
   };
   if (matches !== sent.matches) result.matches = matches.map(brief);
@@ -291,14 +291,13 @@ function markNew() {
 const MOST_BUILDS = 30;
 const QUALITIES = ['good', 'ok', 'ass', 'any'];
 /** Remembers a random build you're going to play, so the app can show how it went. */
-function useBuild({ role, perks, character, item, addOns, challenge, quality }) {
+function useBuild({ role, perks, character, item, addOns, quality }) {
   const names = Array.isArray(perks) ? perks.filter((p) => typeof p?.name === 'string' && p.name.length < 100) : [];
   if (names.length !== 4 || !['survivor', 'killer'].includes(role)) return;
   const thing = (it) => (typeof it?.name === 'string' && it.name.length < 100 ? { name: it.name, image: typeof it.image === 'string' ? it.image : null } : null);
   const build = {
     role, time: Date.now(), perks: names.map(thing), character: thing(character), item: thing(item),
     addOns: Array.isArray(addOns) ? addOns.slice(0, 2).map(thing).filter(Boolean) : [],
-    challenge: Stats.CHALLENGES.some((c) => c.id === challenge && c.role === role) ? challenge : null,
     quality: QUALITIES.includes(quality) ? quality : null,
   };
   store.update({ builds: [build, ...(store.get().builds || [])].slice(0, MOST_BUILDS) });
@@ -307,6 +306,21 @@ function useBuild({ role, perks, character, item, addOns, challenge, quality }) 
 
 function forgetBuild(time) {
   store.update({ builds: (store.get().builds || []).filter((b) => b.time !== time) });
+  sendState();
+}
+
+const MOST_CHALLENGES = 100;
+/** Takes on a challenge. There is one at a time for each role. The details `brief` adds tell whether the last one is done. */
+function takeChallenge(id) {
+  const taken = store.get().challenges || [];
+  const challenge = Stats.CHALLENGES.find((c) => c.id === id);
+  if (!challenge || Stats.challengeProgress(store.get().matches.map(brief), taken).some((t) => !t.by && t.challenge.role === challenge.role)) return;
+  store.update({ challenges: [{ id, time: Date.now() }, ...taken].slice(0, MOST_CHALLENGES) });
+  sendState();
+}
+
+function dropChallenge(time) {
+  store.update({ challenges: (store.get().challenges || []).filter((c) => c.time !== time) });
   sendState();
 }
 
@@ -339,7 +353,7 @@ function knownCharacters() {
 async function allGear(wiki) {
   const gear = await wiki.gear();
   const picture = ({ icon, ...it }) => ({ ...it, image: icon });
-  return gear && { characters: withPortraits(gear.characters, knownCharacters()), items: gear.items.map(picture), addOns: gear.addOns.map(picture) };
+  return gear && { characters: withPortraits(gear.characters, knownCharacters()), items: markBest(gear.items.map(picture), 'items'), addOns: markBest(gear.addOns.map(picture), 'addOns') };
 }
 
 function onBalance(reading) {
@@ -799,6 +813,8 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('gear', () => allGear(wiki));
     ipcMain.handle('use-build', (_e, build) => useBuild(build));
     ipcMain.handle('forget-build', (_e, time) => forgetBuild(time));
+    ipcMain.handle('take-challenge', (_e, id) => takeChallenge(id));
+    ipcMain.handle('drop-challenge', (_e, time) => dropChallenge(time));
     ipcMain.handle('note-session', (_e, id, text, remove) => noteWholeSession(id, text, remove));
     ipcMain.handle('set-note', (_e, id, text) => noteGame(id, text));
     ipcMain.handle('set-goals', (_e, goals) => setGoals(goals));

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.13.0
+- A good random build for survivor now brings one of the best items: a Ranger or Emergency Med-Kit, or a Commodious or Engineer's Toolbox. The add-ons give more charges or make it faster.
+- Challenges are their own thing now, no longer part of Random build. Press Challenge at the bottom of the window and take one on: it stays at the top until you do it, and the app counts how many games it took.
+
 ## 1.12.0
 - Random build can now be good, OK, ass or completely random. Good picks perks from the S and A tiers of dbdbuilds.com, OK from B, and ass from C and D. Each perk shows its tier.
 - Random build also picks a character, an item, add-ons that fit and a challenge, such as "Kill all four". Click one to swap only that. Your list of random builds shows when you did the challenge.

@@ -156,7 +156,7 @@ button.tile:focus-visible { outline-offset: -3px; }
 #empty .notes button { min-height: 0; padding: 0; }
 #empty .notes p { max-width: 560px; margin: 22px 0 0; font-size: 15px; }
 #list-notes { margin: -4px 0 16px; }
-#goals { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; margin-top: 12px; }
+#goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 12px; }
 .goal { display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 6px 12px; padding: 11px 20px 10px; text-align: left; background: var(--surface); border-color: var(--line); border-radius: 10px; font-variant-numeric: tabular-nums; }
 .progress { display: block; height: 8px; overflow: hidden; background: #35424c; border-radius: 4px; }
 .goal .progress, .goal > :last-child { grid-column: 1 / -1; }
@@ -459,13 +459,17 @@ dialog label input { width: 230px; }
 .tier-D { color: var(--killer-hi); }
 #random-gear { display: flex; flex-wrap: wrap; gap: 8px; }
 #random-gear button { flex: 1 1 200px; justify-content: flex-start; min-height: 58px; padding: 7px 12px; line-height: 1.25; text-align: left; background: #10161a; border-color: #2c3841; }
+#random-gear:has(> :nth-child(4)) button { flex-basis: 40%; }
 #random-gear button:hover { background: #1c252c; }
 #random-gear button > span:last-child > .dim { display: block; font-size: 13px; }
 #random-about:not(:empty) { margin-top: 10px; font-size: 14px; }
-#random-table .gold svg { width: 15px; height: 15px; margin-right: 5px; vertical-align: -2px; }
 .tick { justify-content: flex-start; margin: 0; }
 .tick input { width: auto; }
-#random-used { margin-top: 20px; }
+#random-used, #challenge-past { margin-top: 20px; }
+#challenge-card { display: grid; gap: 8px; margin: 16px 0 14px; padding: 24px 20px; text-align: center; background: #10161a; border: 1px solid #2c3841; border-radius: 8px; }
+#challenge-card strong { font: 600 28px/1.15 var(--display); }
+#challenge-dialog .row + p { margin-top: 14px; font-size: 14px; }
+#challenge-table th:last-child, #challenge-table td:last-child { text-align: right; }
 #random-table th:last-child, #random-table td:last-child { text-align: right; }
 .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 #goals-form .actions { margin-top: 20px; }
