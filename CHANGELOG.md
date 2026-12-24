@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.15.1
+- Fixed: opening the app while an update was still being installed could show "A JavaScript error occurred in the main process". The app now waits until its files are there, and then starts by itself.
+
 ## 1.15.0
 - Fixed: a game read from the scoreboard could get the bloodpoints of the game before it. That happened when you left the scoreboard before the app had read your new balance. Such a game now waits for the new balance, or is marked "without bonuses".
 - Fixed: pressing Last game, or a row in Insights, could show the wrong games or "No games match" when something was still in the search box. The search is now cleared first.

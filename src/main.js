@@ -56,6 +56,7 @@ let marked = null; // while it is on: { text, since, known }, with the ids of th
 let tray;
 let quitting = false;
 let reopen = false;
+let installing = false; // the installer runs, and opens the app itself when it is done
 let news = [];
 let running = null;
 let lastTry = 0;
@@ -583,8 +584,9 @@ async function leaveSite() {
 async function installUpdate() {
   if (updater.get().status !== 'ready') return;
   await leaveSite(); // First, because the installer doesn't wait for the app.
+  installing = true;
   updater.install();
-  if (updater.get().status !== 'ready') quitting = false; // It couldn't, so carry on.
+  if (updater.get().status !== 'ready') { quitting = false; installing = false; } // It couldn't, so carry on.
 }
 
 /** Mentions a new version once, when it is found while the window is closed. */
@@ -770,7 +772,7 @@ if (!app.requestSingleInstanceLock()) {
     if (win && !win.isDestroyed()) win.hide();
     leaveSite().catch(() => {}).then(() => {
       left = true;
-      if (reopen) app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--hidden') });
+      if (reopen && !installing) app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--hidden') });
       app.quit();
     });
   });
