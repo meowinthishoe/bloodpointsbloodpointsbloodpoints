@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { addScreenGame, brief, fromResponse, merge, restore } = require('../src/matches');
+const { addScreenGame, brief, fromResponse, merge, noteSession, restore } = require('../src/matches');
 const { parseImport } = require('../src/import');
 const { toBackup, toCsv } = require('../src/export');
 const { createStore } = require('../src/store');
@@ -107,6 +107,38 @@ test('games share their perks in memory, and the file stays the same', () => {
 
 test('the window gets what it lists, without other players', () => {
   const [m] = JSON.parse(JSON.stringify(site([1, 100]).map(brief)));
-  assert.deepEqual(Object.keys(m), ['id', 'time', 'map', 'mapImage', 'custom', 'bloodpoints', 'kills', 'faced', 'against', 'me']);
+  assert.deepEqual(Object.keys(m), ['id', 'time', 'map', 'mapImage', 'custom', 'bloodpoints', 'kills', 'faced', 'against', 'lobby', 'me']);
   assert.deepEqual(Object.keys(m.me), ['role', 'character', 'status', 'seconds', 'scores', 'perks', 'offering', 'power', 'addOns', 'outcome']);
+});
+
+test('a note goes on a whole session and comes off again, next to what was there', () => {
+  const list = site([1, 100], [1.5, 200], [2, 300], [9, 400]).map((m) => (m.bloodpoints === 200 ? { ...m, note: '2x event, With friends' } : m));
+  const notes = (l) => l.map((m) => m.note || '');
+  const id = list.find((m) => m.bloodpoints === 300).id;
+  const on = noteSession(list, id, 'with friends, late');
+  assert.deepEqual(notes(on), ['', 'with friends, late', '2x event, With friends, late', 'with friends, late']);
+  assert.deepEqual(notes(noteSession(on, id, 'WITH FRIENDS, late', true)), ['', '', '2x event', '']);
+  assert.equal(noteSession(list, id, ' , '), list);
+  // One that would get too long stays as it is, not cut off.
+  const long = list.map((m) => ({ ...m, note: 'x'.repeat(195) }));
+  assert.deepEqual(notes(noteSession(long, id, 'friends')), notes(long));
+});
+
+test('a game knows your place and how many teammates escaped, or that it is unknown', () => {
+  const p = (role, score, status) => ({ role, scores: [{ value: score }], status: status && { name: status }, perks: [], addOns: [], seconds: 1 });
+  const lobby = (...others) => brief({ id: '1', time: 1, me: p('survivor', 50, 'ESCAPED'), others }).lobby;
+  const killer = p('killer', 9, 'KILLER');
+  assert.deepEqual(lobby(killer, p('survivor', 80, 'ESCAPED'), p('survivor', 50, 'SACRIFICED'), p('survivor', 10, 'ESCAPED')), { place: 2, escaped: 2 });
+  assert.deepEqual(lobby(killer, p('survivor', null, 'ESCAPED'), p('survivor', 5, null), p('survivor', 1, 'ESCAPED')), { place: null, escaped: null });
+  assert.equal(lobby(killer, p('survivor', 80, 'ESCAPED')), null);
+});
+
+test('a backup has the statistics over time, and a damaged one is refused', () => {
+  const history = { '2026-12-24': { survivor: { games: 5, rate: null }, killer: null } };
+  const matches = site([1, 100]);
+  assert.deepEqual(parseImport(toBackup({ matches, gaps: [], history })).history, history);
+  assert.deepEqual(parseImport(toBackup({ matches, gaps: [] })).history, {});
+  for (const bad of [{ x: {} }, { '2026-12-24': { survivor: { games: 'many' }, killer: null } }, []]) {
+    assert.throws(() => parseImport(toBackup({ matches, gaps: [], history: bad })), /damaged/);
+  }
 });

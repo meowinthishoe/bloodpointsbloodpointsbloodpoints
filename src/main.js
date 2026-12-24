@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, shell, Tray } = require('electron');
-const { addScreenGame, brief, fromResponse, merge, restore, setNote } = require('./matches');
+const { addScreenGame, brief, LONGEST_NOTE, fromResponse, merge, noteSession, restore, setNote } = require('./matches');
 const { CAP, addBalance, mergeBalances } = require('./balance');
 const { createBackups } = require('./backup');
 const { changesSince, readChangelog } = require('./changelog');
@@ -12,12 +12,12 @@ const { parseImport } = require('./import');
 const { CORNERS, createOverlay } = require('./overlay');
 const pictures = require('./pictures');
 const { createRecap } = require('./recap');
-const { sessionText } = require('./session');
+const { milestoneText, sessionText } = require('./session');
 const Stats = require('./stats');
-const { fromStatistics } = require('./siteStats');
+const { addToHistory, fromStatistics } = require('./siteStats');
 const { createStore, BALANCES, SITE_STATS, WIKI } = require('./store');
 const { createUpdater } = require('./updater');
-const { createWiki } = require('./wiki');
+const { createWiki, withPictures } = require('./wiki');
 const site = require('./site');
 
 const SYNC_EVERY = 60 * 60 * 1000;
@@ -64,17 +64,18 @@ const isLinked = () => Boolean(store.get().historyUrl || store.get().lastSync);
 const backups = createBackups();
 /** What the window shows. The games and balances are left out when the window has them: there can be thousands. */
 const state = () => {
-  const { matches, gaps, lastSync, readScreen, goals, capWarning } = store.get();
+  const { matches, gaps, lastSync, readScreen, goals, capWarning, builds } = store.get();
   const { behind } = backups.state();
-  const { stats } = siteStats.get();
+  const { stats, history } = siteStats.get();
   const result = {
-    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, goals, cap: CAP, capWarning, statsProblem, readingStats, siteOpen: siteIsOpen(),
+    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, goals, builds: builds || [], cap: CAP, capWarning, statsProblem, readingStats, siteOpen: siteIsOpen(),
     behind: behind && { count: behind.count, time: behind.time },
   };
   if (matches !== sent.matches) result.matches = matches.map(brief);
   if (balances.get().balances !== sent.balances) result.balances = balances.get().balances;
   if (stats !== sent.stats) result.siteStats = stats;
-  sent = { matches, balances: balances.get().balances, stats };
+  if (history !== sent.history) result.statHistory = history;
+  sent = { matches, balances: balances.get().balances, stats, history };
   return result;
 };
 const sendState = () => {
@@ -113,6 +114,7 @@ function receive(response, pageUrl, error) {
       historyUrl: pageUrl || saved.historyUrl,
     });
     toldSignedOut = false;
+    checkMilestones();
     setSync({ status: 'ok', added: result.added });
     return true;
   } catch (e) {
@@ -127,14 +129,37 @@ const wantStatistics = () => !siteStats.get().complete || Date.now() - (siteStat
 function receiveStatistics(response, problem) {
   try {
     if (!response) throw new Error(problem);
-    siteStats.update({ stats: fromStatistics(response), read: Date.now(), complete: response.complete });
+    const stats = fromStatistics(response);
+    const { history } = siteStats.get();
+    // With a game mode missing the totals are too low.
+    siteStats.update({ stats, read: Date.now(), complete: response.complete, history: response.complete ? addToHistory(history, stats, Date.now()) : history });
     statsProblem = null;
+    checkMilestones();
   } catch (e) {
     // It answers 404 when it has none, such as in the first day after linking a platform.
     statsProblem = problem === 'error 404' ? 'none' : e.message;
   }
   sendState();
   return statsProblem === 'none' ? 'the site has none for your account yet' : statsProblem;
+}
+
+/**
+ * Tells about each milestone once. The first time, and the first time with the
+ * site's statistics, it only remembers them, as it does with `quiet`.
+ */
+function checkMilestones(quiet = false) {
+  const { matches, milestones, tellMilestones } = store.get();
+  const { stats } = siteStats.get();
+  const known = quiet || !milestones || (stats && !milestones.site) ? null : milestones.reached;
+  const { told, news: reached } = Stats.newMilestones(Stats.milestones(matches, stats), known);
+  // What was reached stays reached, also when the numbers go down.
+  const all = { ...milestones?.reached };
+  for (const [key, n] of Object.entries(told)) all[key] = Math.max(n, all[key] || 0);
+  const next = { site: Boolean(stats || milestones?.site), reached: all };
+  if (JSON.stringify(next) !== JSON.stringify(milestones)) store.update({ milestones: next });
+  if (!reached.length || !tellMilestones) return;
+  const [title, content] = milestoneText(reached);
+  tray?.displayBalloon?.({ title, content });
 }
 
 /** Adds games pasted or loaded by hand. Returns what to tell the user. */
@@ -146,6 +171,9 @@ function importText(text) {
       ? merge(saved.matches, saved.gaps, incoming)
       : restore(saved.matches, saved.gaps, incoming);
     store.update({ matches, gaps });
+    // Days this computer has itself stay as they are.
+    if (Object.keys(incoming.history || {}).length) siteStats.update({ history: { ...incoming.history, ...siteStats.get().history } });
+    checkMilestones(true);
     if (incoming.balances?.length) balances.update({ balances: mergeBalances(balances.get().balances, incoming.balances) });
     setSync({ status: 'imported', added });
     backUp(); // Also notices that a backup's games are back.
@@ -155,13 +183,13 @@ function importText(text) {
   }
 }
 
-const allData = () => ({ ...store.get(), ...balances.get() });
+const allData = () => ({ ...store.get(), ...balances.get(), history: siteStats.get().history });
 const backupFolder = () => store.get().backupFolder || path.join(app.getPath('documents'), 'Bloodpoint Tracker');
 
 async function backUp() {
   if (!store.get().autoBackup) return;
   const { matches, gaps } = store.get();
-  await backups.run(backupFolder(), { matches, gaps, balances: balances.get().balances });
+  await backups.run(backupFolder(), { matches, gaps, balances: balances.get().balances, history: siteStats.get().history });
   sendState();
   send('settings', settings());
 }
@@ -203,10 +231,46 @@ function setGoals({ day, week, once, by }) {
 
 function noteGame(id, text) {
   const { matches } = store.get();
-  const next = setNote(matches, id, String(text).slice(0, 200));
+  const next = setNote(matches, id, String(text).slice(0, LONGEST_NOTE));
   if (next === matches) return;
   store.update({ matches: next });
   sendState();
+}
+
+/** Puts a note on every game of a session, or takes it off. Game `id` itself gets `text` as its note. */
+function noteWholeSession(id, text, remove) {
+  const { matches } = store.get();
+  const note = String(text).slice(0, LONGEST_NOTE);
+  const next = noteSession(remove ? matches : setNote(matches, id, note), id, note, remove === true);
+  if (next === matches) return;
+  store.update({ matches: next });
+  sendState();
+}
+
+const MOST_BUILDS = 30;
+/** Remembers a random build you're going to play, so the app can show how it went. */
+function useBuild({ role, perks }) {
+  const names = Array.isArray(perks) ? perks.filter((p) => typeof p?.name === 'string' && p.name.length < 100) : [];
+  if (names.length !== 4 || !['survivor', 'killer'].includes(role)) return;
+  const build = { role, time: Date.now(), perks: names.map(({ name, image }) => ({ name, image: typeof image === 'string' ? image : null })) };
+  store.update({ builds: [build, ...(store.get().builds || [])].slice(0, MOST_BUILDS) });
+  sendState();
+}
+
+function forgetBuild(time) {
+  store.update({ builds: (store.get().builds || []).filter((b) => b.time !== time) });
+  sendState();
+}
+
+/** Every perk that is known from the stats site, with its role and picture. */
+function knownPerks() {
+  const known = new Map();
+  const add = (role, list) => { for (const p of list) if (p.name && (p.image || !known.has(p.name))) known.set(p.name, { name: p.name, role, image: p.image }); };
+  for (const m of store.get().matches) for (const p of [m.me, ...m.others]) if (p.role) add(p.role, p.perks);
+  // Other modes have classes in place of perks.
+  const mode = siteStats.get().stats?.modes.find((m) => m.id === 'Regular');
+  for (const role of ['survivor', 'killer']) add(role, mode?.all[role]?.perks || []);
+  return [...known.values()];
 }
 
 function onBalance(reading) {
@@ -469,6 +533,7 @@ const SETTINGS = {
   },
   sessionSummary: stored('sessionSummary'),
   capWarning: { ...stored('capWarning'), set: (on) => { store.update({ capWarning: on }); sendState(); } },
+  tellMilestones: stored('tellMilestones'),
   overlay: {
     label: 'Show a small window on top of the game',
     get: () => store.get().overlay,
@@ -602,6 +667,12 @@ if (!app.requestSingleInstanceLock()) {
     siteStats = createStore(path.join(app.getPath('userData'), 'statistics.json'), SITE_STATS);
     // Until 1.9.3 these were without the game modes, and mostly 0.
     if (siteStats.get().stats && !siteStats.get().stats.modes) siteStats.update(SITE_STATS);
+    const { stats, complete, history } = siteStats.get();
+    // Versions before 1.11.0 kept only the latest numbers.
+    if (stats && complete) {
+      const next = addToHistory(history, stats, siteStats.get().read || Date.now());
+      if (next !== history) siteStats.update({ history: next });
+    }
     const changelog = readChangelog();
     if (!store.isNew) news = changesSince(changelog, store.get().seenVersion, app.getVersion());
     if (store.get().seenVersion !== app.getVersion()) store.update({ seenVersion: app.getVersion() });
@@ -609,6 +680,7 @@ if (!app.requestSingleInstanceLock()) {
       isWanted: () => store.get().readScreen,
       onGame: (game) => {
         store.update({ matches: addScreenGame(store.get().matches, game) });
+        checkMilestones();
         sendState();
       },
       onBalance,
@@ -617,11 +689,15 @@ if (!app.requestSingleInstanceLock()) {
     });
     overlay = createOverlay({ isOn: () => store.get().overlay, corner: () => store.get().overlayCorner, data: overlayData });
     const recap = createRecap(() => win);
-    const describe = createWiki({ fetch: (url, options) => net.fetch(url, options), cache: createStore(path.join(app.getPath('userData'), 'wiki.json'), WIKI) });
+    const wiki = createWiki({ fetch: (url, options) => net.fetch(url, options), cache: createStore(path.join(app.getPath('userData'), 'wiki.json'), WIKI) });
     updater = createUpdater(onUpdate);
     ipcMain.handle('state', () => { sent = {}; return state(); });
     ipcMain.handle('match', (_e, id) => store.get().matches.find((m) => m.id === id) || null);
-    ipcMain.handle('describe', (_e, kind, name) => describe(kind, name));
+    ipcMain.handle('describe', (_e, kind, name) => wiki.describe(kind, name));
+    ipcMain.handle('perks', async () => withPictures(await wiki.perks(), knownPerks()));
+    ipcMain.handle('use-build', (_e, build) => useBuild(build));
+    ipcMain.handle('forget-build', (_e, time) => forgetBuild(time));
+    ipcMain.handle('note-session', (_e, id, text, remove) => noteWholeSession(id, text, remove));
     ipcMain.handle('set-note', (_e, id, text) => noteGame(id, text));
     ipcMain.handle('set-goals', (_e, goals) => setGoals(goals));
     ipcMain.handle('restore-backup', () => restoreBackup());
@@ -647,6 +723,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('update-download', () => updater.download());
     ipcMain.handle('update-install', () => installUpdate());
     createTray();
+    checkMilestones();
     if (!process.argv.includes('--hidden')) createMain();
     const hourly = async () => {
       await autoSync();

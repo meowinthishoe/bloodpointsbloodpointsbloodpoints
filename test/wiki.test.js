@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createWiki, fromAnswer, sameName, toBlocks } = require('../src/wiki');
+const { createWiki, fromAnswer, perksInTable, sameName, toBlocks, withPictures } = require('../src/wiki');
 
 const answer = (...html) => ({ parse: { text: `<div class="mw-parser-output">${html.map((h) => `<div class="answer">${h}</div>`).join('')}</div>` } });
 const plain = (blocks) => blocks.map((b) => [b.level, b.parts.map((p) => p.text).join('')]);
@@ -41,7 +41,7 @@ function setUp() {
   let texts = { texts: {} };
   const state = { asked: [], online: true, time: 0 };
   const cache = { get: () => texts, update: (next) => { texts = { ...texts, ...next }; } };
-  const describe = createWiki({
+  const { describe } = createWiki({
     cache, now: () => state.time,
     fetch: async (address) => {
       if (!state.online) throw new Error('offline');
@@ -83,4 +83,25 @@ test('names that could be read as wiki code are never sent', async () => {
     assert.deepEqual(await describe(kind, name), { status: 'none' });
   }
   assert.deepEqual(state.asked, []);
+});
+
+/** A table as the wiki has it, with `more` lines. */
+const table = (more, n = 60) => ({ query: { pages: [{ revisions: [{ slots: { main: { content: [
+  'p.addons = {', '    ["Not a Perk"] = {id = 1, charType = \'S\'},', '}', '', 'p.perks = {',
+  ...['S', 'K'].flatMap((r) => [...Array(n)].map((_, i) => `    ["Perk ${r}${i}"]   = {id = ${i}, units = {1}, charType = '${r}', level = 30},`)), ...more, '}', 'p.perksCount = #p.perks', 'p.powers = {', '    ["Bear Trap"] = {id = 1, charType = \'K\'},', '}',
+].join('\n') } } }] }] } });
+
+test('the list of perks leaves out old names and unused perks', () => {
+  const list = perksInTable(table(['    ["Hex: \\"Quoted\\""] = {id = 9, charType = \'K\'},', '    ["Decisive Strike"] = {charType = \'S\', character = 6},', '    ["In the Dark"] = {id = 2, charType = \'K\', unused = true},']));
+  assert.equal(list.length, 121);
+  assert.deepEqual(list[120], { name: 'Hex: "Quoted"', role: 'killer' });
+  assert.throws(() => perksInTable(table([], 3)), /changed/);
+  assert.throws(() => perksInTable({}), /format/);
+});
+
+test('perks get the name and picture of the stats site', () => {
+  const known = [{ name: 'Barbecue & Chili', role: 'killer', image: 'bbq.png' }, { name: 'Déjà Vu', role: 'survivor', image: 'dv.png' }];
+  const list = [{ name: 'Barbecue & Chilli', role: 'killer' }, { name: 'Deja Vu', role: 'survivor' }, { name: 'Lithe', role: 'survivor' }];
+  assert.deepEqual(withPictures(list, known), [...known, { name: 'Lithe', role: 'survivor', image: null }]);
+  assert.deepEqual(withPictures(null, known), known);
 });

@@ -123,16 +123,43 @@ function distance(a, b) {
   return row[b.length];
 }
 
+const bare = (t) => t.normalize('NFD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
 /**
  * The title that is the same name spelled a little differently, or null. The
  * stats site and the wiki don't agree on "Barbecue & Chili" or "Ranger Med-kit".
  */
 function sameName(name, titles) {
-  const bare = (t) => t.normalize('NFD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
   const wanted = bare(name);
   const most = Math.min(2, Math.floor(wanted.length / 5));
   const [best] = titles.filter((t) => t !== name).map((title) => ({ title, off: distance(wanted, bare(title)) })).sort((a, b) => a.off - b.off);
   return best && best.off <= most ? best.title : null;
+}
+
+/** The address of the wiki's table with every perk. */
+const TABLE = `${API}?${new URLSearchParams({ action: 'query', prop: 'revisions', rvprop: 'content', rvslots: 'main', titles: 'Module:Datatable/Loadout', format: 'json', formatversion: '2' })}`;
+const FEWEST = 50; // perks per role; with fewer, the table must have changed its format
+
+/**
+ * Every perk in the table: [{ name, role }]. A perk that got another name is
+ * also there by its old one, but without a number. Unused ones say so.
+ */
+function perksInTable(answer) {
+  const table = answer?.query?.pages?.[0]?.revisions?.[0]?.slots?.main?.content;
+  if (typeof table !== 'string') throw new Error('the wiki answered in a format this version does not understand');
+  const from = table.search(/^p\.perks\s*=\s*\{/m);
+  const to = table.indexOf('\np.', from + 1);
+  const perks = [];
+  for (const line of table.slice(from, to < 0 ? undefined : to).split('\n')) {
+    const [, name, fields] = line.match(/^\s*\["((?:[^"\\]|\\.)+)"\]\s*=\s*\{(.*)/) || [];
+    const role = fields?.match(/\bcharType\s*=\s*['"]([SK])['"]/)?.[1];
+    if (!role || !/\bid\s*=\s*\d/.test(fields) || /\b(unused|retired)\s*=\s*true/.test(fields)) continue;
+    perks.push({ name: name.replace(/\\(.)/g, '$1'), role: role === 'K' ? 'killer' : 'survivor' });
+  }
+  for (const role of ['survivor', 'killer']) {
+    if (from < 0 || perks.filter((p) => p.role === role).length < FEWEST) throw new Error('the wiki\'s list of perks changed');
+  }
+  return perks;
 }
 
 /** The description in the wiki's answer, or null when it has none. */
@@ -144,8 +171,8 @@ function fromAnswer(answer) {
 }
 
 /**
- * `fetch` gets an address, `cache` is a store with { texts }. The answer is
- * { status: 'ok', blocks, more }, { status: 'none' } or { status: 'error' }.
+ * `fetch` gets an address, `cache` is a store with { texts, perks }. The answer
+ * of `describe` is { status: 'ok', blocks, more }, { status: 'none' } or { status: 'error' }.
  */
 function createWiki({ fetch, cache, now = Date.now }) {
   const asking = new Map();
@@ -169,7 +196,20 @@ function createWiki({ fetch, cache, now = Date.now }) {
     return saved;
   }
 
-  return async function describe(kind, name) {
+  /** Every perk in the game as [{ name, role }], or null when the wiki can't tell. */
+  async function perks() {
+    const old = cache.get().perks;
+    if (old && now() - old.time < KEEP) return old.list;
+    try {
+      const list = perksInTable(await get(TABLE));
+      cache.update({ perks: { time: now(), list } });
+      return list;
+    } catch {
+      return old?.list || null;
+    }
+  }
+
+  async function describe(kind, name) {
     const plain = askable(kind, name);
     if (!plain) return { status: 'none' };
     const key = `${kind}:${plain}`;
@@ -182,7 +222,24 @@ function createWiki({ fetch, cache, now = Date.now }) {
     } catch {
       return old ? answer(old) : { status: 'error' }; // An older text beats none.
     }
-  };
+  }
+
+  return { describe, perks };
 }
 
-module.exports = { createWiki, fromAnswer, sameName, toBlocks };
+/**
+ * The wiki's perks as the stats site calls them, with its pictures. `known` are
+ * the perks the site ever sent: [{ name, role, image }]. Without the wiki's
+ * list, those are all there is.
+ */
+function withPictures(list, known) {
+  const byBare = new Map(known.map((p) => [bare(p.name), p]));
+  if (!list) return [...byBare.values()];
+  const names = [...byBare.values()].map((p) => p.name);
+  return list.map(({ name, role }) => {
+    const found = byBare.get(bare(name)) || byBare.get(bare(sameName(name, names) || ''));
+    return found?.role === role ? { ...found } : { name, role, image: null };
+  });
+}
+
+module.exports = { createWiki, fromAnswer, perksInTable, sameName, toBlocks, withPictures };

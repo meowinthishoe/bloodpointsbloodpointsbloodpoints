@@ -6,6 +6,7 @@
 //  - the Match History page copied as text while the DBD Detailed Match History
 //    userscript is running in the browser
 const { fromResponse, share } = require('./matches');
+const { isHistory } = require('./siteStats');
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 // "Dec 19, 8:53 PM - Custom Match<tab>Obj Brut": the first line of each game.
@@ -70,20 +71,21 @@ const isGame = (m) => Boolean(m) && typeof m.id === 'string' && isNumber(m.time)
   && (m.bloodpoints === null || isNumber(m.bloodpoints))
   && isPlayer(m.me) && Array.isArray(m.others) && m.others.every(isPlayer);
 
-/** The games, gaps and balances of a backup, or null when `data` isn't one. All or nothing, so a damaged file can't do harm. */
+/** The games, gaps, balances and statistics over time of a backup, or null when `data` isn't one. All or nothing, so a damaged file can't do harm. */
 function fromBackup(data) {
   if (!Array.isArray(data?.matches)) return null;
   const gaps = data.gaps || [];
   const balances = data.balances || []; // older backups have none
+  const history = data.history || {}; // nor this
   if (!data.matches.every(isGame) || !Array.isArray(gaps) || !gaps.every((g) => isNumber(g?.from) && isNumber(g?.to))
-    || !Array.isArray(balances) || !balances.every((b) => isNumber(b?.time) && isNumber(b?.value))) {
+    || !Array.isArray(balances) || !balances.every((b) => isNumber(b?.time) && isNumber(b?.value)) || !isHistory(history)) {
     throw new Error('This backup is damaged, so nothing was imported.');
   }
   if (!data.matches.length) throw new Error('This backup has no games in it.');
-  return { matches: data.matches.map(share), gaps, balances };
+  return { matches: data.matches.map(share), gaps, balances, history };
 }
 
-/** Returns a list of games, or { matches, gaps, balances } for a backup. */
+/** Returns a list of games, or { matches, gaps, balances, history } for a backup. */
 function parseImport(text, now = Date.now()) {
   const trimmed = String(text).trim();
   if (!/^[[{]/.test(trimmed)) return fromText(trimmed, now);

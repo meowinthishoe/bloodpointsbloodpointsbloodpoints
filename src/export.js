@@ -2,7 +2,7 @@
 // The saved games as a file: a backup this app can import again, or a table
 // for a spreadsheet.
 
-const toBackup = ({ matches, gaps, balances }) => JSON.stringify({ app: 'bloodpoint-tracker', version: 1, gaps, balances, matches });
+const toBackup = ({ matches, gaps, balances, history }) => JSON.stringify({ app: 'bloodpoint-tracker', version: 1, gaps, balances, history, matches });
 
 const pad = (n) => String(n).padStart(2, '0');
 function localTime(time) {
