@@ -157,10 +157,12 @@ button.tile:focus-visible { outline-offset: -3px; }
 #empty .notes p { max-width: 560px; margin: 22px 0 0; font-size: 15px; }
 #list-notes { margin: -4px 0 16px; }
 #goals { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px; margin-top: 12px; }
-.goal { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 11px 20px 10px; text-align: left; background: var(--surface); border-color: var(--line); border-radius: 10px; font-variant-numeric: tabular-nums; }
+.goal { display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 6px 12px; padding: 11px 20px 10px; text-align: left; background: var(--surface); border-color: var(--line); border-radius: 10px; font-variant-numeric: tabular-nums; }
 .progress { display: block; height: 8px; overflow: hidden; background: #35424c; border-radius: 4px; }
 .goal .progress, .goal > :last-child { grid-column: 1 / -1; }
 .goal strong { white-space: nowrap; }
+.goal .plan { display: block; }
+.goal .plan.behind { color: #ffd373; }
 .progress i { display: block; height: 100%; background: #b9c6ce; border-radius: 4px; }
 .progress i.full { background: linear-gradient(#f3cd76, #d6a544); }
 .notes svg { width: 17px; height: 17px; margin-top: 1px; color: var(--gold); }
@@ -173,6 +175,8 @@ button.tile:focus-visible { outline-offset: -3px; }
 #clear-filter { min-height: 32px; margin-left: 12px; padding: 2px 8px 2px 14px; border-radius: 16px; }
 #clear-filter svg { width: 16px; height: 16px; color: var(--muted); }
 .switch { display: flex; padding: 3px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+#groups { flex-wrap: wrap; }
+.picks { display: flex; gap: 12px; }
 .switch button { min-height: 30px; padding: 2px 14px; background: none; border: 0; border-radius: 5px; color: var(--muted); }
 .switch button[aria-pressed="true"] { background: var(--raised); color: var(--ink); }
 
@@ -204,6 +208,20 @@ button.tile:focus-visible { outline-offset: -3px; }
 #list { padding: 6px 0 0; overflow: hidden; }
 
 .chart-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; }
+/* The week as squares. One neutral colour from dark to light: blue, red and gold already mean something. */
+#week { display: grid; grid-template-columns: 44px repeat(8, minmax(0, 1fr)); gap: 3px; align-items: center; margin: 10px 0 6px; }
+#week .hour, #week .weekday { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.cell, .cell:hover:not(:disabled) { display: block; height: 30px; min-height: 0; padding: 0; border: 0; border-radius: 4px; background: #10161a; }
+.cell:hover:not(:disabled) { outline: 2px solid var(--ink); }
+.level-1, .level-1:hover:not(:disabled) { background: #2b3a44; }
+.level-2, .level-2:hover:not(:disabled) { background: #4a5f6c; }
+.level-3, .level-3:hover:not(:disabled) { background: #6f8794; }
+.level-4, .level-4:hover:not(:disabled) { background: #9cb0bb; }
+.level-5, .level-5:hover:not(:disabled) { background: #dfe8ec; }
+.few.cell, .few.cell:hover:not(:disabled), #week-legend .few { background: none; box-shadow: inset 0 0 0 1px #45535d; }
+#week-legend { display: flex; align-items: center; gap: 4px; color: var(--muted); font-size: 14px; }
+#week-legend i { width: 16px; height: 11px; border-radius: 3px; }
+#week-legend span:not(:first-child) { margin: 0 6px 0 2px; }
 #legend { display: flex; gap: 18px; color: var(--muted); font-size: 14px; }
 .key { display: inline-flex; align-items: center; gap: 8px; }
 .key i { width: 11px; height: 11px; flex-shrink: 0; border-radius: 3px; }
@@ -231,6 +249,15 @@ i.unknown { background: var(--unknown); }
 #tip { position: fixed; z-index: 5; pointer-events: none; width: max-content; max-width: 320px; padding: 10px 14px; background: #26313a; border: 1px solid #45535d; border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); font-size: 14px; }
 #tip strong { display: block; font: 700 23px/1.2 var(--display); }
 #tip > span { display: block; color: #b9c6ce; }
+#tip.info { max-width: 400px; line-height: 1.4; }
+#tip.info p { color: #ced8dd; }
+#tip.info p + p { margin-top: 5px; }
+#tip.info b { color: #fff; font-weight: 600; }
+#tip.info .point { position: relative; padding-left: 15px; }
+#tip.info .point::before { content: ""; position: absolute; left: 3px; top: 8px; width: 5px; height: 5px; border-radius: 50%; background: var(--muted); }
+#tip.info .level-2 { margin-left: 15px; background: none; }
+#tip.info .level-1 { background: none; }
+#tip.info small { display: block; margin-top: 8px; color: var(--muted); font-size: 12px; }
 #tip > .key { display: flex; color: var(--ink); }
 
 /* Records and characters: people in front of their side's colour. */
@@ -247,6 +274,7 @@ i.unknown { background: var(--unknown); }
 .best .figure { position: absolute; right: -22px; top: -8px; bottom: 0; width: 184px; transition: transform .25s; }
 .best::after { content: ""; position: absolute; inset: 0; background: linear-gradient(75deg, rgba(9, 13, 16, .68) 25%, transparent 78%); }
 .best:hover .figure, .character:hover .figure img { transform: scale(1.05); transform-origin: center bottom; }
+#streaks { margin: -12px 0 28px; }
 #characters { margin-bottom: 16px; }
 #characters h2 { margin-bottom: 12px; font-size: 24px; }
 #cast { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 16px; }
@@ -382,9 +410,11 @@ dialog label { display: flex; align-items: center; justify-content: space-betwee
 dialog label input { width: 230px; }
 
 .setting { gap: 28px; margin-top: 0; padding: 16px 0; cursor: pointer; }
-.setting + .setting { border-top: 1px solid #2c3841; }
+.setting + .setting, #overlay-info + .setting { border-top: 1px solid #2c3841; }
 .setting span { color: #b3c0c8; }
 .setting strong { display: block; color: var(--ink); font-size: 16px; font-weight: 600; }
+#overlay-info { padding: 0 0 14px; }
+#overlay-info label { justify-content: flex-start; margin: 0; }
 #backup-info { padding: 0 74px 6px 0; }
 #backup-info p { margin-bottom: 8px; font-size: 14px; overflow-wrap: anywhere; }
 .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }

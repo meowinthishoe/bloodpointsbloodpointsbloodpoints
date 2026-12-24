@@ -3,13 +3,16 @@ const fs = require('node:fs');
 const { share } = require('./matches');
 
 const GAMES = { version: 1, historyUrl: null, lastSync: null, siteList: null, gaps: [], matches: [], seenVersion: null, readScreen: true, toldAboutTray: false,
-  sessionSummary: false, capWarning: true, autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null } };
+  sessionSummary: false, capWarning: true, overlay: false, overlayCorner: 'top-left', autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null } }; // once: { amount, since, by }
 // Apart from the games, because it changes every few seconds while you spend.
 const BALANCES = { version: 1, balances: [] };
 
 // What the stats site counted, as siteStats.js makes it. `read` is when. It isn't
 // `complete` when the site failed to answer for a game mode.
 const SITE_STATS = { version: 2, read: null, complete: true, stats: null };
+
+// Descriptions from the wiki, as wiki.js makes them, by "perk:Lithe" and the like.
+const WIKI = { version: 1, texts: {} };
 
 /** Keeps `empty`'s fields in a file. */
 function createStore(file, empty = GAMES) {
@@ -38,4 +41,4 @@ function createStore(file, empty = GAMES) {
   };
 }
 
-module.exports = { createStore, BALANCES, SITE_STATS };
+module.exports = { createStore, BALANCES, SITE_STATS, WIKI };

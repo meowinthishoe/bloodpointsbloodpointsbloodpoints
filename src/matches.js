@@ -121,6 +121,12 @@ function faced(m) {
   return killers.length === 1 ? killers[0].character : null;
 }
 
+/** The perks the other side brought: the killer's, or those of all survivors. */
+function against(m) {
+  if (!m.me.role) return [];
+  return [...new Set(m.others.filter((p) => p.role && p.role !== m.me.role).flatMap((p) => p.perks))];
+}
+
 /** `m` with the note of an older copy of the same game, unless it has its own. */
 const keepNote = (m, old) => (old?.note && !m.note ? { ...m, note: old.note } : m);
 
@@ -281,10 +287,10 @@ function restore(saved, gaps, backup) {
 function brief(m) {
   const { id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, me } = m;
   return {
-    id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, kills: kills(m), faced: faced(m),
+    id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, kills: kills(m), faced: faced(m), against: against(m),
     me: {
       role: me.role, character: me.character, status: me.status, seconds: me.seconds, scores: me.scores,
-      perks: me.perks, offering: me.offering, outcome: outcome(me),
+      perks: me.perks, offering: me.offering, power: me.power, addOns: me.addOns, outcome: outcome(me),
     },
   };
 }

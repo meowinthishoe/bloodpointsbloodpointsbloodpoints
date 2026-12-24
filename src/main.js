@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell, Tray } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, shell, Tray } = require('electron');
 const { addScreenGame, brief, fromResponse, merge, restore, setNote } = require('./matches');
 const { CAP, addBalance, mergeBalances } = require('./balance');
 const { createBackups } = require('./backup');
@@ -9,13 +9,15 @@ const { changesSince, readChangelog } = require('./changelog');
 const { createScreenReader } = require('./screen');
 const { toBackup, toCsv } = require('./export');
 const { parseImport } = require('./import');
+const { CORNERS, createOverlay } = require('./overlay');
 const pictures = require('./pictures');
 const { createRecap } = require('./recap');
 const { sessionText } = require('./session');
 const Stats = require('./stats');
 const { fromStatistics } = require('./siteStats');
-const { createStore, BALANCES, SITE_STATS } = require('./store');
+const { createStore, BALANCES, SITE_STATS, WIKI } = require('./store');
 const { createUpdater } = require('./updater');
+const { createWiki } = require('./wiki');
 const site = require('./site');
 
 const SYNC_EVERY = 60 * 60 * 1000;
@@ -44,6 +46,7 @@ let readingStats = false; // a sync is waiting for them
 let toldSession = 0; // when the last session a message was shown for ended
 let updater;
 let screenReader;
+let overlay;
 let tray;
 let quitting = false;
 let reopen = false;
@@ -76,6 +79,18 @@ const state = () => {
 };
 const sendState = () => {
   if (win) send('state', state());
+  overlay?.update();
+};
+/** What the small window on top of the game shows. */
+const overlayData = () => {
+  const { matches, goals } = store.get();
+  const inside = Stats.inPeriod(Date.now(), 'day');
+  const [last] = matches;
+  return {
+    today: Stats.summarise(matches.filter((m) => inside(m.time))),
+    goals: Stats.goalProgress(matches, goals, Date.now()),
+    last: last ? { bloodpoints: last.bloodpoints, name: last.me.character?.name || null, role: last.me.role } : null,
+  };
 };
 const setSync = (next) => {
   sync = next;
@@ -171,13 +186,17 @@ async function chooseBackupFolder() {
   await backUp();
 }
 
+/** Whether it is a day such as "2026-12-31". */
+const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
+
 /** Saves the goals from the Goals window. Null means no goal. */
-function setGoals({ day, week, once }) {
+function setGoals({ day, week, once, by }) {
   const amount = (n) => (Number.isSafeInteger(n) && n > 0 && n <= 1e12 ? n : null);
   const old = store.get().goals.once;
   let next = amount(once) && { amount: once, since: Date.now() };
   // The same amount again carries on, unless it was reached: then it starts over.
   if (next && old?.amount === once && Stats.goalProgress(store.get().matches, { once: old }, Date.now())[0].left) next = old;
+  if (next) next = { ...next, by: isDay(by) ? by : null };
   store.update({ goals: { day: amount(day), week: amount(week), once: next } });
   sendState();
 }
@@ -450,10 +469,16 @@ const SETTINGS = {
   },
   sessionSummary: stored('sessionSummary'),
   capWarning: { ...stored('capWarning'), set: (on) => { store.update({ capWarning: on }); sendState(); } },
+  overlay: {
+    label: 'Show a small window on top of the game',
+    get: () => store.get().overlay,
+    set: (on) => { store.update({ overlay: on }); overlay.changed(); },
+  },
   autoBackup: { ...stored('autoBackup'), set: (on) => { store.update({ autoBackup: on }); backUp(); } },
 };
 const settings = () => ({
   ...Object.fromEntries(Object.entries(SETTINGS).map(([name, s]) => [name, s.get()])),
+  overlayCorner: store.get().overlayCorner,
   backup: { folder: backupFolder(), ...backups.state() },
 });
 
@@ -463,6 +488,12 @@ function setSetting(name, on) {
   SETTINGS[name].set(on === true);
   setTrayMenu();
   send('settings', settings());
+}
+
+function setOverlayCorner(corner) {
+  if (!CORNERS.includes(corner)) return;
+  store.update({ overlayCorner: corner });
+  overlay.changed();
 }
 
 function setTrayMenu() {
@@ -582,11 +613,15 @@ if (!app.requestSingleInstanceLock()) {
       },
       onBalance,
       onStopped,
+      onOpen: (open) => overlay.gameOpen(open),
     });
+    overlay = createOverlay({ isOn: () => store.get().overlay, corner: () => store.get().overlayCorner, data: overlayData });
     const recap = createRecap(() => win);
+    const describe = createWiki({ fetch: (url, options) => net.fetch(url, options), cache: createStore(path.join(app.getPath('userData'), 'wiki.json'), WIKI) });
     updater = createUpdater(onUpdate);
     ipcMain.handle('state', () => { sent = {}; return state(); });
     ipcMain.handle('match', (_e, id) => store.get().matches.find((m) => m.id === id) || null);
+    ipcMain.handle('describe', (_e, kind, name) => describe(kind, name));
     ipcMain.handle('set-note', (_e, id, text) => noteGame(id, text));
     ipcMain.handle('set-goals', (_e, goals) => setGoals(goals));
     ipcMain.handle('restore-backup', () => restoreBackup());
@@ -600,6 +635,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('status', () => status());
     ipcMain.handle('settings', () => settings());
     ipcMain.handle('set-setting', (_e, name, on) => setSetting(name, on));
+    ipcMain.handle('set-overlay-corner', (_e, corner) => setOverlayCorner(corner));
     ipcMain.handle('open-site', () => openSite());
     ipcMain.handle('import-text', (_e, text) => importText(text));
     ipcMain.handle('read-screenshot', (_e, bytes) => readScreenshot(bytes));

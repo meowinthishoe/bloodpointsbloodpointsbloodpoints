@@ -21,8 +21,11 @@ function isBlack({ data }) {
 
 const toImage = (img) => ({ ...img.getSize(), data: img.toBitmap() });
 
-/** `onStopped` is called with when you began, once the game has been closed for a while. */
-function createScreenReader({ onGame, onBalance, onStopped, isWanted }) {
+/**
+ * `onStopped` is called with when you began, once the game has been closed for a
+ * while. `onOpen` hears straight away that the game's window appeared or went.
+ */
+function createScreenReader({ onGame, onBalance, onStopped, onOpen, isWanted }) {
   const reader = createReader();
   let open = false; // the game's window was there at the last look
   const seen = {}; // For the Status window: when each thing was last seen since the app started.
@@ -71,11 +74,18 @@ function createScreenReader({ onGame, onBalance, onStopped, isWanted }) {
     return LOOK_AT_GAME;
   }
 
+  let told = false;
   const loop = async () => {
+    let failed = false; // then nothing is known about the window
     const wait = await look().catch((e) => {
       seen.error = e.message;
+      failed = true;
       return LOOK_FOR_GAME;
     });
+    if (!failed && open !== told) {
+      told = open;
+      onOpen(open);
+    }
     if (isWanted()) sitting.see(open, Date.now());
     setTimeout(loop, wait);
   };
