@@ -284,6 +284,14 @@ function setNote(matches, id, text) {
   });
 }
 
+/** Whether a game can be removed. One from the stats site would be back at the next sync. */
+const isRemovable = (m) => m.source === 'screen' || m.approx === true;
+
+/** The list without one game, such as a wrong screenshot. The same list when that game isn't there or has to stay. */
+function removeGame(matches, id) {
+  return matches.some((m) => m.id === id && isRemovable(m)) ? matches.filter((m) => m.id !== id) : matches;
+}
+
 /**
  * Puts the parts of a note on every game of the session that game `id` is in,
  * or with `remove` takes them off. What else was noted on them stays.
@@ -355,4 +363,4 @@ function brief(m) {
   };
 }
 
-module.exports = { LONGEST_NOTE, fromResponse, merge, restore, addScreenGame, setNote, noteSession, noteLatest, share, spaced, brief };
+module.exports = { LONGEST_NOTE, fromResponse, merge, restore, addScreenGame, setNote, removeGame, noteSession, noteLatest, share, spaced, brief };

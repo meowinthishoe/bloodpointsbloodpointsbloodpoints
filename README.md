@@ -17,7 +17,7 @@ The app checks for updates when it starts, each time you open its window, once a
 Every number comes from what [stats.deadbydaylight.com](https://stats.deadbydaylight.com/) sends for your account: your match history, and for the Stats tab its statistics. Nothing is estimated. These totals include offerings and event bonuses. The one exception is games read from your screen, described below.
 
 - The site only lists your most recent matches (30 at the time of writing). The app saves each one, so your history grows from the first sync onwards. Older matches can't be recovered.
-- If you play more matches between syncs than the site lists, the app warns you that some may be missing.
+- If you play more matches between syncs than the site lists, the app warns you that some may be missing. Press **Hide** when you've seen it.
 - A match with no bloodpoints value shows "–" and is left out of totals. Custom matches are listed but not counted.
 - Matches count towards the day they started, in your computer's time zone. Weeks start on Monday.
 - BP per hour runs from the end of the previous match to the end of this one, and only shows when that is under an hour.
@@ -33,6 +33,8 @@ The app also reads your score from the end-game scoreboard, so a game shows up a
 - When the same game arrives from the stats site, the site's version replaces the one read from the screen, so it counts once. Open the game to see whether both numbers agreed. Games are paired by score and by when they ended.
 
 You can also add a single game by pasting or choosing a full-screen screenshot of the scoreboard in **Import**.
+
+To remove a game that was read from the scoreboard or pasted, open it and press **Remove this game**. Games from the stats site can't be removed, because the next sync would bring them back. Restoring an older backup brings a removed game back too.
 
 ## Stats
 
@@ -97,7 +99,7 @@ The stats site forgets older games, so your computer has the only full copy. Tha
 - Choose the folder in **Settings**. A folder that OneDrive, Google Drive or Dropbox syncs also protects you against a broken disk; the app itself never uploads anything.
 - If the newest backup has more games than the app, for example after reinstalling Windows, the app offers to restore it, and makes no new backups until you do.
 
-You can also press **Export** at the bottom of the window to save a backup, and choose that file in **Import** to bring the games back, on this computer or another. Games you already have aren't counted twice. **Export** can also save a spreadsheet (CSV) with one line per game.
+You can also press **Export** at the bottom of the window to save a backup, and choose that file in **Import** to bring the games back, on this computer or another. Games you already have aren't counted twice. **Export** can also save a spreadsheet (CSV) with one line per game, including perks, add-ons and the killer you faced.
 
 ## Credits
 
