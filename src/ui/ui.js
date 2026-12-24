@@ -25,6 +25,7 @@ let statList = saved('statList', ['characters', 'perks']);
 let statSort = {}; // the column each of its lists is sorted by. Without one, by the first
 let trend = localStorage.trend || 'rate'; // what its line shows
 let hours = new Map(); // id -> the hours a game counts for in BP per hour
+let waits = new Map(); // id -> how long you waited for it, in milliseconds
 const drafts = new Map(); // id -> a note that is still being typed
 let filter = null; // { name, test }: only the games that pass in Game view
 let page = 0;
@@ -470,6 +471,7 @@ const COLUMNS = {
   kills: ['Kills', (r) => r.kills.average, tenths, (r) => `Per game, known for ${games(r.kills.of)} as killer`],
   average: ['BP per game', (r) => r.average, full],
   perHour: ['BP per hour', (r) => r.perHour, full, (r) => `Known for ${games(r.timed)}`],
+  wait: ['Between games', (r) => r.wait.usual, (v) => (v === null ? '–' : duration(v / 1000)), (r) => `Known for ${games(r.wait.of)}`],
 };
 const GROUP_NAMES = { character: 'Character', map: 'Map', offering: 'Offering', perk: 'Perk', build: 'Build', power: 'Item or power', addOn: 'Add-on', note: 'Note', faced: 'Killer', against: 'Perk', time: 'When' };
 
@@ -532,18 +534,42 @@ function renderWeek(list, test) {
     ...cells.flatMap((c) => [c.block ? null : el('span', { className: 'weekday' }, weekdayName(c.weekday, 'short')), square(c)]).filter(Boolean));
 }
 
+/** The characters you played, to look at one of them. Those with the most games are first. */
+function renderWho(role) {
+  const node = $('insight-who');
+  const cast = Stats.byCharacter(state.matches);
+  const of = (r) => cast.filter((c) => c.role === r);
+  const was = node.value;
+  node.replaceChildren(el('option', { value: '' }, 'All characters'), ...['survivor', 'killer'].filter((r) => (!role || r === role) && of(r).length)
+    .map((r) => el('optgroup', { label: r === 'killer' ? 'Killers' : 'Survivors' }, ...of(r).map((c) => el('option', { value: c.name }, `${c.name} (${whole.format(c.matches)})`)))));
+  node.value = was;
+  if (node.selectedIndex < 0) node.value = '';
+}
+
+/** How long you usually wait for a game, for each role you played. */
+function renderWaits(list) {
+  const tiles = ['survivor', 'killer'].map((role) => [role, Stats.waiting(list.filter((m) => m.me.role === role), waits)]).filter(([, w]) => w.of);
+  $('waits').hidden = !tiles.length;
+  $('waits').replaceChildren(...tiles.map(([role, w]) => el('div', { className: 'tile' },
+    el('span', { className: 'label' }, el('strong', {}, `Between games as ${role}`)),
+    el('span', { className: 'value' }, duration(w.usual / 1000)),
+    el('span', { className: 'sub' }, `${percent(w.share)} of your time, in ${games(w.of)}`))));
+}
+
 function renderInsights() {
   const days = Number($('insight-days').value);
   const from = days ? Stats.periodStart(Date.now(), 'day', 1 - days).getTime() : 0;
   const role = $('insight-role').value;
-  const test = (m) => m.time >= from && (!role || m.me.role === role);
+  renderWho(role);
+  const who = $('insight-who').value;
+  const test = (m) => m.time >= from && (!role || m.me.role === role) && (!who || m.me.character?.name === who);
   const list = state.matches.filter((m) => !m.custom && test(m));
   // The Time tab has two lists, one below the other.
-  const sections = (group === 'time' ? ['block', 'weekday'] : [group]).map((by_) => ({ by: by_, rows: Stats.insights(list, by_, hours) }));
+  const sections = (group === 'time' ? ['block', 'weekday'] : [group]).map((by_) => ({ by: by_, rows: Stats.insights(list, by_, hours, waits) }));
   const rows = sections.flatMap((s) => s.rows);
   $('week-card').hidden = group !== 'time' || !list.length;
-  if (group === 'time') renderWeek(list, test);
-  const shown = Object.entries(COLUMNS).filter(([name, [, value]]) => name === 'average' || rows.some((r) => value(r) !== null));
+  if (group === 'time') { renderWeek(list, test); renderWaits(list); }
+  const shown = Object.entries(COLUMNS).filter(([name, [, value]]) => name === 'average' || (name !== 'wait' || group === 'time') && rows.some((r) => value(r) !== null));
   const by = shown.some(([name]) => name === sort.by) ? sort.by : 'average';
   const [, value] = COLUMNS[by];
   for (const s of sections) sortRows(s.rows, value, sort.down, (a, b) => b.matches - a.matches);
@@ -556,7 +582,7 @@ function renderInsights() {
     const name_ = rowName(by_, r);
     const share = el('span', { className: 'share' }, el('i', { className: r.role || 'unknown' }));
     share.style.width = `${Math.min(1, (value(r) || 0) / best) * 100}%`;
-    const open_ = () => showGames(group === 'faced' || group === 'against' ? `Against ${name_}` : name_, (m) => !m.custom && test(m) && Stats.isIn(by_, r.name)(m));
+    const open_ = () => showGames((group === 'faced' || group === 'against' ? `Against ${name_}` : name_) + (who && who !== name_ ? `, as ${who}` : ''), (m) => !m.custom && test(m) && Stats.isIn(by_, r.name)(m));
     return el('tr', { className: `click insight ${r.matches < FEW ? 'few' : ''}`, onclick: open_ },
       el('td', {}, explained(el('div', { className: 'who' }, rowPicture(r), el('button', { className: 'link strong' }, name_)), KINDS[group] || '', KINDS[group] && r.name !== Stats.NO_OFFERING ? r.name : null)),
       ...shown.map(([name, [, read, write, title]]) => el('td', { className: `num ${name === by ? 'points' : ''}`, title: title ? title(r) : '' }, write(read(r)))),
@@ -580,7 +606,7 @@ function renderInsights() {
     build: 'Games with four perks. The order doesn\'t matter.',
     note: 'Open a game to give it a note. Notes with a comma count as several, so "2x event, with friends" is in both rows.',
     against: 'As survivor these are the killer\'s perks, as killer those of all survivors. A perk that several survivors brought counts once per game.',
-    time: 'Games count at the time they started, in your computer\'s time zone.',
+    time: 'Games count at the time they started, in your computer\'s time zone. Between games is the scoreboard, menus, queue and lobby together: the usual time from the end of one game to the start of the next, without breaks of an hour or more.',
   }[group];
   $('list-notes').replaceChildren(...[
     about ? el('p', {}, about) : null,
@@ -883,6 +909,14 @@ function renderAll() {
   ].filter(Boolean);
   $('streaks').hidden = !runTiles.length;
   $('streaks').replaceChildren(...runTiles);
+
+  const before = Stats.onThisDay(state.matches, Date.now()).slice(0, 4);
+  const ago = (months) => (months < 12 ? `${months} ${months === 1 ? 'month' : 'months'} ago` : `${months / 12} ${months === 12 ? 'year' : 'years'} ago`);
+  $('this-day').hidden = !before.length;
+  $('this-day-list').replaceChildren(...before.map((d) => el('button', { className: 'tile', title: 'Show these games', onclick: () => show('day', d.start) },
+    el('span', { className: 'label' }, el('strong', {}, ago(d.months))),
+    el('span', { className: 'value' }, full(d.total)),
+    el('span', { className: 'sub' }, `${games(d.matches)}${d.best ? `, best ${full(d.best.bloodpoints)}${d.best.me.character?.name ? ` as ${d.best.me.character.name}` : ''}` : ''}`))));
 
   const goals = Stats.milestones(state.matches, state.siteStats);
   const cast = goals.filter((m) => m.name && m.value).sort((a, b) => b.value / b.next - a.value / a.next).slice(0, 3);
@@ -1187,7 +1221,10 @@ function render() {
   if (pointed) hideTip(); // What it is about may be redrawn.
   const focus = document.activeElement?.id;
   const today = Stats.periodKey(Date.now(), 'day');
-  if (totals.matches !== state.matches || totals.gaps !== state.gaps) hours = Stats.allHours(state.matches, state.gaps);
+  if (totals.matches !== state.matches || totals.gaps !== state.gaps) {
+    hours = Stats.allHours(state.matches, state.gaps);
+    waits = Stats.allWaits(state.matches, state.gaps);
+  }
   if (['matches', 'goals', 'behind', 'gaps', 'siteStats'].some((k) => totals[k] !== state[k]) || totals.today !== today) {
     const { matches, goals, behind, gaps, siteStats } = state;
     totals = { matches, goals, behind, gaps, siteStats, today };
@@ -1204,6 +1241,8 @@ function render() {
   $('balance-now').hidden = view !== 'balance';
   $('stats').hidden = view !== 'stats';
   $('week-card').hidden = true;
+  $('waits').hidden = true;
+  $('this-day').hidden = true;
   $('streaks').hidden = true;
   $('chart-card').hidden = view === 'insights' || view === 'stats';
   $('list-notes').replaceChildren();
@@ -1273,7 +1312,7 @@ for (const b of document.querySelectorAll('[data-group]')) {
 }
 $('trend-of').addEventListener('change', () => { trend = $('trend-of').value; localStorage.trend = trend; hideTip(); renderTrend(); });
 $('mode').addEventListener('change', () => { mode = $('mode').value; localStorage.mode = mode; page = 0; render(); });
-for (const id of ['insight-role', 'insight-days']) $(id).addEventListener('change', render);
+for (const id of ['insight-who', 'insight-role', 'insight-days']) $(id).addEventListener('change', render);
 $('search').addEventListener('submit', (e) => e.preventDefault());
 $('search').addEventListener('input', () => { page = 0; render(); });
 $('find-clear').addEventListener('click', () => { $('search').reset(); page = 0; render(); $('find-text').focus(); });
@@ -1366,6 +1405,52 @@ $('goals-form').addEventListener('submit', async (e) => {
   $('goals-dialog').close();
 });
 
+/* ---------- spending plan ---------- */
+const PLAN = ['plan-who', 'plan-prestige', 'plan-level', 'plan-to-prestige', 'plan-to-level', 'plan-cost'];
+let planned = null; // what is still to be earned for it
+
+function renderPlan() {
+  const value = (id) => ($(id).value === '' ? NaN : Number($(id).value));
+  const atTop = value('plan-to-prestige') === 100;
+  $('plan-to-level').disabled = atTop; // Prestige 100 has no levels to go through.
+  const cost = $('plan-form').checkValidity() ? Stats.planCost({ prestige: value('plan-prestige'), level: value('plan-level') },
+    { prestige: value('plan-to-prestige'), level: atTop ? 1 : value('plan-to-level') }, value('plan-cost')) : null;
+  const have = state.balances.at(-1);
+  planned = cost === null ? null : Math.max(0, cost - (have?.value || 0));
+  $('plan-goal').disabled = !planned;
+  const about = (n) => full(Math.round(n / 1000) * 1000);
+  const left = planned ? Stats.gamesFor(state.matches, planned) : null;
+  $('plan-result').replaceChildren(...(cost === null ? [el('p', {}, 'Pick a prestige and level above the one you have now.')] : [
+    el('strong', {}, `About ${about(cost)} BP`),
+    have ? el('p', {}, planned ? `You have ${full(have.value)}, so about ${about(planned)} to earn.` : `You have ${full(have.value)}, which should be enough.`) : null,
+    left === null ? null : el('p', {}, `That is about ${games(left)}, if they pay like your last 5.`),
+    cost > state.cap ? el('p', {}, `You can only hold ${full(state.cap)}, so spend as you go.`) : null,
+  ].filter(Boolean)));
+}
+$('show-plan').addEventListener('click', () => {
+  if (!state) return;
+  $('plan-cost').value ||= Stats.PRESTIGE_COST;
+  $('plan-names').replaceChildren(...Stats.byCharacter(state.matches).map((c) => el('option', { value: c.name })));
+  renderPlan();
+  $('plan-dialog').showModal();
+});
+try {
+  const old = JSON.parse(localStorage.plan || '{}');
+  for (const id of PLAN) if (typeof old[id] === 'string') $(id).value = old[id];
+} catch { /* it starts empty */ }
+$('plan-form').addEventListener('submit', (e) => e.preventDefault());
+$('plan-form').addEventListener('input', () => {
+  localStorage.plan = JSON.stringify(Object.fromEntries(PLAN.map((id) => [id, $(id).value])));
+  renderPlan();
+});
+$('plan-goal').addEventListener('click', () => {
+  $('plan-dialog').close();
+  openGoals();
+  $('goal-once').value = Math.ceil(planned / 1000) * 1000;
+  $('goal-once').focus();
+});
+$('plan-close').addEventListener('click', () => $('plan-dialog').close());
+
 /* ---------- compare ---------- */
 let comparing = 'week';
 /** The two periods as { name, from, to }, `to` not included. Null while a date is missing. */
@@ -1430,23 +1515,89 @@ $('compare-close').addEventListener('click', () => $('compare-dialog').close());
 /* ---------- random build ---------- */
 let perks = null; // every perk: [{ name, role, image }]
 let randomRole = saved('randomRole', ['survivor', 'killer']);
+let quality = saved('quality', ['any', 'good', 'ok', 'ass']);
+let tiers = null; // the tier of each perk by its name, or null when the tier list can't be loaded
+let gear = null; // { characters, items, addOns }, or null when the wiki can't tell
 let build = []; // the four that are showing
-const pool = () => perks.filter((p) => p.role === randomRole && !build.includes(p));
+let extras = {}; // and what goes with them: { character, item, addOns, challenge }
+// Which tiers each kind of build picks from, with how likely each is for a perk.
+const TIERS = { good: { S: 0.5, A: 0.5 }, ok: { B: 1 }, ass: { C: 0.4, D: 0.6 } };
+/** The perks the next one can be. For all but a complete random build these are of one tier, picked by chance. */
+function pool() {
+  const left = perks.filter((p) => p.role === randomRole && !build.includes(p));
+  const from = tiers && TIERS[quality];
+  if (!from) return left;
+  const names = Object.keys(from).filter((t) => left.some((p) => tiers[p.name] === t));
+  let at = Math.random() * names.reduce((sum, t) => sum + from[t], 0);
+  const tier = names.find((t) => { at -= from[t]; return at < 0; }) || names[0];
+  return tier ? left.filter((p) => tiers[p.name] === tier) : left;
+}
 const pickFrom = (list) => list[Math.floor(Math.random() * list.length)];
+
+/** Another one from the list than the one that is showing, if there is one. */
+const other = (list, now) => pickFrom(list.filter((it) => it !== now)) || now || null;
+
+function pickCharacter() {
+  const all = gear?.characters.filter((c) => c.role === randomRole) || [];
+  const played = all.filter((c) => c.played);
+  return other($('random-played').checked && played.length ? played : all, extras.character);
+}
+/** The add-ons that fit the killer or the item that is showing. */
+function fitting() {
+  const of = randomRole === 'killer' ? extras.character?.id : extras.item?.type;
+  return gear?.addOns.filter((a) => a.role === randomRole && a.of === of) || [];
+}
+function pickAddOns() {
+  const first = pickFrom(fitting());
+  return [first, pickFrom(fitting().filter((a) => a !== first))].filter(Boolean);
+}
+const pickChallenge = () => other(Stats.CHALLENGES.filter((c) => c.role === randomRole), extras.challenge);
 
 function roll() {
   build = [];
-  while (build.length < 4 && pool().length) build = [...build, pickFrom(pool())];
+  for (let next = pickFrom(pool()); next && build.length < 4; next = pickFrom(pool())) build = [...build, next];
+  extras.character = pickCharacter();
+  extras.item = randomRole === 'survivor' && gear ? pickFrom(gear.items) : null;
+  extras.addOns = pickAddOns();
+  extras.challenge = pickChallenge();
   renderRandom();
 }
+
+/** The character, item, add-ons and challenge below the four perks. */
+function renderGear() {
+  const { character, item, addOns = [], challenge } = extras;
+  const button = (id, label, it, kind, swap) => {
+    const face = kind === 'character' ? el('span', { className: `portrait ${randomRole}` }, picture(it.image, 'small', '', async () => it.spare)) : kind && el('span', { className: `icon ${kind}` }, picture(it.image, 'small'));
+    const node = el('button', { id, onclick: () => { swap(); renderRandom(); } }, face, el('span', {}, el('span', { className: 'dim' }, label), it.name || it.text));
+    return kind && kind !== 'character' ? explained(node, kind, it.name) : node;
+  };
+  $('random-gear').replaceChildren(...[
+    character && button('random-character', randomRole === 'killer' ? 'Killer' : 'Survivor', character, 'character', () => {
+      extras.character = pickCharacter();
+      if (randomRole === 'killer') extras.addOns = pickAddOns();
+    }),
+    item && button('random-item', 'Item', item, 'item', () => { extras.item = other(gear.items, item); extras.addOns = pickAddOns(); }),
+    ...addOns.map((a, i) => button(`random-add-on-${i}`, 'Add-on', a, 'item add-on', () => { extras.addOns = addOns.with(i, pickFrom(fitting().filter((x) => !addOns.includes(x))) || a); })),
+    challenge && button('random-challenge', 'Challenge', challenge, null, () => { extras.challenge = pickChallenge(); }),
+  ].filter(Boolean));
+}
+const QUALITY = { good: 'Good', ok: 'OK', ass: 'Ass', any: 'Complete random' };
+const only = (it) => it && { name: it.name, image: it.image };
 function renderRandom() {
   for (const b of document.querySelectorAll('[data-random]')) b.setAttribute('aria-pressed', String(b.dataset.random === randomRole));
+  for (const b of document.querySelectorAll('[data-quality]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.quality === (tiers ? quality : 'any')));
+    b.disabled = !tiers && b.dataset.quality !== 'any';
+  }
+  $('random-about').textContent = !perks ? '' : !tiers ? 'The tier list of dbdbuilds.com could not be loaded, so only complete random works for now.'
+    : { good: 'Perks from the S and A tiers of dbdbuilds.com.', ok: 'Perks from the B tier of dbdbuilds.com.', ass: 'Perks from the C and D tiers of dbdbuilds.com, mostly D.', any: 'Any perk. The letters are the tiers of dbdbuilds.com.' }[quality];
   hideTip();
   const focus = document.activeElement?.id;
   $('random-text').textContent = !perks ? 'Getting the perks…' : `From ${whole.format(perks.filter((p) => p.role === randomRole).length)} ${randomRole} perks`;
   $('random-perks').replaceChildren(...build.map((p, i) => explained(el('button', {
     id: `random-${i}`, onclick: () => { build = build.with(i, pickFrom(pool()) || p); renderRandom(); },
-  }, el('span', { className: 'icon perk' }, perkPicture(p, 'medium')), p.name), 'perk', p.name)));
+  }, el('span', { className: 'icon perk' }, perkPicture(p, 'medium')), tiers?.[p.name] ? el('span', { className: `tier tier-${tiers[p.name]}`, title: `${tiers[p.name]} tier` }, tiers[p.name]) : null, p.name), 'perk', p.name)));
+  renderGear();
   const isUsed = state.builds.some((b) => b.role === randomRole && Stats.buildKey(b.perks.map((p) => p.name)) === Stats.buildKey(build.map((p) => p.name)));
   $('random-use').disabled = build.length < 4 || isUsed;
   $('random-use').textContent = isUsed ? 'Added below' : 'I\'ll play this';
@@ -1461,9 +1612,13 @@ function renderRandom() {
     const { escapes, kills } = Stats.results(list);
     const how = b.role === 'survivor' ? (escapes.of ? `${percent(escapes.rate)} escaped` : '–') : kills.of ? `${tenths(kills.average)} kills` : '–';
     const name = buildName(b.perks);
+    const challenge = Stats.CHALLENGES.find((c) => c.id === b.challenge);
+    const done = challenge && list.some(challenge.done);
+    const about = [b.quality && b.quality !== 'any' ? QUALITY[b.quality] : null, b.character?.name, b.item?.name, ...(b.addOns || []).map((a) => a.name)].filter(Boolean).join(', ');
     return el('tr', {},
       el('td', {}, el('div', { className: 'who' }, el('span', { className: 'build' }, ...b.perks.map(icon('perk'))),
-        el('div', {}, name, el('div', {}, list.length
+        el('div', {}, name, about ? el('div', { className: 'dim' }, about) : null,
+          challenge ? el('div', { className: done ? 'gold' : 'dim' }, done ? glyph('check') : null, `${challenge.text}${done ? ', done' : ''}`) : null, el('div', {}, list.length
           ? el('button', { className: 'link', onclick: () => { $('random-dialog').close(); showGames(name, test); } }, 'Show games') : el('span', { className: 'dim' }, 'Not played yet'))))),
       num(whole.format(list.length)), num(how), num(full(Stats.summarise(list).average)),
       el('td', {}, el('button', { className: 'link dim', 'aria-label': `Remove ${name}`, onclick: () => tracker.forgetBuild(b.time) }, 'Remove')));
@@ -1475,7 +1630,9 @@ $('show-random').addEventListener('click', async () => {
   renderRandom();
   $('random-dialog').showModal();
   if (perks) return;
-  const all = await allPerks();
+  const [all, things, list] = await Promise.all([allPerks(), tracker.gear().catch(() => null), tracker.tiers().catch(() => null)]);
+  gear = things;
+  tiers = list;
   if (['survivor', 'killer'].every((r) => all.filter((p) => p.role === r).length < 4)) {
     $('random-text').textContent = 'The list of perks could not be loaded. Try again later.';
     return;
@@ -1486,8 +1643,21 @@ $('show-random').addEventListener('click', async () => {
 for (const b of document.querySelectorAll('[data-random]')) {
   b.addEventListener('click', () => { randomRole = b.dataset.random; localStorage.randomRole = randomRole; if (perks) roll(); else renderRandom(); });
 }
+for (const b of document.querySelectorAll('[data-quality]')) {
+  b.addEventListener('click', () => { quality = b.dataset.quality; localStorage.quality = quality; if (perks) roll(); });
+}
 $('random-roll').addEventListener('click', roll);
-$('random-use').addEventListener('click', () => tracker.useBuild({ role: randomRole, perks: build.map(({ name, image }) => ({ name, image })) }));
+$('random-use').addEventListener('click', () => tracker.useBuild({ role: randomRole, quality: tiers ? quality : 'any', challenge: extras.challenge?.id, perks: build.map(only), character: only(extras.character), item: only(extras.item), addOns: extras.addOns.map(only),
+}));
+$('random-played').checked = localStorage.randomPlayed !== 'no';
+$('random-played').addEventListener('change', () => {
+  localStorage.randomPlayed = $('random-played').checked ? 'yes' : 'no';
+  if ($('random-played').checked && gear && extras.character && !extras.character.played) {
+    extras.character = pickCharacter();
+    if (randomRole === 'killer') extras.addOns = pickAddOns();
+    renderRandom();
+  }
+});
 $('random-close').addEventListener('click', () => $('random-dialog').close());
 
 /* ---------- recap ---------- */
@@ -1578,6 +1748,11 @@ function renderSettings(settings) {
   for (const box of document.querySelectorAll('[data-setting]')) box.checked = settings[box.dataset.setting];
   $('overlay-info').hidden = !settings.overlay;
   $('overlay-corner').value = settings.overlayCorner;
+  for (const box of document.querySelectorAll('[data-line]')) box.checked = settings.overlayLines.includes(box.dataset.line);
+  $('note-key-info').hidden = !settings.noteKeyOn;
+  $('note-key').value = settings.noteKey;
+  if (document.activeElement !== $('note-text')) $('note-text').value = settings.noteText;
+  $('note-key-text').textContent = settings.noteKeyOn && settings.noteKeyFailed ? `Another program uses ${settings.noteKey}. Pick another key.` : '';
   const { folder, time: last, error, behind } = settings.backup;
   $('backup-info').hidden = !settings.autoBackup;
   $('backup-text').className = error ? 'error' : '';
@@ -1586,6 +1761,8 @@ function renderSettings(settings) {
       : [last ? `Last backup ${when(last)}, in ` : 'Goes in ', el('strong', {}, folder)]));
 }
 $('overlay-corner').addEventListener('change', () => tracker.setOverlayCorner($('overlay-corner').value));
+for (const box of document.querySelectorAll('[data-line]')) box.addEventListener('change', () => tracker.setOverlayLine(box.dataset.line, box.checked));
+for (const id of ['note-key', 'note-text']) $(id).addEventListener('change', () => tracker.setNoteKey($('note-key').value, $('note-text').value));
 $('backup-choose').addEventListener('click', () => tracker.chooseBackupFolder());
 $('backup-open').addEventListener('click', () => tracker.openBackupFolder());
 for (const box of document.querySelectorAll('[data-setting]')) {
@@ -1661,6 +1838,7 @@ async function receive({ matches, ...rest }) {
   render();
   if ($('random-dialog').open) renderRandom();
   if ($('compare-dialog').open) renderCompare();
+  if ($('plan-dialog').open) renderPlan();
 }
 tracker.onState(receive);
 tracker.onUpdate(renderUpdate);

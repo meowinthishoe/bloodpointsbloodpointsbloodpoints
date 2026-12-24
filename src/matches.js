@@ -299,6 +299,25 @@ function noteSession(matches, id, text, remove = false) {
 }
 
 /**
+ * Puts a note on the games of the latest session that aren't in `known`, a set
+ * of ids. A session that was over before `since` is left alone. This is for the
+ * hotkey, which can be pressed before the first game has ended.
+ */
+function noteLatest(matches, text, since, known = new Set()) {
+  const session = Stats.lastSession(matches);
+  if (!session || since - session.end >= Stats.BREAK) return matches;
+  return session.list.reduce((list, { id }) => (known.has(id) ? list : noteOne(list, id, text)), matches);
+}
+
+/** Adds the parts of a note to those a game has. */
+function noteOne(matches, id, text) {
+  const old = Stats.splitNote(matches.find((m) => m.id === id)?.note);
+  const missing = Stats.splitNote(text).filter((t) => !old.some((o) => o.toLowerCase() === t.toLowerCase()));
+  const note = [...old, ...missing].join(', ');
+  return missing.length && note.length <= LONGEST_NOTE ? setNote(matches, id, note) : matches;
+}
+
+/**
  * Adds the games of a backup. Where both have a game, the list that reaches
  * further back is the base, so a hole between the two is noticed as a gap.
  */
@@ -331,4 +350,4 @@ function brief(m) {
   };
 }
 
-module.exports = { LONGEST_NOTE, fromResponse, merge, restore, addScreenGame, setNote, noteSession, share, brief };
+module.exports = { LONGEST_NOTE, fromResponse, merge, restore, addScreenGame, setNote, noteSession, noteLatest, share, brief };

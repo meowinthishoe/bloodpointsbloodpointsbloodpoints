@@ -282,8 +282,8 @@ i.unknown { background: var(--unknown); }
 .best::after { content: ""; position: absolute; inset: 0; background: linear-gradient(75deg, rgba(9, 13, 16, .68) 25%, transparent 78%); }
 .best:hover .figure, .character:hover .figure img { transform: scale(1.05); transform-origin: center bottom; }
 #streaks { margin: -12px 0 28px; }
-#milestones { margin-bottom: 28px; }
-#milestones h2 { margin-bottom: 12px; font-size: 24px; }
+#milestones, #this-day, #waits { margin-bottom: 28px; }
+#milestones h2, #this-day h2 { margin-bottom: 12px; font-size: 24px; }
 #milestones .progress { margin: 6px 0 7px; }
 #characters { margin-bottom: 16px; }
 #characters h2 { margin-bottom: 12px; font-size: 24px; }
@@ -421,11 +421,23 @@ dialog label { display: flex; align-items: center; justify-content: space-betwee
 dialog label input { width: 230px; }
 
 .setting { gap: 28px; margin-top: 0; padding: 16px 0; cursor: pointer; }
-.setting + .setting, #overlay-info + .setting { border-top: 1px solid #2c3841; }
+.setting + .setting, #overlay-info + .setting, #note-key-info + .setting { border-top: 1px solid #2c3841; }
 .setting span { color: #b3c0c8; }
 .setting strong { display: block; color: var(--ink); font-size: 16px; font-weight: 600; }
 #overlay-info { padding: 0 0 14px; }
 #overlay-info label { justify-content: flex-start; margin: 0; }
+#overlay-lines { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 14px 0 0; padding: 0; border: 0; }
+#overlay-lines legend { margin-bottom: 8px; padding: 0; }
+#overlay-lines input { width: auto; }
+#note-key-info { padding: 0 0 14px; }
+#note-key-info label { justify-content: flex-start; }
+#note-key-info label:first-child { margin-top: 0; }
+.levels { display: grid; grid-template-columns: 44px 1fr 1fr; align-items: center; gap: 16px; margin-top: 12px; }
+.levels label { margin: 0; }
+.levels label input { width: 84px; }
+#plan-result { min-height: 104px; margin: 18px 0 12px; padding: 14px 16px; background: #10161a; border-radius: 8px; }
+#plan-result strong { display: block; font: 700 28px/1.2 var(--display); }
+#plan-result p { margin: 4px 0 0; }
 #backup-info { padding: 0 74px 6px 0; }
 #backup-info p { margin-bottom: 8px; font-size: 14px; overflow-wrap: anywhere; }
 #compare-dates { margin-top: 8px; }
@@ -440,6 +452,19 @@ dialog label input { width: 230px; }
 #random-perks button:hover { background: #1c252c; }
 #random-perks .icon { width: 96px; height: 96px; }
 #random-perks .icon::before { inset: 13px; border-radius: 6px; }
+#random-perks button { position: relative; }
+.tier { position: absolute; left: 10px; top: 8px; font: 700 22px/1 var(--display); color: var(--muted); }
+.tier-S { color: var(--gold); }
+.tier-A { color: var(--ink); }
+.tier-D { color: var(--killer-hi); }
+#random-gear { display: flex; flex-wrap: wrap; gap: 8px; }
+#random-gear button { flex: 1 1 200px; justify-content: flex-start; min-height: 58px; padding: 7px 12px; line-height: 1.25; text-align: left; background: #10161a; border-color: #2c3841; }
+#random-gear button:hover { background: #1c252c; }
+#random-gear button > span:last-child > .dim { display: block; font-size: 13px; }
+#random-about:not(:empty) { margin-top: 10px; font-size: 14px; }
+#random-table .gold svg { width: 15px; height: 15px; margin-right: 5px; vertical-align: -2px; }
+.tick { justify-content: flex-start; margin: 0; }
+.tick input { width: auto; }
 #random-used { margin-top: 20px; }
 #random-table th:last-child, #random-table td:last-child { text-align: right; }
 .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }

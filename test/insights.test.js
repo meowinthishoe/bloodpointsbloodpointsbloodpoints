@@ -210,3 +210,56 @@ test('milestones use the stats site where it goes back further', () => {
   const by = new Map(Stats.milestones([game()], site).map((m) => [m.key, m.value]));
   assert.deepEqual([by.get('games'), by.get('bloodpoints'), by.get('character:Meg Thomas')], [1100, 20000000, 600]);
 });
+
+test('waiting runs from the end of a game to the start of the next, without breaks', () => {
+  // Newest first, each 10 minutes long: 5 minutes between, 3 between, then two hours.
+  const list = [game({ time: 160 * MIN }), game({ time: 145 * MIN, role: 'killer' }), game({ time: 132 * MIN }), game({ time: 0 })];
+  const waits = Stats.allWaits(list, []);
+  assert.deepEqual([...waits.values()].map((w) => w / MIN), [5, 3]);
+  assert.deepEqual(Stats.waiting(list, waits), { usual: 4 * MIN, share: 8 / 28, of: 2 });
+  assert.equal(Stats.insights(list, 'character', new Map(), waits)[0].wait.of, 2);
+  assert.deepEqual(Stats.waiting([], waits), { usual: null, share: null, of: 0 });
+  // Something may have been missed in between.
+  assert.equal(Stats.allWaits(list, [{ from: 145 * MIN, to: 160 * MIN }]).size, 1);
+});
+
+test('the session that is going on has BP per hour from the end of its first game', () => {
+  const list = [game({ time: 60 * MIN, bp: 30000 }), game({ time: 30 * MIN, bp: 20000 }), game({ time: 0, bp: 99999 })];
+  const now = Stats.sessionNow(list, 80 * MIN);
+  assert.deepEqual([now.matches, now.total, now.perHour], [3, 149999, 50000]);
+  assert.equal(Stats.sessionNow(list, 70 * MIN + 60 * MIN), null);
+  assert.equal(Stats.sessionNow(list.slice(2), 20 * MIN).perHour, null);
+  assert.equal(Stats.sessionNow([], 0), null);
+  // The time of a game off the screen is when it ended.
+  const read = [game({ time: 30 * MIN, bp: 10000, seconds: null, source: 'screen' }), game({ time: 0, seconds: null, source: 'screen' })];
+  assert.equal(Stats.sessionNow(read, 31 * MIN).perHour, 20000);
+});
+
+test('on this day has the same day of earlier months and years', () => {
+  const now = at(2026, 11, 24, 3);
+  const list = [game({ time: at(2026, 11, 24, 1) }), game({ time: at(2026, 10, 24, 23), bp: 5 }), game({ time: at(2026, 10, 24, 1), bp: 7 }), game({ time: at(2026, 9, 24) }),
+    game({ time: at(2025, 11, 24, 12) }), game({ time: at(2023, 11, 24, 12), custom: true }), game({ time: at(2023, 11, 24, 11) })];
+  assert.deepEqual(Stats.onThisDay(list, now).map((d) => [d.months, d.matches, d.best.bloodpoints]), [[1, 2, 7], [12, 1, 10000], [36, 1, 10000]]);
+  assert.deepEqual(Stats.onThisDay([], now), []);
+  // March 31 has no day a month earlier, and February 28 is not it.
+  assert.deepEqual(Stats.onThisDay([game({ time: at(2026, 2, 3) }), game({ time: at(2026, 1, 28) })], at(2026, 2, 31, 12)), []);
+});
+
+test('a spending plan adds up the bloodwebs and prestiges in between', () => {
+  const cost = (a, b, c, d, whole = 1000000) => Stats.planCost({ prestige: a, level: b }, { prestige: c, level: d }, whole);
+  assert.equal(cost(0, 1, 1, 1), 1020000);
+  assert.equal(cost(0, 1, 3, 1), 3060000);
+  assert.equal(cost(2, 1, 2, 50) + cost(2, 50, 3, 1), 1020000);
+  assert.ok(cost(0, 1, 0, 25) < 400000); // Low levels are cheap.
+  assert.equal(cost(99, 50, 100, 1), cost(99, 50, 100, 50));
+  for (const bad of [cost(1, 1, 1, 1), cost(1, 1, 0, 50), cost(0, 0, 1, 1), cost(0, 1, 101, 1), cost(0, 1.5, 1, 1), cost(NaN, 1, 1, 1), cost(0, 1, 1, 1, 0)]) assert.equal(bad, null);
+});
+
+test('challenges only count what is known', () => {
+  const done = (id, m) => Boolean(Stats.CHALLENGES.find((c) => c.id === id).done(m));
+  assert.equal(done('escape', game({ outcome: 'escaped' })), true);
+  assert.equal(done('team', game({ outcome: 'escaped', lobby: { escaped: 3, place: null } })), true);
+  assert.equal(done('fast', game({ role: 'killer', kills: 4, seconds: 700 })), true);
+  // A game off the screen has none of the details.
+  for (const c of Stats.CHALLENGES) assert.ok(!c.done(game({ role: c.role, seconds: null, source: 'screen' })), c.id);
+});
