@@ -134,8 +134,11 @@ function against(m) {
   return [...new Set(m.others.filter((p) => p.role && p.role !== m.me.role).flatMap((p) => p.perks))];
 }
 
-/** `m` with the note of an older copy of the same game, unless it has its own. */
-const keepNote = (m, old) => (old?.note && !m.note ? { ...m, note: old.note } : m);
+/** `m` with the note of an older copy of the same game, unless it has its own. The same for the events it was noted for. */
+const keepNote = (m, old) => {
+  const kept = ['note', 'events'].filter((key) => old?.[key] && !m[key]);
+  return kept.length ? { ...m, ...Object.fromEntries(kept.map((key) => [key, old[key]])) } : m;
+};
 
 /** Every game in a response from the stats site. */
 function fromResponse(response) {
@@ -331,6 +334,36 @@ function noteOne(matches, id, text) {
 }
 
 /**
+ * Notes the events a game was played in: `events` is [{ name, from, until }]. The game
+ * remembers them in its own `events`, so a note you take off by hand stays off.
+ */
+function noteEvents(matches, events) {
+  const list = events.map((e) => ({ ...e, name: e.name.replace(/\s*,\s*/g, ' ') })); // A comma would make it two notes.
+  let changed = false;
+  const next = matches.map((m) => {
+    const names = m.custom ? [] : [...new Set(list.filter((e) => m.time >= e.from && m.time < e.until).map((e) => e.name))].filter((name) => !m.events?.includes(name));
+    if (!names.length) return m;
+    changed = true;
+    const old = Stats.splitNote(m.note);
+    const note = [...old, ...names.filter((name) => !old.some((t) => t.toLowerCase() === name.toLowerCase()))].join(', ');
+    return { ...m, ...(note.length <= LONGEST_NOTE ? { note } : {}), events: [...(m.events || []), ...names] };
+  });
+  return changed ? next : matches;
+}
+
+/** Takes the notes that noteEvents made off again. */
+function forgetEvents(matches) {
+  if (!matches.some((m) => m.events)) return matches;
+  return matches.map(({ events, ...m }) => {
+    if (!events) return m;
+    const names = events.map((name) => name.toLowerCase());
+    const { note, ...rest } = m;
+    const left = Stats.splitNote(note).filter((t) => !names.includes(t.toLowerCase())).join(', ');
+    return left ? { ...rest, note: left } : rest;
+  });
+}
+
+/**
  * Adds the games of a backup. Where both have a game, the list that reaches
  * further back is the base, so a hole between the two is noticed as a gap.
  */
@@ -363,4 +396,4 @@ function brief(m) {
   };
 }
 
-module.exports = { LONGEST_NOTE, fromResponse, merge, restore, addScreenGame, setNote, removeGame, noteSession, noteLatest, share, spaced, brief };
+module.exports = { LONGEST_NOTE, fromResponse, merge, restore, addScreenGame, setNote, removeGame, noteSession, noteLatest, noteEvents, forgetEvents, share, spaced, brief };

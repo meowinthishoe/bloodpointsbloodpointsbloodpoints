@@ -162,6 +162,7 @@
     addOn: (m) => m.me.addOns || [],
     against: (m) => m.against || [],
     build: (m) => [m.me.perks.length === 4 ? { name: buildKey(m.me.perks.map((p) => p.name || '')), perks: m.me.perks, image: null } : null],
+    pair: (m) => pairs(m.me.perks.filter((p) => p.name)),
     note: (m) => tags(m.note),
     weekday: (m) => [{ name: String(weekday(m.time)), image: null }],
     block: (m) => [{ name: String(block(m.time)), image: null }],
@@ -172,6 +173,11 @@
 
   /** The same for the same perks, whatever their order. */
   const buildKey = (names) => names.map((n) => plain(n).replace(/[^\p{L}\p{N}]/gu, '')).sort().join('+');
+
+  /** Every two of these perks, the same way round whatever their order. */
+  const pairs = (perks) => perks.flatMap((a, i) => perks.slice(i + 1).map((b) => ({
+    name: buildKey([a.name, b.name]), perks: a.name < b.name ? [a, b] : [b, a], image: null,
+  })));
 
   /** "2x event, With friends" is two. */
   const splitNote = (note) => (note || '').split(',').map((t) => t.trim()).filter(Boolean);
@@ -365,6 +371,44 @@
     };
   }
 
+  /* ---------- one character or killer ---------- */
+  const LATELY = 10; // games
+  const LEAST = 5; // games before something can be one of your best
+
+  /** The games with exactly these perks. One off the screen or pasted as text doesn't say which you had. */
+  const hasBuild = (names) => { const key = buildKey(names); return (m) => m.me.perks.length === names.length && buildKey(m.me.perks.map((p) => p.name || '')) === key; };
+
+  /** What went best in these games: up to three, by how often you escaped or how many you killed. */
+  function bestOf(list, by, hours) {
+    const known = (r) => (r.role === 'killer' ? r.kills : r.escapes);
+    const value = (r) => (r.role === 'killer' ? r.kills.average : r.escapes.rate);
+    const role = list[0]?.me.role;
+    return insights(list, by, hours).filter((r) => r.name !== NO_OFFERING).map((r) => ({ ...r, role })).filter((r) => known(r).of >= LEAST)
+      .sort((a, b) => value(b) - value(a) || known(b).of - known(a).of || (b.average || 0) - (a.average || 0)).slice(0, 3);
+  }
+
+  /**
+   * Everything about the character `name` in games of `matches`, newest first: those
+   * you played with it, or with `against` those where it was the killer you faced.
+   * `rest` is how your other games in that role went. `brings` are the killer's
+   * perks, with the part of the games they were in. Null without games.
+   */
+  function profile(matches, hours, name, against = false) {
+    const isOne = isIn(against ? 'faced' : 'character', name);
+    const counted = matches.filter((m) => !m.custom);
+    const list = counted.filter(isOne);
+    if (!list.length) return null;
+    const { role } = list[0].me;
+    const lately = list.slice(0, LATELY);
+    const informed = list.filter((m) => m.against?.length);
+    return {
+      name, against, role, list, item: against ? list[0].faced : list[0].me.character, ...overview(list, hours), game: bests(list).game,
+      lately: { ...summarise(lately), ...results(lately) }, rest: results(counted.filter((m) => m.me.role === role && !isOne(m))),
+      best: Object.fromEntries((against ? ['perk', 'map', 'character', 'build'] : ['build', 'perk', 'map', role === 'killer' ? 'addOn' : 'power']).map((by) => [by, bestOf(list, by, hours)])),
+      brings: !against ? [] : insights(informed, 'against', hours).sort((a, b) => b.matches - a.matches).slice(0, 8).map((r) => ({ ...r.item, share: r.matches / informed.length, matches: r.matches })),
+    };
+  }
+
   /* ---------- challenges ---------- */
   const scoreIn = (m, name) => m.me.scores?.find((s) => s.name === name)?.value ?? null;
   const board = (m) => {
@@ -389,16 +433,60 @@
     { id: 'total', role: 'killer', text: 'Get 32,000 on the scoreboard', done: (m) => board(m) >= 32000 },
   ];
 
+  const thousands = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',');
+  /** What your own challenge can be about. `most` is the highest amount, for those that have one. */
+  const AIMS = {
+    escape: { role: 'survivor', text: () => 'Escape', done: (m) => m.me.outcome === 'escaped' },
+    team: { role: 'survivor', text: () => 'Get all four survivors out', done: (m) => m.me.outcome === 'escaped' && m.lobby?.escaped === 3 },
+    top: { role: 'survivor', text: () => 'Have the best score of the four survivors', done: (m) => m.lobby?.place === 1 },
+    ...Object.fromEntries([['survivor', ['Objectives', 'Survival', 'Altruism', 'Boldness']], ['killer', ['Brutality', 'Deviousness', 'Hunter', 'Sacrifice']]]
+      .flatMap(([role, names]) => names.map((name) => [name.toLowerCase(), {
+        role, amount: 'Points', start: 8000, most: 10000, text: (n) => `Get ${thousands(n)} in ${name}`, done: (m, n) => scoreIn(m, name) >= n,
+      }]))),
+    survivorBoard: { role: 'survivor', amount: 'Points', start: 25000, most: 40000, text: (n) => `Get ${thousands(n)} on the scoreboard`, done: (m, n) => board(m) >= n },
+    kills: { role: 'killer', amount: 'Survivors', start: 4, most: 4, text: (n) => (n === 4 ? 'Kill all four' : `Kill at least ${['one', 'two', 'three'][n - 1]}`), done: (m, n) => m.kills >= n },
+    fast: { role: 'killer', amount: 'Minutes', start: 10, most: 60, text: (n) => `Kill all four within ${n} ${n === 1 ? 'minute' : 'minutes'}`, done: (m, n) => m.kills === 4 && m.me.seconds !== null && m.me.seconds <= n * 60 },
+    killerBoard: { role: 'killer', amount: 'Points', start: 30000, most: 40000, text: (n) => `Get ${thousands(n)} on the scoreboard`, done: (m, n) => board(m) >= n },
+  };
+
   /**
-   * How the challenges you took on are going: `taken` is [{ id, time }]. Adds the
+   * Your own challenge from { aim, amount, character, perks }: `character` can be null for
+   * any, and `perks` is null for any, empty for none, or up to four you have to bring.
+   * Null when something about it isn't right. `own` has only what was asked for.
+   * `counts` is whether a game is a try: it has the right character and perks.
+   */
+  function ownChallenge(wanted) {
+    const aim = Object.hasOwn(AIMS, wanted?.aim) ? AIMS[wanted.aim] : null;
+    const isName = (t) => typeof t === 'string' && t.length > 0 && t.length < 100;
+    const { character = null, perks = null } = wanted || {};
+    const amount = aim?.amount ? wanted.amount : null;
+    if (!aim || (aim.amount && !(Number.isInteger(amount) && amount >= 1 && amount <= aim.most))) return null;
+    if (character !== null && !isName(character)) return null;
+    if (perks !== null && !(Array.isArray(perks) && perks.length <= 4 && perks.every(isName))) return null;
+    const last = perks?.length > 1 ? `${perks.slice(0, -1).join(', ')} and ${perks[perks.length - 1]}` : perks?.[0];
+    const [who, needs] = [character && buildKey([character]), (perks || []).map((p) => buildKey([p]))];
+    return {
+      id: 'own', role: aim.role, own: { aim: wanted.aim, amount, character, perks },
+      text: `${aim.text(amount)}${character ? ` as ${character}` : ''}${!perks ? '' : ` with ${last || 'no perks'}`}`,
+      counts: (m) => {
+        if (m.source === 'screen' || m.approx) return !who && !perks; // It doesn't say who you played, or with what.
+        const had = m.me.perks.map((p) => buildKey([p.name || '']));
+        return (!who || (Boolean(m.me.character?.name) && buildKey([m.me.character.name]) === who)) && (!perks || (perks.length ? needs.every((p) => had.includes(p)) : !had.length));
+      },
+      done: (m) => aim.done(m, amount),
+    };
+  }
+
+  /**
+   * How the challenges you took on are going: `taken` is [{ id, time }], with what it is in `own` when you made it. Adds the
    * `challenge` itself, the game it was done `by` (or null), and the `games` you
    * played for it. A game that was already going when you took it on doesn't count.
    */
   function challengeProgress(matches, taken) {
     return taken.map((t) => {
-      const challenge = CHALLENGES.find((c) => c.id === t.id);
+      const challenge = t.id === 'own' ? ownChallenge(t.own) : CHALLENGES.find((c) => c.id === t.id);
       if (!challenge) return null; // from a newer version
-      const since = matches.filter((m) => !m.custom && m.me.role === challenge.role && m.time >= t.time).sort((a, b) => a.time - b.time);
+      const since = matches.filter((m) => !m.custom && m.me.role === challenge.role && m.time >= t.time && (!challenge.counts || challenge.counts(m))).sort((a, b) => a.time - b.time);
       const at = since.findIndex((m) => challenge.done(m));
       return { ...t, challenge, by: at < 0 ? null : since[at], games: at < 0 ? since : since.slice(0, at + 1) };
     }).filter(Boolean);
@@ -643,6 +731,6 @@
 
   return {
     NO_OFFERING, BREAK, periodStart, periodKey, inPeriod, summarise, split, groupBy, timeline, fullTimeline, bests, byCharacter, perHour,
-    allHours, allWaits, waiting, results, insights, isIn, week, buildKey, splitNote, CHALLENGES, challengeProgress, sessionAt, lastSession, sessionNow, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, streaks, search, balanceDays, recap,
+    allHours, allWaits, waiting, results, insights, isIn, week, buildKey, hasBuild, profile, splitNote, CHALLENGES, AIMS, ownChallenge, challengeProgress, sessionAt, lastSession, sessionNow, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, streaks, search, balanceDays, recap,
   };
 });

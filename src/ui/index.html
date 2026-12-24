@@ -108,6 +108,7 @@
           <button data-group="map">Maps</button>
           <button data-group="offering">Offerings</button>
           <button data-group="perk">Perks</button>
+          <button data-group="pair">Perk pairs</button>
           <button data-group="build">Builds</button>
           <button data-group="power">Items and powers</button>
           <button data-group="addOn">Add-ons</button>
@@ -226,6 +227,7 @@
   <button id="show-goals" class="link">Goals</button>
   <button id="show-compare" class="link">Compare</button>
   <button id="show-plan" class="link">Spending plan</button>
+  <button id="show-builds" class="link">Your builds</button>
   <button id="show-random" class="link">Random build</button>
   <button id="show-challenge" class="link">Challenge</button>
   <button id="show-recap" class="link">Recap picture</button>
@@ -294,6 +296,10 @@
     <p id="note-key-text" class="error" role="alert"></p>
   </div>
   <label class="setting">
+    <span><strong>Note events</strong> Games you play during an event in the game get its name as a note, also those you already have. So you can find and compare them. Turn it off to take these notes off again. The events come from dbd.tricky.lol, a fan site.</span>
+    <input data-setting="noteEvents" type="checkbox" role="switch">
+  </label>
+  <label class="setting">
     <span><strong>Back up automatically</strong> Saves a copy of all your games, notes and balances every day you play.</span>
     <input data-setting="autoBackup" type="checkbox" role="switch">
   </label>
@@ -353,6 +359,40 @@
   <p id="compare-text" role="status"></p>
   <div class="actions"><span class="grow"></span><button id="compare-close" class="primary">Close</button></div>
 </dialog>
+<datalist id="perk-names"></datalist>
+<dialog id="profile-dialog" class="wide" aria-labelledby="profile-title">
+  <div class="row">
+    <select id="profile-who" aria-label="Character"></select>
+    <span class="grow"></span>
+    <select id="profile-days" aria-label="Games from">
+      <option value="">All saved games</option>
+      <option value="30">Last 30 days</option>
+      <option value="90">Last 90 days</option>
+      <option value="365">Last 365 days</option>
+    </select>
+  </div>
+  <div id="profile"></div>
+  <div class="actions"><span class="grow"></span><button id="profile-games">Show games</button><button id="profile-close" class="primary">Close</button></div>
+</dialog>
+<dialog id="builds-dialog" class="wide" aria-labelledby="builds-title">
+  <h2 id="builds-title">Your builds</h2>
+  <p>Save the builds you like and see how you do with each. It counts every saved game with exactly those perks, also from before you saved it.</p>
+  <table id="builds-table"></table>
+  <form id="build-form" autocomplete="off">
+    <h3 id="build-heading"></h3>
+    <div class="row">
+      <div class="switch" role="group" aria-label="Role">
+        <button type="button" data-build-role="survivor">Survivor</button>
+        <button type="button" data-build-role="killer">Killer</button>
+      </div>
+      <input id="build-name" class="grow" maxlength="60" placeholder="Name, such as chill gens" aria-label="Name" required>
+    </div>
+    <div id="build-perks" class="perk-boxes"></div>
+    <p id="build-error" class="error" role="alert"></p>
+    <div class="row"><span class="grow"></span><button id="build-cancel" type="button">Cancel</button><button id="build-save" class="primary">Save build</button></div>
+  </form>
+  <div class="actions"><span class="grow"></span><button id="builds-close">Close</button></div>
+</dialog>
 <dialog id="random-dialog" class="wide" aria-labelledby="random-title">
   <h2 id="random-title">Random build</h2>
   <div class="row">
@@ -392,7 +432,21 @@
     </div>
   </div>
   <div id="challenge-card" role="status"></div>
-  <div class="row"><span class="grow"></span><button id="challenge-other">Another one</button><button id="challenge-drop">Give up</button><button id="challenge-take" class="primary">Take it on</button></div>
+  <form id="own-form" autocomplete="off" hidden>
+    <label>What to do <select id="own-aim"></select></label>
+    <label id="own-amount-label"><span></span> <input id="own-amount" type="number" min="1" step="1"></label>
+    <label>Played as <select id="own-character"></select></label>
+    <label>Perks
+      <select id="own-perks">
+        <option value="any">Any</option>
+        <option value="none">No perks</option>
+        <option value="these">With these perks</option>
+      </select>
+    </label>
+    <div id="own-perk-boxes" class="perk-boxes"></div>
+    <p id="own-error" class="error" role="alert"></p>
+  </form>
+  <div class="row"><button id="challenge-own">Make your own</button><span class="grow"></span><button id="challenge-other">Another one</button><button id="challenge-drop">Give up</button><button id="challenge-take" class="primary">Take it on</button></div>
   <p class="dim">The app checks it when the game arrives from the stats site. A game read from your screen doesn't have the details yet.</p>
   <section id="challenge-past" hidden>
     <h3>Done</h3>

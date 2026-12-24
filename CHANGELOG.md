@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.16.0
+- New "Your builds" at the bottom of the window: save a build under a name, such as "chill gens", and see your games, results and bloodpoints with it. Games from before you saved it count too. You can also open a game and press "Save these perks as your build".
+- Click a character in the All tab or in Insights to see everything about it on one page: how often you escape or how many you kill, your best game, and your best builds, perks and maps.
+- Killers you face have a page too: how often you escape them, which of your perks and maps went best, and the perks they usually bring. Click one under "Killers faced" in Insights.
+- Challenge has a "Make your own" button: pick what to do, who to play and which perks, such as "Escape as Dwight Fairfield with no perks". Only games that fit count as a try.
+- Insights has "Perk pairs": which two perks work best together for you.
+- Games you play during an event, such as BLOODHUNT!, get its name as a note, also the games you already have. So you can find them and compare them in Insights. If you turned off "Show shrine and events", this is off too. Turn it on or off with "Note events" in Settings: turning it off takes these notes off again.
+
 ## 1.15.1
 - Fixed: opening the app while an update was still being installed could show "A JavaScript error occurred in the main process". The app now waits until its files are there, and then starts by itself.
 
