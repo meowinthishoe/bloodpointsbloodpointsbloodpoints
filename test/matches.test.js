@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { addScreenGame, fromResponse, merge: mergeGames } = require('../src/matches');
+const { addScreenGame, fromResponse, merge: mergeGames, share, spaced } = require('../src/matches');
 
 const merge = (saved, gaps, response) => mergeGames(saved, gaps, fromResponse(response));
 const normalise = (raw) => fromResponse([raw])[0];
@@ -109,4 +109,10 @@ test('a total the site leaves out comes from the screen only when bonuses were m
 test('games read off the screen do not hide a gap in the site history', () => {
   const list = addScreenGame(merge([], [], [raw(1000, 1)]).matches, read(9000 * 1000, 5, 6));
   assert.equal(merge(list, [], [raw(8000, 2)]).gaps.length, 1);
+});
+
+test('a perk that the site writes without spaces gets them, also in saved games', () => {
+  assert.deepEqual(['DecisiveStrike', 'Lithe', 'Hex: Ruin', 'Déjà Vu', null].map(spaced), ['Decisive Strike', 'Lithe', 'Hex: Ruin', 'Déjà Vu', null]);
+  const saved = share({ map: null, me: { perks: [{ name: 'DecisiveStrike', image: 'ds.png' }] }, others: [] });
+  assert.deepEqual(saved.me.perks, [{ name: 'Decisive Strike', image: 'ds.png' }]);
 });

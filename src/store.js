@@ -21,6 +21,9 @@ const SITE_STATS = { version: 2, read: null, complete: true, stats: null, histor
 // `week` is the shrine and events of dbd.tricky.lol, as week.js makes them: { time, shrine, events }.
 const WIKI = { version: 1, texts: {}, perks: null, gear: null, tiers: null, week: null };
 
+// The texts of dbd.tricky.lol by kind, as spareTexts.js makes them: { perk: { time, list: [[name, html]] } }.
+const SPARE_TEXTS = { version: 1, lists: {} };
+
 /** Keeps `empty`'s fields in a file. */
 function createStore(file, empty = GAMES) {
   let data = { ...empty };
@@ -48,4 +51,4 @@ function createStore(file, empty = GAMES) {
   };
 }
 
-module.exports = { createStore, BALANCES, SITE_STATS, WIKI };
+module.exports = { createStore, BALANCES, SITE_STATS, SPARE_TEXTS, WIKI };

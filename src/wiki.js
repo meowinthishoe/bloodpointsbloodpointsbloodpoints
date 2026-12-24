@@ -15,6 +15,8 @@ const CALLS = {
 const KEEP = 7 * 24 * 60 * 60 * 1000;
 const KEEP_NONE = 24 * 60 * 60 * 1000; // The wiki may not have something new yet.
 const TIMEOUT = 15 * 1000;
+const TIMEOUT_TEXT = 8 * 1000; // for a text you are waiting for
+const AWAY = 60 * 1000; // how long the spare texts go first after the wiki failed
 const LONGEST = 700; // letters; killer powers have a whole page of text
 
 const VOID = new Set(['br', 'img', 'hr', 'input', 'wbr', 'link', 'meta']);
@@ -242,26 +244,30 @@ const twinOf = (found) => (found?.blocks.length === 1 && found.blocks[0].parts.m
 /**
  * `fetch` gets an address, `cache` is a store with { texts, perks }. The answer
  * of `describe` is { status: 'ok', blocks, more }, { status: 'none' } or { status: 'error' }.
+ * `spare` gives the text of another site as { blocks, more }, or null, from a kind and
+ * the names something goes by. An answer with that has `spare: true`.
  */
-function createWiki({ fetch, cache, now = Date.now }) {
+function createWiki({ fetch, cache, now = Date.now, spare = async () => null }) {
   const asking = new Map();
+  let failed = -Infinity; // when the wiki last did
   const answer = ({ found }) => (found ? { status: 'ok', ...found } : { status: 'none' });
 
-  async function get(address) {
-    const response = await fetch(address, { signal: AbortSignal.timeout(TIMEOUT) });
-    if (!response.ok) throw new Error(`error ${response.status}`);
+  async function get(address, timeout = TIMEOUT) {
+    const response = await fetch(address, { signal: AbortSignal.timeout(timeout) });
+    if (!response.ok) throw Object.assign(new Error(`error ${response.status}`), { refused: response.status === 403 });
     return response.json();
   }
 
   async function ask(key, kind, plain) {
-    let found = fromAnswer(await get(addressFor(kind, plain)));
-    const twin = askable(kind, twinOf(found));
-    if (twin) found = fromAnswer(await get(addressFor(kind, twin))) || found;
+    const textFor = async (name) => fromAnswer(await get(addressFor(kind, name), TIMEOUT_TEXT));
+    let found = await textFor(plain);
     if (!found) {
-      const titles = (await get(searchFor(plain)))?.[1];
+      const titles = (await get(searchFor(plain), TIMEOUT_TEXT))?.[1];
       const title = askable(kind, sameName(plain, Array.isArray(titles) ? titles.filter((t) => typeof t === 'string') : []));
-      if (title) found = fromAnswer(await get(addressFor(kind, title)));
+      if (title) found = await textFor(title);
     }
+    const twin = askable(kind, twinOf(found));
+    if (twin) found = await textFor(twin) || found;
     const saved = { time: now(), found };
     cache.update({ texts: { ...cache.get().texts, [key]: saved } });
     return saved;
@@ -299,13 +305,33 @@ function createWiki({ fetch, cache, now = Date.now }) {
     const { texts } = cache.get();
     const old = Object.hasOwn(texts, key) ? texts[key] : null;
     // 1.11.0 kept the name of a twin in place of its text.
-    if (old && !twinOf(old.found) && now() - old.time < (old.found ? KEEP : KEEP_NONE)) return answer(old);
-    if (!asking.has(key)) asking.set(key, ask(key, kind, plain).finally(() => asking.delete(key)));
-    try {
-      return answer(await asking.get(key));
-    } catch {
-      return old ? answer(old) : { status: 'error' }; // An older text beats none.
-    }
+    const isFresh = old && !twinOf(old.found) && now() - old.time < (old.found ? KEEP : KEEP_NONE);
+    if (isFresh && old.found) return answer(old);
+    /** What the wiki says, or null when it can't be reached. */
+    const fromWiki = async () => {
+      if (!asking.has(key)) asking.set(key, ask(key, kind, plain).finally(() => asking.delete(key)));
+      try {
+        return answer(await asking.get(key));
+      } catch (e) {
+        // Its protection against bots turns some names down, always the same ones, such as
+        // Self-Preservation. That says nothing about the others, and asking again is no use.
+        if (!e.refused) failed = now();
+        else if (!old?.found) {
+          cache.update({ texts: { ...cache.get().texts, [key]: { time: now(), found: null } } });
+          return { status: 'none' };
+        }
+        return null;
+      }
+    };
+    const isAway = now() - failed < AWAY;
+    let said = isFresh ? answer(old) : isAway ? null : await fromWiki();
+    if (said?.status === 'ok') return said;
+    if (!said && old?.found) return answer(old); // An older text beats none.
+    const names = [plain, ...(cache.get().perks?.list || []).filter((p) => kind === 'perk' && (p.name === plain || p.former === plain)).flatMap((p) => [p.name, p.former])];
+    const other = await spare(kind, [...new Set(names.filter(Boolean))]).catch(() => null);
+    if (other) return { status: 'ok', ...other, spare: true };
+    said ||= await fromWiki(); // Often it only failed once.
+    return said || { status: 'error' };
   }
 
   return { describe, perks, gear };
@@ -340,4 +366,4 @@ function withPortraits(characters, known) {
   });
 }
 
-module.exports = { bare, createWiki, fromAnswer, gearInTable, perksInTable, withPortraits, sameName, toBlocks, withPictures };
+module.exports = { bare, createWiki, fromAnswer, gearInTable, perksInTable, withPortraits, sameName, toBlocks, trim, withPictures };

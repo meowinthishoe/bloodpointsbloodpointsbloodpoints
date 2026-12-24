@@ -8,6 +8,7 @@
 // hours and bloodpoints: the rest is 0 there. So the rest is added up here from
 // the responses for each mode.
 
+const { spaced } = require('./matches');
 const { periodKey } = require('./stats');
 
 // Here: [in the totals, for one character]
@@ -86,7 +87,7 @@ function forRole(raw, role) {
       .map((c) => ({ name: c.character_name, image: text(c.image?.path), pick: num(c.pick_rate), ...values(c, role, 1) })),
     // One mode has classes in place of perks.
     perks: rows(raw.perks?.[key]).filter((p) => text(p.loadout_perk_name) || text(p.loadout_class))
-      .map((p) => ({ name: text(p.loadout_perk_name) || p.loadout_class, image: text(p.image?.path), pick: num(p.pick_rate), rate: num(p[ROLES[role].rate[1]]) })),
+      .map((p) => ({ name: spaced(text(p.loadout_perk_name) || p.loadout_class), image: text(p.image?.path), pick: num(p.pick_rate), rate: num(p[ROLES[role].rate[1]]) })),
   };
 }
 

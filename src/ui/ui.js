@@ -337,13 +337,13 @@ async function explain(target) {
   pointed = target;
   // Quick answers, which are those saved before, don't flash "Looking it up" first.
   const slow = setTimeout(() => { if (pointed === target) showTip(target, [name, 'Looking it up…'], 'info'); }, 80);
-  const { status, blocks, more } = await tracker.describe(kind, name).catch(() => ({ status: 'error' }));
+  const { status, blocks, more, spare } = await tracker.describe(kind, name).catch(() => ({ status: 'error' }));
   clearTimeout(slow);
   if (pointed !== target || !target.isConnected) return;
   const text = (blocks || []).map(({ level, parts: pieces }) => el('p', { className: level ? `point level-${level}` : '' },
     ...pieces.map((p) => (p.bold ? el('b', {}, p.text) : p.text))));
-  showTip(target, [name, ...(status === 'ok' ? [...text, el('small', {}, `${more ? 'Shortened. ' : ''}From the Dead by Daylight Wiki (wiki.gg)`)]
-    : [status === 'none' ? 'The wiki has no description of this.' : 'The wiki can\'t be reached right now.'])], 'info');
+  showTip(target, [name, ...(status === 'ok' ? [...text, el('small', {}, `${more ? 'Shortened. ' : ''}From ${spare ? 'dbd.tricky.lol, a fan site' : 'the Dead by Daylight Wiki (wiki.gg)'}`)]
+    : [status === 'none' ? 'There is no description of this yet.' : 'No description could be loaded. Try again in a moment.'])], 'info');
 }
 for (const [enter, leave] of [['pointerover', 'pointerout'], ['focusin', 'focusout']]) {
   document.addEventListener(enter, (e) => {

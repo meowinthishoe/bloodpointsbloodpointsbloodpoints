@@ -16,7 +16,8 @@ const { createRecap } = require('./recap');
 const { milestoneText, sessionText } = require('./session');
 const Stats = require('./stats');
 const { addToHistory, fromStatistics } = require('./siteStats');
-const { createStore, BALANCES, SITE_STATS, WIKI } = require('./store');
+const { createSpareTexts } = require('./spareTexts');
+const { createStore, BALANCES, SITE_STATS, SPARE_TEXTS, WIKI } = require('./store');
 const { byPerk, createTiers, markBest } = require('./tiers');
 const { createUpdater } = require('./updater');
 const { createWeek, withKnown } = require('./week');
@@ -803,7 +804,8 @@ if (!app.requestSingleInstanceLock()) {
     marker = createMarker({ shortcut: globalShortcut, wanted: () => (store.get().noteKeyOn ? store.get().noteKey : null), onMark });
     const recap = createRecap(() => win);
     const online = { fetch: (url, options) => net.fetch(url, options), cache: createStore(path.join(app.getPath('userData'), 'wiki.json'), WIKI) };
-    const wiki = createWiki(online);
+    const spare = createSpareTexts({ ...online, cache: createStore(path.join(app.getPath('userData'), 'spare-texts.json'), SPARE_TEXTS) });
+    const wiki = createWiki({ ...online, spare });
     const tierList = createTiers(online);
     updater = createUpdater(onUpdate);
     ipcMain.handle('state', () => { sent = {}; return state(); });
@@ -817,6 +819,7 @@ if (!app.requestSingleInstanceLock()) {
       if (!store.get().showWeek) return { on: false };
       const found = await week();
       if (!found) return { on: true, failed: true };
+      (async () => { for (const p of found.shrine?.perks || []) await wiki.describe('perk', p.name); })(); // So the texts are there when you point at them.
       return { on: true, events: found.events, shrine: found.shrine && { ...found.shrine, perks: withKnown(found.shrine.perks, await allPerks()) } };
     });
     ipcMain.handle('gear', () => allGear(wiki));

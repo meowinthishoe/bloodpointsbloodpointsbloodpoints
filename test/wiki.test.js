@@ -37,17 +37,17 @@ test('only another spelling counts as the same name', () => {
 });
 
 /** A wiki that knows Lithe and Ranger Med-Kit. */
-function setUp() {
+function setUp(spare) {
   let texts = { texts: {} };
   const state = { asked: [], online: true, time: 0 };
   const cache = { get: () => texts, update: (next) => { texts = { ...texts, ...next }; } };
   const { describe } = createWiki({
-    cache, now: () => state.time,
+    spare, cache, now: () => state.time,
     fetch: async (address) => {
       if (!state.online) throw new Error('offline');
       const q = new URL(address).searchParams;
       state.asked.push(q.get('action'));
-      const body = q.get('action') === 'opensearch' ? [q.get('search'), ['Ranger Med-Kit']]
+      const body = q.get('action') === 'opensearch' ? [q.get('search'), ['Ranger Med-Kit', 'Old Lithe']]
         : /1=Old Lithe\}/.test(q.get('text')) ? answer('Identical to <b>Lithe</b>.') : answer(/1=(Lithe|Ranger Med-Kit)\}/.test(q.get('text')) ? PERK : ERROR);
       return { ok: true, json: async () => body };
     },
@@ -67,6 +67,9 @@ test('a description is asked for once, and an old one is used when the wiki is a
   assert.equal((await describe('perk', 'Other')).status, 'error');
   state.online = true;
   await describe('perk', 'Lithe');
+  assert.equal(state.asked.length, 1); // It was away a moment ago.
+  state.time += 61 * 1000;
+  await describe('perk', 'Lithe');
   assert.equal(state.asked.length, 2);
 });
 
@@ -82,6 +85,49 @@ test('a perk that is only called identical to another gets the text of that one'
   assert.deepEqual((await describe('perk', 'Old Lithe')).blocks, (await describe('perk', 'Lithe')).blocks);
   await describe('perk', 'Old Lithe');
   assert.deepEqual(state.asked, ['parse', 'parse', 'parse']);
+});
+
+test('a twin that was found by looking for its name gets the text too', async () => {
+  const { describe, state } = setUp();
+  assert.deepEqual((await describe('perk', 'OldLithe')).blocks, (await describe('perk', 'Lithe')).blocks);
+  assert.deepEqual(state.asked, ['parse', 'opensearch', 'parse', 'parse', 'parse']);
+});
+
+test('another site helps out when the wiki is away or has no text', async () => {
+  const text = { blocks: [{ level: 0, parts: [{ text: 'Spare', bold: false }] }], more: false };
+  const { describe, state } = setUp(async (kind, [name]) => (name === 'Unknown' ? null : text));
+  assert.deepEqual(await describe('perk', 'Something else'), { status: 'ok', ...text, spare: true });
+  assert.equal((await describe('perk', 'Unknown')).status, 'none');
+  state.online = false;
+  assert.equal((await describe('perk', 'Lithe')).spare, true);
+  assert.equal((await describe('perk', 'Unknown thing')).spare, true);
+  state.online = true;
+  // It isn't kept in place of the wiki's text, which comes back after a minute.
+  state.time += 61 * 1000;
+  assert.equal((await describe('perk', 'Lithe')).spare, undefined);
+});
+
+test('a name the wiki refuses is left alone for a day, and others are still asked for', async () => {
+  let [asked, saved] = [0, { texts: {} }];
+  const text = { blocks: [{ level: 0, parts: [{ text: 'Spare', bold: false }] }], more: false };
+  const { describe } = createWiki({
+    now: () => 0, cache: { get: () => saved, update: (next) => { saved = { ...saved, ...next }; } }, spare: async () => text,
+    fetch: async (address) => { asked += 1; const ok = !address.includes('Self-Preservation'); return { ok, status: ok ? 200 : 403, json: async () => answer(PERK) }; },
+  });
+  assert.equal((await describe('perk', 'Self-Preservation')).spare, true);
+  assert.equal((await describe('perk', 'Self-Preservation')).spare, true);
+  assert.equal(asked, 1);
+  assert.equal((await describe('perk', 'Lithe')).spare, undefined);
+});
+
+test('a wiki that fails once is asked again when there is no other text', async () => {
+  let [asked, saved] = [0, { texts: {} }];
+  const { describe } = createWiki({
+    now: () => 0, cache: { get: () => saved, update: (next) => { saved = { ...saved, ...next }; } },
+    fetch: async () => { asked += 1; return { ok: asked > 1, status: 429, json: async () => answer(PERK) }; },
+  });
+  assert.equal((await describe('perk', 'Lithe')).status, 'ok');
+  assert.equal(asked, 2);
 });
 
 test('names that could be read as wiki code are never sent', async () => {
