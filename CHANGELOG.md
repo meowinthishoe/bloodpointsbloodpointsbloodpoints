@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.12.0
+- Random build can now be good, OK, ass or completely random. Good picks perks from the S and A tiers of dbdbuilds.com, OK from B, and ass from C and D. Each perk shows its tier.
+- Random build also picks a character, an item, add-ons that fit and a challenge, such as "Kill all four". Click one to swap only that. Your list of random builds shows when you did the challenge.
+- Insights can look at one character: pick The Nurse to see which perks, add-ons and maps do best for you with that killer.
+- The Time part of Insights shows how long you usually wait between games, as survivor and killer and by time of day.
+- New Spending plan at the bottom of the window: about how many bloodpoints and games it takes to get a character to a prestige and level. It can become a goal.
+- The All tab shows what you played on this day 1, 3 and 6 months ago, and in earlier years.
+- The small window on top of the game shows your session too, and you pick its lines in Settings. New ones are BP per hour this session and your balance.
+- New note hotkey in Settings, turned off by default: press it while you play to put a note such as "with friends" on the whole session, and again to take it off.
+
 ## 1.11.2
 - "Reading the scoreboard while you play" at the top of the window now only shows while Dead by Daylight is open. Before, it was there whenever scoreboard reading was turned on, even though the app only reads the game's window.
 

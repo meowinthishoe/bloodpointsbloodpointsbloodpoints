@@ -1,23 +1,25 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, shell, Tray } = require('electron');
-const { addScreenGame, brief, LONGEST_NOTE, fromResponse, merge, noteSession, restore, setNote } = require('./matches');
+const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, shell, Tray } = require('electron');
+const { addScreenGame, brief, LONGEST_NOTE, fromResponse, merge, noteLatest, noteSession, restore, setNote } = require('./matches');
 const { CAP, addBalance, mergeBalances } = require('./balance');
 const { createBackups } = require('./backup');
 const { changesSince, readChangelog } = require('./changelog');
 const { createScreenReader } = require('./screen');
 const { toBackup, toCsv } = require('./export');
 const { parseImport } = require('./import');
-const { CORNERS, createOverlay } = require('./overlay');
+const { KEYS, createMarker } = require('./marker');
+const { CORNERS, DEFAULT_LINES, LINES, createOverlay } = require('./overlay');
 const pictures = require('./pictures');
 const { createRecap } = require('./recap');
 const { milestoneText, sessionText } = require('./session');
 const Stats = require('./stats');
 const { addToHistory, fromStatistics } = require('./siteStats');
 const { createStore, BALANCES, SITE_STATS, WIKI } = require('./store');
+const { byPerk, createTiers } = require('./tiers');
 const { createUpdater } = require('./updater');
-const { createWiki, withPictures } = require('./wiki');
+const { createWiki, withPictures, withPortraits } = require('./wiki');
 const site = require('./site');
 
 const SYNC_EVERY = 60 * 60 * 1000;
@@ -47,6 +49,8 @@ let toldSession = 0; // when the last session a message was shown for ended
 let updater;
 let screenReader;
 let overlay;
+let marker; // the key for a note on the session
+let marked = null; // while it is on: { text, since, known }, with the ids of the games it already went over
 let tray;
 let quitting = false;
 let reopen = false;
@@ -83,12 +87,19 @@ const sendState = () => {
   if (win) send('state', state());
   overlay?.update();
 };
+const overlayLines = () => store.get().overlayLines || DEFAULT_LINES;
 /** What the small window on top of the game shows. */
 const overlayData = () => {
   const { matches, goals } = store.get();
   const inside = Stats.inPeriod(Date.now(), 'day');
   const [last] = matches;
+  const session = Stats.sessionNow(matches, Date.now());
+  const read = balances.get().balances.at(-1);
   return {
+    lines: overlayLines(),
+    session: session && { matches: session.matches, total: session.total, perHour: session.perHour },
+    balance: read ? read.value : null,
+    note: marked?.text || null,
     today: Stats.summarise(matches.filter((m) => inside(m.time))),
     goals: Stats.goalProgress(matches, goals, Date.now()),
     last: last ? { bloodpoints: last.bloodpoints, name: last.me.character?.name || null, role: last.me.role } : null,
@@ -115,6 +126,7 @@ function receive(response, pageUrl, error) {
       historyUrl: pageUrl || saved.historyUrl,
     });
     toldSignedOut = false;
+    markNew();
     checkMilestones();
     setSync({ status: 'ok', added: result.added });
     return true;
@@ -248,12 +260,47 @@ function noteWholeSession(id, text, remove) {
   sendState();
 }
 
+/** The key was pressed: the games of this session get the note, or lose it again. */
+function onMark(on) {
+  if (on) {
+    marked = { text: store.get().noteText, since: Date.now(), known: new Set() };
+    markNew();
+  } else if (marked) {
+    const { matches } = store.get();
+    const session = Stats.sessionNow(matches, Date.now());
+    if (session) store.update({ matches: noteSession(matches, session.list[0].id, marked.text, true) });
+    marked = null;
+  }
+  overlay.say(on ? `Note on: ${marked.text}` : 'Note taken off');
+  sendState();
+}
+
+function stopMarking() {
+  marker.stop();
+  marked = null;
+}
+
+/** While the note is on, puts it on games that came in. One you take it off by hand stays without. */
+function markNew() {
+  if (!marked) return;
+  const next = noteLatest(store.get().matches, marked.text, marked.since, marked.known);
+  if (next !== store.get().matches) store.update({ matches: next });
+  for (const m of next) marked.known.add(m.id);
+}
+
 const MOST_BUILDS = 30;
+const QUALITIES = ['good', 'ok', 'ass', 'any'];
 /** Remembers a random build you're going to play, so the app can show how it went. */
-function useBuild({ role, perks }) {
+function useBuild({ role, perks, character, item, addOns, challenge, quality }) {
   const names = Array.isArray(perks) ? perks.filter((p) => typeof p?.name === 'string' && p.name.length < 100) : [];
   if (names.length !== 4 || !['survivor', 'killer'].includes(role)) return;
-  const build = { role, time: Date.now(), perks: names.map(({ name, image }) => ({ name, image: typeof image === 'string' ? image : null })) };
+  const thing = (it) => (typeof it?.name === 'string' && it.name.length < 100 ? { name: it.name, image: typeof it.image === 'string' ? it.image : null } : null);
+  const build = {
+    role, time: Date.now(), perks: names.map(thing), character: thing(character), item: thing(item),
+    addOns: Array.isArray(addOns) ? addOns.slice(0, 2).map(thing).filter(Boolean) : [],
+    challenge: Stats.CHALLENGES.some((c) => c.id === challenge && c.role === role) ? challenge : null,
+    quality: QUALITIES.includes(quality) ? quality : null,
+  };
   store.update({ builds: [build, ...(store.get().builds || [])].slice(0, MOST_BUILDS) });
   sendState();
 }
@@ -274,6 +321,27 @@ function knownPerks() {
   return [...known.values()];
 }
 
+/** Every character that is known from the stats site, and whether you played them yourself. */
+function knownCharacters() {
+  const known = new Map();
+  const add = (c, role, played) => {
+    if (!c?.name || !role) return;
+    const old = known.get(c.name);
+    known.set(c.name, { name: c.name, role, image: old?.image || c.image, played: Boolean(old?.played || played) });
+  };
+  for (const m of store.get().matches) for (const p of [m.me, ...m.others]) add(p.character, p.role, p === m.me);
+  const all = siteStats.get().stats?.modes[0].all;
+  for (const role of ['survivor', 'killer']) for (const c of all?.[role]?.characters || []) add(c, role, c.games > 0);
+  return [...known.values()];
+}
+
+/** What else a random build can have, or null when the wiki can't tell. */
+async function allGear(wiki) {
+  const gear = await wiki.gear();
+  const picture = ({ icon, ...it }) => ({ ...it, image: icon });
+  return gear && { characters: withPortraits(gear.characters, knownCharacters()), items: gear.items.map(picture), addOns: gear.addOns.map(picture) };
+}
+
 function onBalance(reading) {
   const { balances: list } = balances.get();
   const next = addBalance(list, reading);
@@ -284,6 +352,7 @@ function onBalance(reading) {
 /** After you closed the game: gets the last games, then says what the session was worth. */
 async function onStopped(since) {
   await autoSync();
+  stopMarking();
   backUp();
   if (!store.get().sessionSummary) return;
   const session = Stats.lastSession(store.get().matches);
@@ -525,7 +594,7 @@ const SETTINGS = {
   readScreen: {
     label: 'Read the scoreboard after each game',
     get: () => store.get().readScreen,
-    set: (on) => { store.update({ readScreen: on }); sendState(); },
+    set: (on) => { store.update({ readScreen: on }); if (!on) stopMarking(); sendState(); }, // Without it nothing notices that you stop playing.
   },
   startWithWindows: {
     label: 'Start with Windows',
@@ -540,11 +609,14 @@ const SETTINGS = {
     get: () => store.get().overlay,
     set: (on) => { store.update({ overlay: on }); overlay.changed(); },
   },
+  noteKeyOn: { ...stored('noteKeyOn'), set: (on) => { store.update({ noteKeyOn: on }); if (!on) stopMarking(); marker.changed(); sendState(); } },
   autoBackup: { ...stored('autoBackup'), set: (on) => { store.update({ autoBackup: on }); backUp(); } },
 };
 const settings = () => ({
   ...Object.fromEntries(Object.entries(SETTINGS).map(([name, s]) => [name, s.get()])),
   overlayCorner: store.get().overlayCorner,
+  overlayLines: overlayLines(),
+  noteKey: store.get().noteKey, noteText: store.get().noteText, noteKeyFailed: marker.failed(),
   backup: { folder: backupFolder(), ...backups.state() },
 });
 
@@ -560,6 +632,23 @@ function setOverlayCorner(corner) {
   if (!CORNERS.includes(corner)) return;
   store.update({ overlayCorner: corner });
   overlay.changed();
+}
+
+function setOverlayLine(line, on) {
+  if (!LINES.includes(line)) return;
+  store.update({ overlayLines: LINES.filter((l) => (l === line ? on === true : overlayLines().includes(l))) });
+  overlay.changed();
+  send('settings', settings());
+}
+
+/** Which key puts which note on the session. A note that is on now is not changed on the games that have it. */
+function setNoteKey(key, text) {
+  if (!KEYS.includes(key)) return;
+  const note = String(text).trim().slice(0, LONGEST_NOTE);
+  store.update({ noteKey: key, ...(note ? { noteText: note } : {}) });
+  marker.changed();
+  overlay.update();
+  send('settings', settings());
 }
 
 function setTrayMenu() {
@@ -681,6 +770,7 @@ if (!app.requestSingleInstanceLock()) {
       isWanted: () => store.get().readScreen,
       onGame: (game) => {
         store.update({ matches: addScreenGame(store.get().matches, game) });
+        markNew();
         checkMilestones();
         sendState();
       },
@@ -689,17 +779,24 @@ if (!app.requestSingleInstanceLock()) {
       onOpen: (open) => {
         gameOpen = open;
         overlay.gameOpen(open);
+        marker.gameOpen(open);
         sendState();
       },
     });
     overlay = createOverlay({ isOn: () => store.get().overlay, corner: () => store.get().overlayCorner, data: overlayData });
+    marker = createMarker({ shortcut: globalShortcut, wanted: () => (store.get().noteKeyOn ? store.get().noteKey : null), onMark });
     const recap = createRecap(() => win);
-    const wiki = createWiki({ fetch: (url, options) => net.fetch(url, options), cache: createStore(path.join(app.getPath('userData'), 'wiki.json'), WIKI) });
+    const online = { fetch: (url, options) => net.fetch(url, options), cache: createStore(path.join(app.getPath('userData'), 'wiki.json'), WIKI) };
+    const wiki = createWiki(online);
+    const tierList = createTiers(online);
     updater = createUpdater(onUpdate);
     ipcMain.handle('state', () => { sent = {}; return state(); });
     ipcMain.handle('match', (_e, id) => store.get().matches.find((m) => m.id === id) || null);
     ipcMain.handle('describe', (_e, kind, name) => wiki.describe(kind, name));
-    ipcMain.handle('perks', async () => withPictures(await wiki.perks(), knownPerks()));
+    const allPerks = async () => withPictures(await wiki.perks(), knownPerks());
+    ipcMain.handle('perks', allPerks);
+    ipcMain.handle('tiers', async () => { const list = await tierList(); return list && byPerk(list, await allPerks()); });
+    ipcMain.handle('gear', () => allGear(wiki));
     ipcMain.handle('use-build', (_e, build) => useBuild(build));
     ipcMain.handle('forget-build', (_e, time) => forgetBuild(time));
     ipcMain.handle('note-session', (_e, id, text, remove) => noteWholeSession(id, text, remove));
@@ -717,6 +814,8 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('settings', () => settings());
     ipcMain.handle('set-setting', (_e, name, on) => setSetting(name, on));
     ipcMain.handle('set-overlay-corner', (_e, corner) => setOverlayCorner(corner));
+    ipcMain.handle('set-overlay-line', (_e, line, on) => setOverlayLine(line, on));
+    ipcMain.handle('set-note-key', (_e, key, text) => setNoteKey(key, text));
     ipcMain.handle('open-site', () => openSite());
     ipcMain.handle('import-text', (_e, text) => importText(text));
     ipcMain.handle('read-screenshot', (_e, bytes) => readScreenshot(bytes));

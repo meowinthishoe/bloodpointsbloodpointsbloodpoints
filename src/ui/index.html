@@ -111,6 +111,7 @@
         </div>
         <span class="grow"></span>
         <span class="picks">
+        <select id="insight-who" aria-label="Character"></select>
         <select id="insight-role" aria-label="Played as">
           <option value="">Both roles</option>
           <option value="survivor">Survivor</option>
@@ -177,6 +178,8 @@
         <div id="week"></div>
       </section>
 
+      <section id="waits" class="tiles" aria-label="Time between games" hidden></section>
+
       <section id="chart-card" class="card">
         <div class="chart-head">
           <h2 id="chart-title"></h2>
@@ -187,6 +190,11 @@
 
       <section id="bests" aria-label="Your records" hidden></section>
       <section id="streaks" class="tiles" aria-label="Your streaks" hidden></section>
+
+      <section id="this-day" hidden>
+        <h2>On this day</h2>
+        <div id="this-day-list" class="tiles"></div>
+      </section>
 
       <section id="milestones" hidden>
         <h2>Next milestones</h2>
@@ -210,6 +218,7 @@
 <footer>
   <button id="show-goals" class="link">Goals</button>
   <button id="show-compare" class="link">Compare</button>
+  <button id="show-plan" class="link">Spending plan</button>
   <button id="show-random" class="link">Random build</button>
   <button id="show-recap" class="link">Recap picture</button>
   <button id="show-changelog" class="link">What's new</button>
@@ -243,7 +252,7 @@
     <input data-setting="capWarning" type="checkbox" role="switch">
   </label>
   <label class="setting">
-    <span><strong>Show a small window on top of the game</strong> Today's bloodpoints, your goals and your last game, while Dead by Daylight is open. Clicks go through it. It can't show over exclusive fullscreen, so use borderless or windowed fullscreen. Needs scoreboard reading, which notices that the game is open.</span>
+    <span><strong>Show a small window on top of the game</strong> Your day, session, goals and last game, while Dead by Daylight is open. Clicks go through it. It can't show over exclusive fullscreen, so use borderless or windowed fullscreen. Needs scoreboard reading, which notices that the game is open.</span>
     <input data-setting="overlay" type="checkbox" role="switch">
   </label>
   <div id="overlay-info">
@@ -255,6 +264,26 @@
         <option value="bottom-right">Bottom right</option>
       </select>
     </label>
+    <fieldset id="overlay-lines">
+      <legend>Shows</legend>
+      <label><input type="checkbox" data-line="today"> Today</label>
+      <label><input type="checkbox" data-line="session"> This session</label>
+      <label><input type="checkbox" data-line="perHour"> BP per hour this session</label>
+      <label><input type="checkbox" data-line="goals"> Goals</label>
+      <label><input type="checkbox" data-line="balance"> Balance</label>
+      <label><input type="checkbox" data-line="last"> Last game</label>
+    </fieldset>
+  </div>
+  <label class="setting">
+    <span><strong>Note hotkey</strong> A key that puts a note on your whole session while you play, such as "with friends". Press it again to take the note off. It only works while Dead by Daylight is open. Needs scoreboard reading.</span>
+    <input data-setting="noteKeyOn" type="checkbox" role="switch">
+  </label>
+  <div id="note-key-info">
+    <label>Note <input id="note-text" maxlength="200" autocomplete="off" list="used-notes"></label>
+    <label>Key
+      <select id="note-key"><option>F6</option><option>F7</option><option>F8</option><option>F9</option><option>F10</option><option>F11</option><option>Ctrl+Alt+N</option><option>Ctrl+Shift+N</option></select>
+    </label>
+    <p id="note-key-text" class="error" role="alert"></p>
   </div>
   <label class="setting">
     <span><strong>Back up automatically</strong> Saves a copy of all your games, notes and balances every day you play.</span>
@@ -277,6 +306,20 @@
     <label>Last day to earn them (optional) <input id="goal-by" type="date"></label>
     <div class="actions"><span class="grow"></span><button id="goals-cancel" type="button">Cancel</button><button class="primary">Save goals</button></div>
   </form>
+</dialog>
+<dialog id="plan-dialog" aria-labelledby="plan-title">
+  <h2 id="plan-title">Spending plan</h2>
+  <p>About how many bloodpoints and games it takes to level a character.</p>
+  <form id="plan-form">
+    <label>Character <input id="plan-who" list="plan-names" autocomplete="off" placeholder="Optional"></label>
+    <div class="levels"><span>Now</span><label>Prestige <input id="plan-prestige" type="number" min="0" max="100" step="1" value="0" required></label><label>Level <input id="plan-level" type="number" min="1" max="50" step="1" value="1" required></label></div>
+    <div class="levels"><span>To</span><label>Prestige <input id="plan-to-prestige" type="number" min="0" max="100" step="1" value="3" required></label><label>Level <input id="plan-to-level" type="number" min="1" max="50" step="1" value="1" required></label></div>
+    <label>One prestige costs about <input id="plan-cost" type="number" min="1" step="1" required></label>
+  </form>
+  <datalist id="plan-names"></datalist>
+  <div id="plan-result" role="status"></div>
+  <p class="dim">An estimate: bloodwebs are random. Players report 1.2 to 1.5 million per prestige, plus 20,000 for the prestige itself. Low levels cost less than high ones.</p>
+  <div class="actions"><span class="grow"></span><button id="plan-goal">Make it a goal</button><button id="plan-close" class="primary">Close</button></div>
 </dialog>
 <dialog id="compare-dialog" class="wide" aria-labelledby="compare-title">
   <h2 id="compare-title">Compare</h2>
@@ -312,8 +355,20 @@
     <span class="grow"></span>
     <span id="random-text" class="dim" role="status"></span>
   </div>
+  <div class="row">
+    <div id="random-quality" class="switch" role="group" aria-label="How good the perks are">
+      <button data-quality="good">Good</button>
+      <button data-quality="ok">OK</button>
+      <button data-quality="ass">Ass</button>
+      <button data-quality="any">Complete random</button>
+    </div>
+    <span class="grow"></span>
+    <label class="tick"><input id="random-played" type="checkbox"> Only characters I've played</label>
+  </div>
   <div id="random-perks"></div>
-  <div class="row"><span class="dim">Click a perk to swap only that one.</span><span class="grow"></span><button id="random-use">I'll play this</button><button id="random-roll" class="primary">New build</button></div>
+  <div id="random-gear"></div>
+  <p id="random-about" class="dim"></p>
+  <div class="row"><span class="dim">Click anything to swap only that.</span><span class="grow"></span><button id="random-use">I'll play this</button><button id="random-roll" class="primary">New build</button></div>
   <section id="random-used" hidden>
     <h3>Your random builds</h3>
     <table id="random-table"></table>

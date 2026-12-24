@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createWiki, fromAnswer, perksInTable, sameName, toBlocks, withPictures } = require('../src/wiki');
+const { createWiki, fromAnswer, gearInTable, perksInTable, sameName, toBlocks, withPictures, withPortraits } = require('../src/wiki');
 
 const answer = (...html) => ({ parse: { text: `<div class="mw-parser-output">${html.map((h) => `<div class="answer">${h}</div>`).join('')}</div>` } });
 const plain = (blocks) => blocks.map((b) => [b.level, b.parts.map((p) => p.text).join('')]);
@@ -121,7 +121,7 @@ test('a renamed perk is there once, and perks have the wiki\'s pictures', () => 
 test('a list from before there were pictures is asked for again', async () => {
   let saved = { texts: {}, perks: { time: 0, list: [{ name: 'Lithe', role: 'survivor' }] } };
   let asked = 0;
-  const { perks } = createWiki({ now: () => 1, cache: { get: () => saved, update: (next) => { saved = { ...saved, ...next }; } }, fetch: async () => { asked += 1; return { ok: true, json: async () => table([]) }; } });
+  const { perks } = createWiki({ now: () => 1, cache: { get: () => saved, update: (next) => { saved = { gear: null, ...saved, ...next }; } }, fetch: async () => { asked += 1; return { ok: true, json: async () => table([]) }; } });
   assert.equal((await perks()).length, 120);
   await perks();
   assert.equal(asked, 1);
@@ -132,4 +132,25 @@ test('perks get the name and picture of the stats site', () => {
   const list = [{ name: 'Barbecue & Chilli', role: 'killer' }, { name: 'Deja Vu', role: 'survivor' }, { name: 'Lithe', role: 'survivor' }];
   assert.deepEqual(withPictures(list, known).map(({ name, role, image }) => ({ name, role, image })), [...known, { name: 'Lithe', role: 'survivor', image: null }]);
   assert.deepEqual(withPictures(null, known), known);
+});
+
+test('characters, items and add-ons that can be brought into a match', () => {
+  const many = (line) => [...Array(12)].map((_, i) => line(i));
+  const page = (title, lines) => ({ title, revisions: [{ slots: { main: { content: lines.join('\n') } } }] });
+  const answer_ = { query: { pages: [
+    page('Module:Datatable/Icons', ['    ["Item 0"] = {iconFile = "iconItems zero.png"},', '    [\'"Seeing" - Mud\'] = {iconFile = "IconAddon mud.png"},']),
+    page('Module:Datatable', ['survivors = {', ...many((i) => `\t{id = ${i + 1}, name = "Person ${i}", role = "x"},`), '}', 'p.survivors = survivors', 'killers = {', '\t{id = 1, name = "Trapper", power = "x"},', '}']),
+    page('Module:Datatable/Loadout', ['p.items = {', ...many((i) => `    ["Item ${i}"] = {id = ${i}, rarity = 2, category = 7},`), '    ["Party Item"] = {rarity = 8, category = 7},', '}', 'p.itemsCount = 1',
+      'p.addons = {', ...many((i) => `    ["Part ${i}"] = {id = ${i}, rarity = 1, itemsCategory = 7},`), '    [\'"Seeing" - Mud\'] = {rarity = 2, killer = 1},',
+      '    ["Rope (Trap)"] = {rarity = 3, killer = 1, displayName = "Rope", multiName = true},', '    ["Old Bag"] = {rarity = 4, killer = 1, decom = true},', '}', 'p.addonsCount = 1']),
+  ] } };
+  const { characters, items, addOns } = gearInTable(answer_);
+  assert.deepEqual([characters.length, items.length, addOns.length], [13, 12, 14]);
+  assert.deepEqual(characters[12], { name: 'The Trapper', role: 'killer', id: 1, icon: null });
+  assert.deepEqual(items[0], { name: 'Item 0', type: 7, icon: 'https://deadbydaylight.wiki.gg/images/IconItems_zero.png' });
+  assert.deepEqual(addOns.slice(12), [{ name: '"Seeing" - Mud', role: 'killer', of: 1, icon: 'https://deadbydaylight.wiki.gg/images/IconAddon_mud.png' }, { name: 'Rope', role: 'killer', of: 1, icon: null }]);
+  assert.throws(() => gearInTable({}), /format/);
+  const [meg, other] = withPortraits([{ name: 'Meg Thomas', role: 'survivor', id: 2, icon: 'w.png' }, { name: 'New One', role: 'survivor', id: 3, icon: 'n.png' }], [{ name: 'MEG THOMAS', role: 'survivor', image: 's.png', played: true }]);
+  assert.deepEqual(meg, { name: 'MEG THOMAS', role: 'survivor', id: 2, image: 's.png', spare: 'w.png', played: true });
+  assert.deepEqual([other.image, other.played], ['n.png', false]);
 });

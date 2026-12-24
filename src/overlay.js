@@ -6,9 +6,13 @@ const path = require('node:path');
 const { BrowserWindow, screen } = require('electron');
 
 const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
-const SIZE = { width: 270, height: 215 };
+// What it can show, in this order. The balance and BP per hour are off until you turn them on.
+const LINES = ['today', 'session', 'perHour', 'goals', 'balance', 'last'];
+const DEFAULT_LINES = ['today', 'session', 'goals', 'last'];
+const SIZE = { width: 270, height: 360 };
 const MARGIN = 20;
 const PREVIEW = 6000; // how long it shows after you change it in Settings
+const MESSAGE = 4000; // how long a message shows
 const REFRESH = 60 * 1000; // so a new day starts at zero
 
 /** Where the window goes on a screen with these bounds. */
@@ -26,6 +30,7 @@ function createOverlay({ isOn, corner, data }) {
   let playing = false;
   let preview = null; // a timer while it shows without the game
   let refresh = null;
+  let message = null; // { text, timer }
 
   function hide() {
     clearInterval(refresh);
@@ -36,7 +41,7 @@ function createOverlay({ isOn, corner, data }) {
 
   function draw() {
     if (!ready || win.isDestroyed()) return;
-    win.webContents.executeJavaScript(`draw(${JSON.stringify({ ...data(), corner: corner() })})`).catch(() => {}); // it was just closed
+    win.webContents.executeJavaScript(`draw(${JSON.stringify({ ...data(), corner: corner(), message: message?.text || null, only: !(isOn() && (playing || preview)) })})`).catch(() => {}); // it was just closed
   }
 
   function show() {
@@ -64,7 +69,7 @@ function createOverlay({ isOn, corner, data }) {
     refresh = setInterval(draw, REFRESH);
   }
 
-  const apply = () => (isOn() && (playing || preview) ? show() : hide());
+  const apply = () => ((isOn() && (playing || preview)) || message ? show() : hide());
 
   return {
     /** The game's window appeared or went. */
@@ -78,9 +83,15 @@ function createOverlay({ isOn, corner, data }) {
       preview = setTimeout(() => { preview = null; apply(); }, PREVIEW);
       apply();
     },
+    /** Shows a line for a moment, also when the window is turned off. */
+    say(text) {
+      clearTimeout(message?.timer);
+      message = { text, timer: setTimeout(() => { message = null; apply(); }, MESSAGE) };
+      apply();
+    },
     /** There may be new numbers. */
     update: draw,
   };
 }
 
-module.exports = { CORNERS, SIZE, place, createOverlay };
+module.exports = { CORNERS, LINES, DEFAULT_LINES, SIZE, place, createOverlay };

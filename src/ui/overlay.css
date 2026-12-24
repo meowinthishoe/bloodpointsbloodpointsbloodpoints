@@ -13,6 +13,8 @@ body.top-left, body.top-right { align-items: flex-start; }
 .line span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .line span:last-child { white-space: nowrap; }
 #today { display: block; font: 700 34px/1.1 "Barlow Condensed", "Arial Narrow", sans-serif; }
+#message { font-weight: 600; }
+#message:not([hidden]) ~ :is(#day, #rows:not(:empty)) { margin-top: 6px; }
 .goal { margin-top: 5px; font-size: 13px; }
 .bar { height: 5px; margin-top: 2px; overflow: hidden; background: #35424c; border-radius: 3px; }
 .bar i { display: block; height: 100%; background: #b9c6ce; }

@@ -26,13 +26,30 @@ function goal(g) {
 }
 
 /** Called by overlay.js in the main process each time something changed. */
-function draw({ today, goals, last, corner }) {
+function draw({ lines, today, session, balance, goals, last, note, corner, message, only }) {
   document.body.className = corner;
+  const shows = (line) => !only && lines.includes(line);
+  $('message').hidden = !message;
+  $('message').textContent = message || '';
+  $('day').hidden = !shows('today');
+  const row = (name, value) => {
+    const node = document.createElement('div');
+    node.className = 'line';
+    node.append(...[name, value].map((t) => { const span = document.createElement('span'); span.textContent = t; return span; }));
+    return node;
+  };
+  $('rows').replaceChildren(...[
+    shows('session') && row('This session', session ? `${games(session.matches)}, ${full(session.total)}` : 'No games yet'),
+    shows('perHour') && row('BP per hour', session ? full(session.perHour) : '–'),
+    shows('balance') && balance !== null && row('Balance', full(balance)),
+    !only && note && row('Note on', note),
+  ].filter(Boolean));
   $('today').textContent = today.matches ? full(today.total) : '0';
   $('games').textContent = games(today.matches);
-  $('goals').replaceChildren(...goals.map(goal));
+  $('goals').replaceChildren(...(shows('goals') ? goals.map(goal) : []));
   $('who').textContent = !last ? '' : last.name || { survivor: 'Survivor', killer: 'Killer' }[last.role] || 'Last game';
   $('last').textContent = last ? full(last.bloodpoints) : '';
   $('last').parentElement.className = `line last ${last?.role || ''}`;
-  $('last').parentElement.hidden = !last;
+  $('last').parentElement.hidden = !last || !shows('last');
+  $('box').hidden = [...$('box').children].every((node) => node.hidden || !node.childNodes.length);
 }

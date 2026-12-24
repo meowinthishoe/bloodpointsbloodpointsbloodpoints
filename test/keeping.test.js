@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createBackups, latestBackup, outdated, saveBackup } = require('../src/backup');
 const { addBalance, mergeBalances } = require('../src/balance');
-const { addScreenGame, brief, fromResponse, merge, restore, setNote } = require('../src/matches');
+const { addScreenGame, brief, fromResponse, merge, noteLatest, restore, setNote } = require('../src/matches');
 const { parseImport } = require('../src/import');
 const { toBackup } = require('../src/export');
 const { createPayout } = require('../src/payout');
@@ -156,3 +156,21 @@ test('balances have their own file, and damage to it is set aside', inFolder((di
   assert.deepEqual(createStore(file, BALANCES).get().balances, []);
   assert.ok(fs.readdirSync(dir).some((f) => f.includes('unreadable')));
 }));
+
+test('the hotkey\'s note goes on the session that is going on, and on games it did not see before', () => {
+  const MIN = 60000;
+  const read = (list, minute) => addScreenGame(list, { time: minute * MIN, score: 20000 + minute, killer: false, paid: null });
+  const notes = (list) => list.map((m) => m.note || '');
+  let list = read(read(read([], 1), 200), 220);
+  list = setNote(list, `s${220 * MIN}`, 'With Friends, cake');
+  let next = noteLatest(list, 'with friends', 230 * MIN);
+  assert.deepEqual(notes(next), ['With Friends, cake', 'with friends', '']);
+  // One that was taken off by hand stays off, and a new game gets it.
+  const known = new Set(next.map((m) => m.id));
+  next = noteLatest(read(setNote(next, `s${200 * MIN}`, ''), 240), 'with friends', 230 * MIN, known);
+  assert.deepEqual(notes(next), ['with friends', 'With Friends, cake', '', '']);
+  // Pressed before the first game of a new session: the old one is left alone.
+  assert.equal(noteLatest(list, 'x', 400 * MIN), list);
+  assert.deepEqual(notes(noteLatest(read(list, 420), 'x', 400 * MIN)), ['x', 'With Friends, cake', '', '']);
+  assert.equal(noteLatest([], 'x', 0).length, 0);
+});

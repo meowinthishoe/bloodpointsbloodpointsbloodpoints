@@ -93,14 +93,21 @@
     return hours === null ? null : Math.round(matches[index].bloodpoints / hours);
   }
 
+  /** The game before `matches[index]`, or null when the time between the two isn't known. */
+  function before(matches, index, gaps) {
+    const m = matches[index];
+    const prev = matches[index + 1];
+    if (!prev || m.custom) return null;
+    if (m.me.seconds === null || prev.me.seconds === null) return null;
+    if (m.approx || prev.approx) return null; // Start times only known to the minute.
+    return gaps.some((g) => g.from < m.time && g.to > prev.time) ? null : prev;
+  }
+
   /** The hours `perHour` divides by, or null. */
   function hoursFor(matches, index, gaps = []) {
     const m = matches[index];
-    const prev = matches[index + 1];
-    if (!prev || m.custom || !Number.isFinite(m.bloodpoints)) return null;
-    if (m.me.seconds === null || prev.me.seconds === null) return null;
-    if (m.approx || prev.approx) return null; // Start times only known to the minute.
-    if (gaps.some((g) => g.from < m.time && g.to > prev.time)) return null;
+    const prev = before(matches, index, gaps);
+    if (!prev || !Number.isFinite(m.bloodpoints)) return null;
     const hours = (m.time - prev.time + (m.me.seconds - prev.me.seconds) * 1000) / 3600000;
     return hours > 0 && hours < 1 ? hours : null;
   }
@@ -113,6 +120,21 @@
       if (h !== null) hours.set(m.id, h);
     });
     return hours;
+  }
+
+  /**
+   * How long you waited for each game, by id: the milliseconds from the end of
+   * the one before it to its start, so the scoreboard, menus, queue and lobby.
+   * An hour or more is a break, not waiting.
+   */
+  function allWaits(matches, gaps) {
+    const waits = new Map();
+    matches.forEach((m, i) => {
+      const prev = before(matches, i, gaps);
+      const wait = prev && m.time - endOf(prev);
+      if (prev && wait >= 0 && wait < BREAK) waits.set(m.id, wait);
+    });
+    return waits;
   }
 
   const average = (list, value) => (list.length ? list.reduce((sum, x) => sum + value(x), 0) / list.length : null);
@@ -170,6 +192,22 @@
     return cells.map((row, d) => row.map((list, b) => ({ weekday: d, block: b, ...summarise(list), ...rate(list, hours) })));
   }
 
+  /**
+   * The usual wait for these games, and which part of the time between them was
+   * waiting. The middle one of all waits, so a snack break doesn't count for much.
+   */
+  function waiting(list, waits) {
+    const known = list.filter((m) => waits.has(m.id));
+    const sorted = known.map((m) => waits.get(m.id)).sort((a, b) => a - b);
+    const half = sorted.length / 2;
+    const waited = sorted.reduce((a, b) => a + b, 0);
+    const played = known.reduce((sum, m) => sum + m.me.seconds * 1000, 0);
+    return {
+      usual: sorted.length ? (sorted[Math.ceil(half) - 1] + sorted[Math.floor(half)]) / 2 : null,
+      share: waited + played ? waited / (waited + played) : null, of: sorted.length,
+    };
+  }
+
   /** Bloodpoints per hour over the games in `hours`, and how many those are. */
   function rate(list, hours) {
     const timed = list.filter((m) => hours.has(m.id));
@@ -179,9 +217,9 @@
 
   /**
    * Totals for each of the things in GROUPS. `hours` comes from allHours;
-   * bloodpoints per hour use only the games that are in it.
+   * bloodpoints per hour use only the games that are in it. `waits` is from allWaits.
    */
-  function insights(matches, by, hours) {
+  function insights(matches, by, hours, waits = new Map()) {
     const groups = new Map();
     for (const m of matches) {
       if (m.custom) continue;
@@ -199,7 +237,7 @@
         name, item,
         role: by === 'faced' ? 'killer' : roles.size === 1 ? [...roles][0] : null,
         ...summarise(list), ...results(list),
-        ...rate(list, hours),
+        ...rate(list, hours), wait: waiting(list, waits),
       };
     });
   }
@@ -226,6 +264,74 @@
     const [newest, first] = [list[0], list[list.length - 1]];
     const known = first.source !== 'screen' && (newest.source === 'screen' || newest.me.seconds !== null);
     return { list, end: endOf(newest), ms: known ? endOf(newest) - first.time : null, best: bests(list).game, ...summarise(list) };
+  }
+
+  /**
+   * The session that is going on, or null after a break. `perHour` runs from the
+   * end of its first game, because a game off the screen doesn't say when it began.
+   */
+  function sessionNow(matches, now) {
+    const session = lastSession(matches);
+    if (!session || now - session.end >= BREAK) return null;
+    const first = session.list[session.list.length - 1];
+    const rest = session.list.slice(0, -1);
+    const known = first.source === 'screen' || first.me.seconds !== null;
+    const sum = summarise(rest);
+    const ms = session.end - endOf(first);
+    return { ...session, perHour: known && !sum.unknown && sum.total && ms > 0 ? Math.round(sum.total / (ms / 3600000)) : null };
+  }
+
+  /* ---------- on this day ---------- */
+  /** Days you played exactly 1, 3 or 6 months ago or a number of years, latest first: { months, start, best, list, … }. */
+  function onThisDay(matches, now) {
+    if (!matches.length) return [];
+    const first = matches[matches.length - 1].time;
+    const today = new Date(now);
+    const [y, m, d] = [today.getFullYear(), today.getMonth(), today.getDate()];
+    const found = [];
+    const look = (months) => {
+      const day = new Date(y, m - months, d);
+      if (day.getDate() !== d) return; // There is no February 30.
+      const inside = inPeriod(day, 'day');
+      const list = matches.filter((g) => !g.custom && inside(g.time));
+      if (list.length) found.push({ months, start: day.getTime(), list, best: bests(list).game, ...summarise(list) });
+    };
+    [1, 3, 6].forEach(look);
+    for (let year = 1; new Date(y - year, m, d + 1).getTime() > first; year += 1) look(year * 12);
+    return found;
+  }
+
+  /* ---------- spending ---------- */
+  const TOP_LEVEL = 50;
+  const TOP_PRESTIGE = 100;
+  const PRESTIGE_FEE = 20000;
+  /** What one prestige costs, from level 1 through the bloodweb of level 50. Bloodwebs are random; players report 1.2 to 1.5 million. */
+  const PRESTIGE_COST = 1350000;
+
+  /** The bloodwebs from level `from` up to but not including `to`, when all fifty cost `whole`. They grow: the last costs about 3.5 times the first. */
+  function websCost(from, to, whole) {
+    const cost = (level) => 12 + (30 * (level - 1)) / (TOP_LEVEL - 1);
+    let [part, all] = [0, 0];
+    for (let level = 1; level <= TOP_LEVEL; level += 1) {
+      all += cost(level);
+      if (level >= from && level < to) part += cost(level);
+    }
+    return (whole * part) / all;
+  }
+
+  /**
+   * About what it costs to take a character from { prestige, level } to another.
+   * Null when that isn't further, or isn't possible.
+   */
+  function planCost(from, to, whole = PRESTIGE_COST) {
+    const fits = ({ prestige, level }) => Number.isInteger(prestige) && Number.isInteger(level) && prestige >= 0 && prestige <= TOP_PRESTIGE && level >= 1 && level <= TOP_LEVEL;
+    if (!fits(from) || !fits(to) || !(whole > 0)) return null;
+    const up = to.prestige - from.prestige;
+    if (up < 0 || (up === 0 && to.level <= from.level)) return null;
+    if (!up) return Math.round(websCost(from.level, to.level, whole));
+    // At prestige 100 there are no lower levels to go through.
+    const last = to.prestige === TOP_PRESTIGE ? 0 : websCost(1, to.level, whole);
+    return Math.round(websCost(from.level, TOP_LEVEL + 1, whole) + (up - 1) * whole + up * PRESTIGE_FEE + last);
   }
 
   /* ---------- comparing ---------- */
@@ -258,6 +364,30 @@
       escaped: average(known, (m) => m.lobby.escaped), escapedOf: known.length,
     };
   }
+
+  /* ---------- challenges ---------- */
+  const scoreIn = (m, name) => m.me.scores?.find((s) => s.name === name)?.value ?? null;
+  const board = (m) => {
+    const values = (m.me.scores || []).map((s) => s.value);
+    return values.length && !values.includes(null) ? values.reduce((a, b) => a + b, 0) : null;
+  };
+  /** Things to try with a random build. `done` tells from a saved game whether it worked, which needs the details from the stats site. */
+  const CHALLENGES = [
+    { id: 'escape', role: 'survivor', text: 'Escape', done: (m) => m.me.outcome === 'escaped' },
+    { id: 'team', role: 'survivor', text: 'Get all four survivors out', done: (m) => m.me.outcome === 'escaped' && m.lobby?.escaped === 3 },
+    { id: 'top', role: 'survivor', text: 'Have the best score of the four survivors', done: (m) => m.lobby?.place === 1 },
+    { id: 'boldness', role: 'survivor', text: 'Get 6,000 in Boldness', done: (m) => scoreIn(m, 'Boldness') >= 6000 },
+    { id: 'altruism', role: 'survivor', text: 'Get 8,000 in Altruism', done: (m) => scoreIn(m, 'Altruism') >= 8000 },
+    { id: 'objectives', role: 'survivor', text: 'Get 10,000 in Objectives', done: (m) => scoreIn(m, 'Objectives') >= 10000 },
+    { id: 'board', role: 'survivor', text: 'Escape with 25,000 on the scoreboard', done: (m) => m.me.outcome === 'escaped' && board(m) >= 25000 },
+    { id: 'four', role: 'killer', text: 'Kill all four', done: (m) => m.kills === 4 },
+    { id: 'three', role: 'killer', text: 'Kill at least three', done: (m) => m.kills >= 3 },
+    { id: 'fast', role: 'killer', text: 'Kill all four within 12 minutes', done: (m) => m.kills === 4 && m.me.seconds !== null && m.me.seconds <= 720 },
+    { id: 'brutality', role: 'killer', text: 'Get 10,000 in Brutality', done: (m) => scoreIn(m, 'Brutality') >= 10000 },
+    { id: 'deviousness', role: 'killer', text: 'Get 9,000 in Deviousness', done: (m) => scoreIn(m, 'Deviousness') >= 9000 },
+    { id: 'hunter', role: 'killer', text: 'Get 10,000 in Hunter', done: (m) => scoreIn(m, 'Hunter') >= 10000 },
+    { id: 'total', role: 'killer', text: 'Get 32,000 on the scoreboard', done: (m) => board(m) >= 32000 },
+  ];
 
   /* ---------- milestones ---------- */
   /** The last of 100, 250, 500, 1000, 2500 and so on (from `first`) that `value` reached, or 0, and the next one. */
@@ -497,7 +627,7 @@
   }
 
   return {
-    NO_OFFERING, periodStart, periodKey, inPeriod, summarise, split, groupBy, timeline, fullTimeline, bests, byCharacter, perHour,
-    allHours, results, insights, isIn, week, buildKey, splitNote, sessionAt, lastSession, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, streaks, search, balanceDays, recap,
+    NO_OFFERING, BREAK, periodStart, periodKey, inPeriod, summarise, split, groupBy, timeline, fullTimeline, bests, byCharacter, perHour,
+    allHours, allWaits, waiting, results, insights, isIn, week, buildKey, splitNote, CHALLENGES, sessionAt, lastSession, sessionNow, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, streaks, search, balanceDays, recap,
   };
 });

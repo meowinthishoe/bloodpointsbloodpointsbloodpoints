@@ -51,23 +51,29 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 
 - **Insights** compares characters, maps, offerings, perks, whole builds, items and killer powers, add-ons, your notes, the killers you faced, the perks used against you, and the time you play. BP per hour divides all bloodpoints by all the time they took, using only games where that time is known. Rows with fewer than 5 games are listed apart, because one lucky game says little.
 - Escapes and kills use the result the stats site gives for each player. A result the app doesn't recognise is left out, and the Insights tab names it. Kills need the usual four survivors, and someone who disconnected doesn't count as a kill.
+- Pick a **character** in Insights to compare only the games you played with it.
+- **Time** in Insights also shows the usual time between games: the scoreboard, menus, queue and lobby together, from the end of one game to the start of the next. Breaks of an hour or more are left out.
 - **Goals** can have a last day. The app then shows how much you need per day, and compares what you have with earning evenly from the day you set the goal. How many games are left goes by what your last 5 games paid on average.
 - The **All** tab shows your streaks. A game without a known result neither adds to a streak nor ends it.
 - **Milestones** in the All tab are at 100, 250, 500, 1,000, 2,500 games and so on, in total and per character, and at 1, 2.5, 5, 10 million bloodpoints and so on. They use the numbers of the stats site where those go back further than the saved games.
 - **Compare** sets two periods side by side. For this week and this month, the one before it stops at the same day and time.
-- **Random build** picks from every perk in the game. Press **I'll play this** to see how the games go in which you used those four perks.
-- **Goals**, **Compare**, **Random build** and **Recap picture** are at the bottom of the window. The picture is made on your computer and only goes where you paste or save it.
+- **On this day** in the All tab has the games of the same day 1, 3 and 6 months ago, and in earlier years.
+- **Spending plan** estimates what it costs to level a character. Bloodwebs are random, so it goes by about 1,350,000 bloodpoints per prestige, which you can change, plus 20,000 for the prestige itself.
+- **Random build** picks four perks, a character, an item, add-ons and a challenge. Good builds take perks from the S and A tiers of the [dbdbuilds.com tier list](https://www.dbdbuilds.com/tiers), OK ones from B, and ass ones from C and D. Complete random picks from every perk in the game. Only the perks go by tier. Press **I'll play this** to see how the games go in which you used those four perks.
+- **Goals**, **Compare**, **Spending plan**, **Random build** and **Recap picture** are at the bottom of the window. The picture is made on your computer and only goes where you paste or save it.
 - Open a game to give it a **note**. The search box in the Game tab finds notes too. Separate several with commas to compare each of them in Insights. The button beside it puts the note on every game of that session.
 - **Balance** shows the bloodpoints the scoreboard reader sees in the game's menus. It misses what happens while the app is closed.
 - A session ends when you take a break of an hour. **Last session** at the top shows the latest one. You can turn on a message about it in **Settings**: it comes five minutes after you close the game, and needs scoreboard reading.
 
 ## What perks and add-ons do
 
-Point at a perk, item, killer power, add-on or offering to read what it does. The text comes from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/). The app asks for one name at a time, when you point at it, and keeps the answer for a week in `%APPDATA%\bloodpoint-tracker\wiki.json`. **Random build** gets its list of perks there too, and a perk without a picture on the stats site gets the one of the wiki. Long texts are shortened, and quotes are left out.
+Point at a perk, item, killer power, add-on or offering to read what it does. The text comes from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/). The app asks for one name at a time, when you point at it, and keeps the answer for a week in `%APPDATA%\bloodpoint-tracker\wiki.json`. **Random build** gets its lists of perks, characters, items and add-ons there too, and a perk without a picture on the stats site gets the one of the wiki. Long texts are shortened, and quotes are left out.
 
 ## On top of the game
 
-In **Settings** you can turn on a small window over a corner of the game, with today's bloodpoints, your goals and your last game. Clicks and keys go through it to the game. It shows while Dead by Daylight is open, also when you switch to another window. It needs scoreboard reading, and can't show over exclusive fullscreen.
+In **Settings** you can turn on a small window over a corner of the game, with today's bloodpoints, your session, your goals and your last game. You pick the lines; BP per hour this session and your balance are there too. Clicks and keys go through it to the game. It shows while Dead by Daylight is open, also when you switch to another window. It needs scoreboard reading, and can't show over exclusive fullscreen.
+
+The **note hotkey** in **Settings** is off by default. It puts a note, such as "with friends", on every game of the session you're playing, also those still to come. Press it again to take the note off. The app only has the key while the game is open.
 
 ## Importing without signing in to the app
 
@@ -94,6 +100,8 @@ You can also press **Export** at the bottom of the window to save a backup, and 
 ## Credits
 
 Descriptions of perks, items, powers, add-ons and offerings are by the contributors of the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/), under [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/), shortened by the app.
+
+Perk tiers are by [dbdbuilds.com](https://www.dbdbuilds.com/tiers). The app reads that page once a week when you use **Random build**.
 
 Match details follow [DBD Detailed Match History](https://greasyfork.org/en/scripts/562996-dbd-detailed-match-history) by Snoggles (MIT), which also runs inside the app's stats window. This is an unofficial fan project, not affiliated with Behaviour Interactive.
 

@@ -5,7 +5,7 @@ const { share } = require('./matches');
 // A list that is added here later must start as null: a file without one of
 // these lists counts as damaged.
 const GAMES = { version: 1, historyUrl: null, lastSync: null, siteList: null, gaps: [], matches: [], seenVersion: null, readScreen: true, toldAboutTray: false,
-  sessionSummary: false, capWarning: true, overlay: false, overlayCorner: 'top-left', tellMilestones: true, milestones: null, builds: null, autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null } }; // once: { amount, since, by }
+  sessionSummary: false, capWarning: true, overlay: false, overlayCorner: 'top-left', overlayLines: null, noteKeyOn: false, noteKey: 'F8', noteText: 'with friends', tellMilestones: true, milestones: null, builds: null, autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null } }; // once: { amount, since, by }
 // Apart from the games, because it changes every few seconds while you spend.
 const BALANCES = { version: 1, balances: [] };
 
@@ -16,7 +16,9 @@ const SITE_STATS = { version: 2, read: null, complete: true, stats: null, histor
 
 // Descriptions from the wiki, as wiki.js makes them, by "perk:Lithe" and the like.
 // `perks` is every perk in the game: { time, list: [{ name, role, former, icon }] }.
-const WIKI = { version: 1, texts: {}, perks: null };
+// `gear` is every character, item and add-on, as gearInTable makes it. Null before it was asked for, false when it couldn't be read.
+// `tiers` is the tier list of dbdbuilds.com, as tiers.js makes it: { time, list: [{ name, role, tier }] }.
+const WIKI = { version: 1, texts: {}, perks: null, gear: null, tiers: null };
 
 /** Keeps `empty`'s fields in a file. */
 function createStore(file, empty = GAMES) {
