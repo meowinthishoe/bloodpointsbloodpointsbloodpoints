@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.11.2
+- "Reading the scoreboard while you play" at the top of the window now only shows while Dead by Daylight is open. Before, it was there whenever scoreboard reading was turned on, even though the app only reads the game's window.
+
 ## 1.11.1
 - Every perk has a picture now, also one that nobody had in your saved games. Those come from the Dead by Daylight Wiki (wiki.gg).
 - Random build no longer offers three perks twice under two names, such as Friends 'til the End, which is identical to One-Track Mind.
