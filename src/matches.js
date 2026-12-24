@@ -33,9 +33,14 @@ function sharedText(t) {
   return names.get(t);
 }
 
+/** The stats site calls one perk "DecisiveStrike". */
+const spaced = (name) => (/^(?:\p{Lu}\p{Ll}+){2,}$/u.test(name || '') ? name.replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 ') : name);
+const spacedItem = (it) => (it && spaced(it.name) !== it.name ? { ...it, name: spaced(it.name) } : it);
+
 function sharePlayer(p) {
   for (const key of ['character', 'status', 'offering', 'power']) if (p[key]) p[key] = sharedItem(p[key]);
-  for (const key of ['perks', 'addOns']) p[key] = (p[key] || []).map(sharedItem);
+  p.perks = (p.perks || []).map((it) => sharedItem(spacedItem(it)));
+  p.addOns = (p.addOns || []).map(sharedItem);
   for (const s of p.scores || []) s.name = sharedText(s.name);
 }
 
@@ -68,7 +73,7 @@ function player(raw) {
     scores: role
       ? CATEGORIES[role].map((name) => ({ name, value: num(raw.postGameStat?.[prefix + name]) }))
       : [],
-    perks: (loadout.perks || []).map(item).filter(Boolean),
+    perks: (loadout.perks || []).map(item).filter(Boolean).map((it) => sharedItem(spacedItem(it))),
     offering: item(loadout.offering),
     power: item(loadout.power),
     addOns: (loadout.addOns || []).map(item).filter(Boolean),
@@ -350,4 +355,4 @@ function brief(m) {
   };
 }
 
-module.exports = { LONGEST_NOTE, fromResponse, merge, restore, addScreenGame, setNote, noteSession, noteLatest, share, brief };
+module.exports = { LONGEST_NOTE, fromResponse, merge, restore, addScreenGame, setNote, noteSession, noteLatest, share, spaced, brief };

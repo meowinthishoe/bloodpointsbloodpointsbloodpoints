@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.14.1
+- Self-Preservation shows what it does. The wiki refuses to answer the app about some names, which gave "The wiki can't be reached right now". For those, and when the wiki is down, you now get the text of dbd.tricky.lol. That goes for perks, items, add-ons and offerings.
+- Decisive Strike shows what it does, not just "Identical to Will to Live". Its name has a space again too.
+
 ## 1.14.0
 - New "This week in the game" on the main window: the four perks in the Shrine of Secrets and until when, and the events that are on. Point at a perk to read what it does. Turn it off with "Show shrine and events". It comes from dbd.tricky.lol, a fan site.
 

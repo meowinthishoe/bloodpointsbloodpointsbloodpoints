@@ -69,7 +69,7 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 
 ## What perks and add-ons do
 
-Point at a perk, item, killer power, add-on or offering to read what it does. The text comes from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/). The app asks for one name at a time, when you point at it, and keeps the answer for a week in `%APPDATA%\bloodpoint-tracker\wiki.json`. **Random build** gets its lists of perks, characters, items and add-ons there too, and a perk without a picture on the stats site gets the one of the wiki. Long texts are shortened, and quotes are left out.
+Point at a perk, item, killer power, add-on or offering to read what it does. The text comes from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/). The app asks for one name at a time, when you point at it, and keeps the answer for a week in `%APPDATA%\bloodpoint-tracker\wiki.json`. When the wiki can't be reached, refuses to answer or has no text, the one of [dbd.tricky.lol](https://dbd.tricky.lol/), a fan site, shows instead. **Random build** gets its lists of perks, characters, items and add-ons there too, and a perk without a picture on the stats site gets the one of the wiki. Long texts are shortened, and quotes are left out.
 
 ## On top of the game
 
@@ -105,7 +105,7 @@ Descriptions of perks, items, powers, add-ons and offerings are by the contribut
 
 Perk tiers are by [dbdbuilds.com](https://www.dbdbuilds.com/tiers). The app reads that page once a week when you use **Random build**.
 
-The Shrine of Secrets and events come from [dbd.tricky.lol](https://dbd.tricky.lol/).
+The Shrine of Secrets, events and spare descriptions come from [dbd.tricky.lol](https://dbd.tricky.lol/).
 
 Match details follow [DBD Detailed Match History](https://greasyfork.org/en/scripts/562996-dbd-detailed-match-history) by Snoggles (MIT), which also runs inside the app's stats window. This is an unofficial fan project, not affiliated with Behaviour Interactive.
 
