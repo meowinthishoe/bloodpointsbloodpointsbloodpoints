@@ -14,14 +14,16 @@ const isTime = (t) => Number.isFinite(t) && t > 0;
  * The site's answers as { shrine: { until, perks: [{ name, character }] }, events:
  * [{ name, from, until, times }] }. `times` is what bloodpoints are multiplied by, or
  * null. Events that are over, or that the site has no name for, are left out.
+ * `named` is every event with a name, also those from years ago: [{ name, from, until }].
  */
 function fromSite(shrine, events, now) {
   const perks = Array.isArray(shrine?.perks) ? shrine.perks.filter((p) => isText(p?.name)) : [];
   if (!perks.length || !isTime(shrine.end) || !Array.isArray(events)) throw new Error('dbd.tricky.lol answered in a format this version does not understand');
+  const known = events.filter((e) => isText(e?.name) && isTime(e.start) && isTime(e.end)).map((e) => ({ name: e.name.trim(), from: e.start * 1000, until: e.end * 1000, times: e.multiplier > 1 ? e.multiplier : null }));
   return {
     shrine: { until: shrine.end * 1000, perks: perks.map((p) => ({ name: p.name, character: isText(p.character) ? p.character : null })) },
-    events: events.filter((e) => isText(e?.name) && isTime(e.start) && isTime(e.end) && e.end * 1000 > now)
-      .map((e) => ({ name: e.name.trim(), from: e.start * 1000, until: e.end * 1000, times: e.multiplier > 1 ? e.multiplier : null })),
+    events: known.filter((e) => e.until > now),
+    named: known.map(({ times, ...e }) => e),
   };
 }
 
@@ -41,7 +43,10 @@ function withKnown(perks, known) {
   });
 }
 
-/** `cache` is a store with { week }. The answer is what onNow gives, or null when the site can't tell. */
+/**
+ * `cache` is a store with { week }. `now` gives what onNow does, or null when the site
+ * can't tell. `events` gives every event with a name, or null when it was never told.
+ */
 function createWeek({ fetch, cache, now = Date.now }) {
   let asking = null;
   async function get(address) {
@@ -53,15 +58,21 @@ function createWeek({ fetch, cache, now = Date.now }) {
     const week = { time: now(), ...fromSite(...await Promise.all([get('shrine?includeperkinfo=1'), get('events')]), now()) };
     cache.update({ week });
   }
-  return async () => {
+  async function refresh() {
     const old = cache.get().week;
-    if (!old || now() - old.time >= KEEP || old.shrine.until <= now()) {
+    if (!old?.named || now() - old.time >= KEEP || old.shrine.until <= now()) {
       asking ||= ask().finally(() => { asking = null; });
       try { await asking; } catch { /* An older answer beats none. */ }
     }
-    const { week } = cache.get();
-    const on = week && onNow(week, now());
-    return on && (on.shrine || on.events.length) ? on : null;
+    return cache.get().week;
+  }
+  return {
+    async now() {
+      const week = await refresh();
+      const on = week && onNow(week, now());
+      return on && (on.shrine || on.events.length) ? on : null;
+    },
+    events: async () => (await refresh())?.named || null,
   };
 }
 

@@ -68,6 +68,7 @@ const isPlayer = (p) => Boolean(p) && ['scores', 'perks', 'addOns'].every((k) =>
   && (p.seconds === null || isNumber(p.seconds));
 const isGame = (m) => Boolean(m) && typeof m.id === 'string' && isNumber(m.time) && Math.abs(m.time) < 8e15
   && isText(m.map) && isText(m.mapImage) && isText(m.note)
+  && (m.events === undefined || (Array.isArray(m.events) && m.events.every((name) => typeof name === 'string')))
   && (m.bloodpoints === null || isNumber(m.bloodpoints))
   && isPlayer(m.me) && Array.isArray(m.others) && m.others.every(isPlayer);
 

@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, shell, Tray } = require('electron');
-const { addScreenGame, brief, LONGEST_NOTE, fromResponse, merge, noteLatest, noteSession, removeGame, restore, setNote } = require('./matches');
+const { addScreenGame, brief, LONGEST_NOTE, forgetEvents, fromResponse, merge, noteEvents, noteLatest, noteSession, removeGame, restore, setNote } = require('./matches');
 const { CAP, addBalance, mergeBalances } = require('./balance');
 const { createBackups } = require('./backup');
 const { changesSince, readChangelog } = require('./changelog');
@@ -51,6 +51,7 @@ let toldSession = 0; // when the last session a message was shown for ended
 let updater;
 let screenReader;
 let overlay;
+let week; // what is on in the game
 let marker; // the key for a note on the session
 let marked = null; // while it is on: { text, since, known }, with the ids of the games it already went over
 let tray;
@@ -72,11 +73,11 @@ const isLinked = () => Boolean(store.get().historyUrl || store.get().lastSync);
 const backups = createBackups();
 /** What the window shows. The games and balances are left out when the window has them: there can be thousands. */
 const state = () => {
-  const { matches, gaps, lastSync, readScreen, goals, capWarning, builds, challenges } = store.get();
+  const { matches, gaps, lastSync, readScreen, goals, capWarning, builds, ownBuilds, challenges } = store.get();
   const { behind } = backups.state();
   const { stats, history } = siteStats.get();
   const result = {
-    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, gameOpen, goals, builds: builds || [], challenges: challenges || [], cap: CAP, capWarning, statsProblem, readingStats, siteOpen: siteIsOpen(),
+    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, gameOpen, goals, builds: builds || [], ownBuilds: ownBuilds || [], challenges: challenges || [], cap: CAP, capWarning, statsProblem, readingStats, siteOpen: siteIsOpen(),
     behind: behind && { count: behind.count, time: behind.time },
   };
   if (matches !== sent.matches) result.matches = matches.map(brief);
@@ -132,6 +133,7 @@ function receive(response, pageUrl, error) {
     markNew();
     checkMilestones();
     setSync({ status: 'ok', added: result.added });
+    markEvents();
     return true;
   } catch (e) {
     setSync({ status: 'error', message: e.message });
@@ -192,6 +194,7 @@ function importText(text) {
     checkMilestones(true);
     if (incoming.balances?.length) balances.update({ balances: mergeBalances(balances.get().balances, incoming.balances) });
     setSync({ status: 'imported', added });
+    markEvents();
     backUp(); // Also notices that a backup's games are back.
     return { ok: true };
   } catch (e) {
@@ -301,6 +304,27 @@ function markNew() {
   for (const m of next) marked.known.add(m.id);
 }
 
+// It goes with the shrine and events until you choose: whoever turned those off doesn't want the site asked.
+const notesEvents = () => store.get().noteEvents ?? store.get().showWeek;
+/** Notes the events that games were played in, such as "BLOODHUNT!". */
+async function markEvents() {
+  if (!notesEvents()) return;
+  const events = await week.events();
+  if (!events || !notesEvents()) return;
+  const { matches } = store.get();
+  const next = noteEvents(matches, events);
+  if (next === matches) return;
+  store.update({ matches: next });
+  sendState();
+}
+
+/** Turned on, it also goes over the games you already have. Turned off, its notes are taken off. */
+function setNoteEvents(on) {
+  store.update({ noteEvents: on, ...(on ? {} : { matches: forgetEvents(store.get().matches) }) });
+  sendState();
+  markEvents();
+}
+
 const MOST_BUILDS = 30;
 const QUALITIES = ['good', 'ok', 'ass', 'any'];
 /** Remembers a random build you're going to play, so the app can show how it went. */
@@ -322,13 +346,38 @@ function forgetBuild(time) {
   sendState();
 }
 
+const MOST_OWN = 100;
+/** Saves a build of your own, or changes the one with that `id`. Returns what is wrong with it, or null. */
+function saveBuild({ id, name, role, perks }) {
+  const old = store.get().ownBuilds || [];
+  const text = typeof name === 'string' ? name.trim().slice(0, 60) : '';
+  const list = Array.isArray(perks) ? perks.filter((p) => typeof p?.name === 'string' && p.name && p.name.length < 100) : [];
+  const key = Stats.buildKey(list.map((p) => p.name));
+  if (!text) return 'Give the build a name.';
+  if (!list.length || list.length > 4 || !['survivor', 'killer'].includes(role)) return 'Pick one to four perks.';
+  if (new Set(list.map((p) => Stats.buildKey([p.name]))).size < list.length) return 'The same perk is in it twice.';
+  const same = old.find((b) => b.id !== id && b.role === role && Stats.buildKey(b.perks.map((p) => p.name)) === key);
+  if (same) return `You already have this build, as "${same.name}".`;
+  const isNew = !old.some((b) => b.id === id);
+  if (isNew && old.length >= MOST_OWN) return `You can have ${MOST_OWN} builds. Remove one first.`;
+  const build = { id: isNew ? Date.now() : id, name: text, role, perks: list.map((p) => ({ name: p.name, image: typeof p.image === 'string' ? p.image : null })) };
+  store.update({ ownBuilds: isNew ? [build, ...old] : old.map((b) => (b.id === id ? build : b)) });
+  sendState();
+  return null;
+}
+
+function removeBuild(id) {
+  store.update({ ownBuilds: (store.get().ownBuilds || []).filter((b) => b.id !== id) });
+  sendState();
+}
+
 const MOST_CHALLENGES = 100;
-/** Takes on a challenge. There is one at a time for each role. The details `brief` adds tell whether the last one is done. */
-function takeChallenge(id) {
+/** Takes on a challenge: the id of one in the list, or what your own is about. There is one at a time for each role. The details `brief` adds tell whether the last one is done. */
+function takeChallenge(wanted) {
   const taken = store.get().challenges || [];
-  const challenge = Stats.CHALLENGES.find((c) => c.id === id);
+  const challenge = typeof wanted === 'string' ? Stats.CHALLENGES.find((c) => c.id === wanted) : Stats.ownChallenge(wanted);
   if (!challenge || Stats.challengeProgress(store.get().matches.map(brief), taken).some((t) => !t.by && t.challenge.role === challenge.role)) return;
-  store.update({ challenges: [{ id, time: Date.now() }, ...taken].slice(0, MOST_CHALLENGES) });
+  store.update({ challenges: [{ id: challenge.id, time: Date.now(), ...(challenge.own ? { own: challenge.own } : {}) }, ...taken].slice(0, MOST_CHALLENGES) });
   sendState();
 }
 
@@ -425,6 +474,7 @@ function addGame({ time, score, killer, bloodpoints }) {
   const matches = addScreenGame(saved, { time, score, killer, paid: bloodpoints === score ? null : bloodpoints });
   store.update({ matches });
   setSync({ status: 'imported', added: Math.max(0, matches.length - saved.length) });
+  markEvents();
   return { ok: true };
 }
 
@@ -632,7 +682,8 @@ const SETTINGS = {
   sessionSummary: stored('sessionSummary'),
   capWarning: { ...stored('capWarning'), set: (on) => { store.update({ capWarning: on }); sendState(); } },
   tellMilestones: stored('tellMilestones'),
-  showWeek: stored('showWeek'),
+  showWeek: { ...stored('showWeek'), set: (on) => { store.update({ showWeek: on }); if (on) markEvents(); } },
+  noteEvents: { get: () => notesEvents(), set: setNoteEvents },
   overlay: {
     label: 'Show a small window on top of the game',
     get: () => store.get().overlay,
@@ -802,6 +853,7 @@ if (!app.requestSingleInstanceLock()) {
         markNew();
         checkMilestones();
         sendState();
+        markEvents();
       },
       onBalance,
       onStopped,
@@ -819,6 +871,7 @@ if (!app.requestSingleInstanceLock()) {
     const spare = createSpareTexts({ ...online, cache: createStore(path.join(app.getPath('userData'), 'spare-texts.json'), SPARE_TEXTS) });
     const wiki = createWiki({ ...online, spare });
     const tierList = createTiers(online);
+    week = createWeek(online);
     updater = createUpdater(onUpdate);
     ipcMain.handle('state', () => { sent = {}; return state(); });
     ipcMain.handle('match', (_e, id) => store.get().matches.find((m) => m.id === id) || null);
@@ -826,10 +879,9 @@ if (!app.requestSingleInstanceLock()) {
     const allPerks = async () => withPictures(await wiki.perks(), knownPerks());
     ipcMain.handle('perks', allPerks);
     ipcMain.handle('tiers', async () => { const list = await tierList(); return list && byPerk(list, await allPerks()); });
-    const week = createWeek(online);
     ipcMain.handle('this-week', async () => {
       if (!store.get().showWeek) return { on: false };
-      const found = await week();
+      const found = await week.now();
       if (!found) return { on: true, failed: true };
       (async () => { for (const p of found.shrine?.perks || []) await wiki.describe('perk', p.name); })(); // So the texts are there when you point at them.
       return { on: true, events: found.events, shrine: found.shrine && { ...found.shrine, perks: withKnown(found.shrine.perks, await allPerks()) } };
@@ -837,7 +889,9 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('gear', () => allGear(wiki));
     ipcMain.handle('use-build', (_e, build) => useBuild(build));
     ipcMain.handle('forget-build', (_e, time) => forgetBuild(time));
-    ipcMain.handle('take-challenge', (_e, id) => takeChallenge(id));
+    ipcMain.handle('save-build', (_e, build) => saveBuild(build));
+    ipcMain.handle('remove-build', (_e, id) => removeBuild(id));
+    ipcMain.handle('take-challenge', (_e, wanted) => takeChallenge(wanted));
     ipcMain.handle('drop-challenge', (_e, time) => dropChallenge(time));
     ipcMain.handle('note-session', (_e, id, text, remove) => noteWholeSession(id, text, remove));
     ipcMain.handle('set-note', (_e, id, text) => noteGame(id, text));
@@ -870,8 +924,10 @@ if (!app.requestSingleInstanceLock()) {
     createTray();
     checkMilestones();
     if (!process.argv.includes('--hidden')) createMain();
+    markEvents();
     const hourly = async () => {
       await autoSync();
+      markEvents();
       backUp();
     };
     backUp().then(hourly); // First as it is, to notice lost games.

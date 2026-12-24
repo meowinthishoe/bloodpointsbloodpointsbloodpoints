@@ -16,7 +16,7 @@ const saved = (key, allowed) => (allowed.includes(localStorage[key]) ? localStor
 let state = null;
 let view = saved('view', ['day', 'match', 'week', 'month', 'all', 'stats', 'insights', 'balance']);
 let metric = saved('metric', ['bloodpoints', 'games', 'escapes', 'kills']); // what the day, week and month charts show
-let group = saved('group', ['character', 'map', 'offering', 'perk', 'build', 'power', 'addOn', 'note', 'faced', 'against', 'time']); // what the Insights tab compares
+let group = saved('group', ['character', 'map', 'offering', 'perk', 'pair', 'build', 'power', 'addOn', 'note', 'faced', 'against', 'time']); // what the Insights tab compares
 let sort = { by: 'perHour', down: true }; // in the Insights tab
 let side = saved('side', ['survivor', 'killer']); // whose numbers the Stats tab shows
 let span = saved('span', ['all', 'month']); // and over how long
@@ -499,7 +499,7 @@ const COLUMNS = {
   perHour: ['BP per hour', (r) => r.perHour, full, (r) => `Known for ${games(r.timed)}`],
   wait: ['Between games', (r) => r.wait.usual, (v) => (v === null ? '–' : duration(v / 1000)), (r) => `Known for ${games(r.wait.of)}`],
 };
-const GROUP_NAMES = { character: 'Character', map: 'Map', offering: 'Offering', perk: 'Perk', build: 'Build', power: 'Item or power', addOn: 'Add-on', note: 'Note', faced: 'Killer', against: 'Perk', time: 'When' };
+const GROUP_NAMES = { character: 'Character', map: 'Map', offering: 'Offering', perk: 'Perk', pair: 'Perk pair', build: 'Build', power: 'Item or power', addOn: 'Add-on', note: 'Note', faced: 'Killer', against: 'Perk', time: 'When' };
 
 const KINDS = { offering: 'offering', perk: 'perk', against: 'perk', power: 'item', addOn: 'item add-on' }; // those the wiki describes
 
@@ -507,7 +507,7 @@ const KINDS = { offering: 'offering', perk: 'perk', against: 'perk', power: 'ite
 function rowPicture(r) {
   if (group === 'map') return el('span', { className: 'thumb' }, picture(r.item.image, 'medium'));
   if (group === 'note' || group === 'time') return null;
-  if (group === 'build') return el('span', { className: 'build' }, ...r.item.perks.map(icon('perk')));
+  if (group === 'build' || group === 'pair') return el('span', { className: 'build' }, ...r.item.perks.map(icon('perk')));
   const kind = KINDS[group];
   if (kind) return r.item.image ? icon(kind)(r.item) : el('span', { className: `icon ${kind}` });
   return portrait(r.item, r.role);
@@ -531,7 +531,7 @@ const hourName = (h) => date(new Date(2024, 0, 1, h), { hour: 'numeric', minute:
 const blockName = (n) => `${hourName(n * 3)} – ${hourName(n * 3 + 3)}`;
 /** What a row of the Insights tab is called. `by` is one of Stats' groups. */
 const rowName = (by, { name, item }) => (by === 'weekday' ? weekdayName(Number(name)) : by === 'block' ? blockName(Number(name))
-  : by === 'build' ? buildName(item.perks) : item.label || name);
+  : by === 'build' || by === 'pair' ? buildName(item.perks) : item.label || name);
 const buildName = (perks) => perks.map((p) => p.name).join(', ');
 
 /** The week as a grid: the lighter a square, the more bloodpoints per hour. */
@@ -600,15 +600,17 @@ function renderInsights() {
   const [, value] = COLUMNS[by];
   for (const s of sections) sortRows(s.rows, value, sort.down, (a, b) => b.matches - a.matches);
   const sorted = sections.flatMap((s) => s.rows);
-  const few = sorted.filter((r) => r.matches < FEW);
-  const enough = sorted.filter((r) => r.matches >= FEW);
+  // There can be thousands of pairs, and one from a few games says nothing.
+  const MOST = 100;
+  const few = group === 'pair' ? [] : sorted.filter((r) => r.matches < FEW);
+  const enough = sorted.filter((r) => r.matches >= FEW).slice(0, group === 'pair' ? MOST : undefined);
   const best = Math.max(1, ...enough.map((r) => value(r) || 0));
 
   const row = (r, by_ = group) => {
     const name_ = rowName(by_, r);
     const share = el('span', { className: 'share' }, el('i', { className: r.role || 'unknown' }));
     share.style.width = `${Math.min(1, (value(r) || 0) / best) * 100}%`;
-    const open_ = () => showGames((group === 'faced' || group === 'against' ? `Against ${name_}` : name_) + (who && who !== name_ ? `, as ${who}` : ''), (m) => !m.custom && test(m) && Stats.isIn(by_, r.name)(m));
+    const open_ = !who && (group === 'character' || group === 'faced') ? () => openProfile(r.name, group === 'faced', $('insight-days').value) : () => showGames((group === 'faced' || group === 'against' ? `Against ${name_}` : name_) + (who && who !== name_ ? `, as ${who}` : ''), (m) => !m.custom && test(m) && Stats.isIn(by_, r.name)(m));
     return el('tr', { className: `click insight ${r.matches < FEW ? 'few' : ''}`, onclick: open_ },
       el('td', {}, explained(el('div', { className: 'who' }, rowPicture(r), el('button', { className: 'link strong' }, name_)), KINDS[group] || '', KINDS[group] && r.name !== Stats.NO_OFFERING ? r.name : null)),
       ...shown.map(([name, [, read, write, title]]) => el('td', { className: `num ${name === by ? 'points' : ''}`, title: title ? title(r) : '' }, write(read(r)))),
@@ -624,11 +626,15 @@ function renderInsights() {
     ...(group === 'time' && rows.length ? inSections : [
       ...enough.map((r) => row(r)),
       ...(few.length ? [heading(`Fewer than ${FEW} games`), ...few.map((r) => row(r))] : [])]),
+    ...(group === 'pair' && rows.length && !enough.length ? [el('tr', {}, el('td', { colSpan: wide, className: 'dim' }, `No two perks were together in ${FEW} games yet.`))] : []),
     ...(rows.length ? [] : [el('tr', {}, el('td', { colSpan: wide, className: 'dim' }, 'No games with this known. Games synced from the stats site have all details; those from the scoreboard don\'t.'))])));
   $('pages').hidden = true;
 
   const unclear = [...new Set(list.filter((m) => m.me.role === 'survivor' && m.me.status?.name && !m.me.outcome).map(({ me }) => result(me)))];
   const about = {
+    character: 'Click a character to see everything about it.',
+    faced: 'Click a killer to see how you do against it, and with what.',
+    pair: `Two perks you had in the same game, whatever the other two were. Only pairs with ${FEW} games or more, and at most ${MOST}: sort by another column to see others.`,
     build: 'Games with four perks. The order doesn\'t matter.',
     note: 'Open a game to give it a note. Notes with a comma count as several, so "2x event, with friends" is in both rows.',
     against: 'As survivor these are the killer\'s perks, as killer those of all survivors. A perk that several survivors brought counts once per game.',
@@ -959,7 +965,7 @@ function renderAll() {
 
   $('characters').hidden = !characters.length;
   $('cast').replaceChildren(...characters.map((c) => el('button', {
-    className: `character ${c.role || ''}`, onclick: () => showGames(c.name, (m) => m.me.character?.name === c.name),
+    className: `character ${c.role || ''}`, title: `Everything about ${c.name}`, onclick: () => openProfile(c.name),
   },
   el('span', { className: 'figure' }, picture(c.character.image, 'medium')),
   el('span', { className: 'name' }, c.name),
@@ -1055,10 +1061,12 @@ function detail(m) {
   input.addEventListener('input', label);
   label();
   const note = el('p', { className: 'check' }, el('label', { htmlFor: id }, 'Note'), input, whole_);
+  const keep = m.me.role && m.me.perks.length && m.me.perks.every((p) => p.name) ? el('p', { className: 'check' }, ownBuild(m.me.role, m.me.perks)
+    ? `You played your build "${ownBuild(m.me.role, m.me.perks).name}".` : el('button', { className: 'link', onclick: () => openBuilds({ role: m.me.role, perks: m.me.perks }) }, 'Save these perks as your build')) : null;
   return el('div', { className: 'players' }, el('table', {},
     ...side('Survivors', all.filter((p) => p.role === 'survivor')),
     ...side('Killer', all.filter((p) => p.role === 'killer')),
-    ...side('Players', all.filter((p) => !p.role))), check, note, removal(m));
+    ...side('Players', all.filter((p) => !p.role))), check, note, keep, removal(m));
 }
 
 /** Removes a game that isn't from the stats site, on the second click. Null for the others, which would come back. */
@@ -1553,6 +1561,187 @@ $('compare-role').addEventListener('change', renderCompare);
 $('compare-dates').addEventListener('input', renderCompare);
 $('compare-close').addEventListener('click', () => $('compare-dialog').close());
 
+/* ---------- perk boxes ---------- */
+/** Four boxes to type perks in, with the names of `role` to pick from. */
+function perkBoxes(node, id, onchange) {
+  node.replaceChildren(...[0, 1, 2, 3].map((i) => {
+    const face = el('span', { className: 'icon perk' });
+    const input = el('input', { id: `${id}-${i}`, placeholder: `Perk ${i + 1}`, ariaLabel: `Perk ${i + 1}`, oninput: () => { draw(); onchange?.(); } });
+    const draw = async () => {
+      const found = await findPerk(input.value);
+      face.replaceChildren(...[found && perkPicture(found, 'small')].filter(Boolean));
+      explained(face, 'perk', found?.name);
+      if (!found) { delete face.dataset.name; delete face.dataset.kind; }
+    };
+    input.setAttribute('list', 'perk-names');
+    input.redraw = draw;
+    return el('div', {}, face, input);
+  }));
+  const inputs = [...node.querySelectorAll('input')];
+  return {
+    set: (names) => inputs.forEach((input, i) => { input.value = names[i] || ''; input.redraw(); }),
+    /** The perks that are filled in, or an `error` when one isn't a perk of that role. */
+    async read(role) {
+      const typed = inputs.map((input) => input.value.trim()).filter(Boolean);
+      const found = await Promise.all(typed.map((name) => findPerk(name)));
+      const all = await allPerks();
+      const wrong = all.length ? typed.find((name, i) => found[i]?.role !== role) : null;
+      return wrong ? { error: `"${wrong}" is not a ${role} perk.` } : { perks: typed.map((name, i) => ({ name: found[i]?.name || name, image: found[i]?.image || null })) };
+    },
+  };
+}
+const perkKey = (name) => Stats.buildKey([name]);
+async function findPerk(name) {
+  const key_ = perkKey(name);
+  return key_ ? (await allPerks()).find((p) => perkKey(p.name) === key_ || (p.former && perkKey(p.former) === key_)) || null : null;
+}
+async function offerPerks(role) {
+  $('perk-names').replaceChildren(...(await allPerks()).filter((p) => p.role === role).map((p) => p.name).sort((a, b) => a.localeCompare(b)).map((value) => el('option', { value })));
+}
+
+/* ---------- your builds ---------- */
+let editing = { id: null, role: saved('buildRole', ['survivor', 'killer']) }; // the build in the form. Without an id it is a new one
+const buildBoxes = perkBoxes($('build-perks'), 'build-perk');
+const ownBuild = (role, perks_) => state.ownBuilds.find((b) => b.role === role && Stats.buildKey(b.perks.map((p) => p.name)) === Stats.buildKey(perks_.map((p) => p.name || '')));
+
+/** How a list of games ended, for one role. */
+function outcomeOf(role, list) {
+  const { escapes, kills } = Stats.results(list);
+  return role === 'killer' ? (kills.of ? `${tenths(kills.average)} kills` : '–') : escapes.of ? `${percent(escapes.rate)} escaped` : '–';
+}
+
+function renderBuilds() {
+  for (const b of document.querySelectorAll('[data-build-role]')) b.setAttribute('aria-pressed', String(b.dataset.buildRole === editing.role));
+  const isNew = !state.ownBuilds.some((b) => b.id === editing.id);
+  $('build-heading').textContent = isNew ? 'New build' : 'Change this build';
+  $('build-cancel').hidden = isNew;
+  $('builds-table').hidden = !state.ownBuilds.length;
+  $('builds-table').replaceChildren(head(['Build'], ['Games', 'num'], ['Result', 'num'], ['BP per game', 'num'], ['']), el('tbody', {}, ...state.ownBuilds.map((b) => {
+    const has = Stats.hasBuild(b.perks.map((p) => p.name));
+    const test = (m) => !m.custom && m.me.role === b.role && has(m);
+    const list = state.matches.filter(test);
+    return el('tr', {},
+      el('td', {}, el('strong', {}, b.name), el('span', { className: 'build' }, ...b.perks.map(icon('perk'))), el('div', { className: 'dim' }, buildName(b.perks)),
+        el('div', {}, list.length ? el('button', { className: 'link', onclick: () => { $('builds-dialog').close(); showGames(b.name, test); } }, 'Show games') : el('span', { className: 'dim' }, 'Not played yet'))),
+      num(whole.format(list.length)), num(outcomeOf(b.role, list)), num(full(Stats.summarise(list).average)),
+      el('td', {}, el('div', { className: 'pair' }, el('button', { className: 'link', 'aria-label': `Change ${b.name}`, onclick: () => editBuild(b) }, 'Change'),
+        el('button', { className: 'link dim', 'aria-label': `Remove ${b.name}`, onclick: () => tracker.removeBuild(b.id) }, 'Remove'))));
+  })));
+}
+/** Puts a build in the form, or empties it. */
+function editBuild({ id = null, role = editing.role, name = '', perks: list = [] } = {}) {
+  editing = { id, role };
+  $('build-name').value = name;
+  $('build-error').textContent = '';
+  buildBoxes.set(list.map((p) => p.name));
+  offerPerks(role);
+  renderBuilds();
+  if (list.length) $('build-name').focus();
+}
+function openBuilds(start) {
+  if (!state) return;
+  editBuild(start);
+  $('builds-dialog').showModal();
+  if (start) $('build-name').focus();
+}
+$('show-builds').addEventListener('click', () => openBuilds());
+for (const b of document.querySelectorAll('[data-build-role]')) {
+  b.addEventListener('click', () => {
+    if (b.dataset.buildRole === editing.role) return;
+    localStorage.buildRole = b.dataset.buildRole;
+    editBuild({ id: editing.id, role: b.dataset.buildRole, name: $('build-name').value }); // Its perks are for the other role.
+  });
+}
+$('build-form').addEventListener('input', () => { $('build-error').textContent = ''; });
+$('build-cancel').addEventListener('click', () => editBuild());
+$('build-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { id, role } = editing;
+  const { error, perks: list } = await buildBoxes.read(role);
+  const problem = error || await tracker.saveBuild({ id, name: $('build-name').value, role, perks: list });
+  $('build-error').textContent = problem || '';
+  if (!problem) editBuild();
+});
+$('builds-close').addEventListener('click', () => $('builds-dialog').close());
+
+/* ---------- one character or killer ---------- */
+let profiled = null; // { name, against }: who the page is about
+function openProfile(name, against = false, days = '') {
+  profiled = { name, against };
+  $('profile-days').value = days;
+  renderProfile();
+  if (!$('profile-dialog').open) $('profile-dialog').showModal();
+  $('profile-dialog').scrollTop = 0;
+}
+
+/** The games the page is about: { all, test }. */
+function profileGames() {
+  const days = Number($('profile-days').value);
+  const from = days ? Stats.periodStart(Date.now(), 'day', 1 - days).getTime() : 0;
+  const isOne = Stats.isIn(profiled.against ? 'faced' : 'character', profiled.name);
+  return { all: state.matches.filter((m) => m.time >= from), test: (m) => !m.custom && m.time >= from && isOne(m) };
+}
+
+function renderProfile() {
+  const { name, against } = profiled;
+  const cast = Stats.byCharacter(state.matches);
+  const faced = Stats.insights(state.matches, 'faced', hours).sort((a, b) => b.matches - a.matches);
+  const option = (kind) => (c) => el('option', { value: `${kind}:${c.name}` }, `${c.name} (${whole.format(c.matches)})`);
+  $('profile-who').replaceChildren(...[['Survivors you play', 'me', cast.filter((c) => c.role === 'survivor')], ['Killers you play', 'me', cast.filter((c) => c.role === 'killer')], ['Killers you face', 'faced', faced]]
+    .filter(([, , list]) => list.length).map(([label, kind, list]) => el('optgroup', { label }, ...list.map(option(kind)))));
+  $('profile-who').value = `${against ? 'faced' : 'me'}:${name}`;
+
+  hideTip();
+  const { all } = profileGames();
+  const p = Stats.profile(all, hours, name, against);
+  $('profile-games').hidden = !p;
+  const title = el('h2', { id: 'profile-title' }, against ? `Against ${name}` : name);
+  if (!p) {
+    $('profile').replaceChildren(title, el('p', { className: 'dim' }, 'No games in this time.'));
+    return;
+  }
+  const killer = p.role === 'killer';
+  const rate = (r) => (killer ? tenths(r.kills.average) : percent(r.escapes.rate));
+  const known = (r) => (killer ? r.kills.of : r.escapes.of);
+  const box = (label, value, sub) => el('div', { className: 'tile' }, el('span', { className: 'label' }, el('strong', {}, label)), el('span', { className: 'value' }, value), el('span', { className: 'sub' }, sub));
+  const others = against ? 'against the others' : killer ? 'with your other killers' : 'with your other survivors';
+  const tiles = [
+    box('Games', whole.format(p.matches), p.seconds === null ? '' : `${tenths(p.seconds / 3600)} hours played`),
+    known(p) ? box(killer ? 'Kills per game' : 'Escaped', rate(p), known(p.rest) ? `${rate(p.rest)} ${others}` : `Known for ${games(known(p))}`) : null,
+    box('BP per game', full(p.average), p.perHour === null ? '' : `${full(p.perHour)} per hour`),
+    p.matches > 10 ? box('Last 10 games', known(p.lately) ? rate(p.lately) : full(p.lately.average), known(p.lately) ? `${killer ? 'kills per game' : 'escaped'}, ${full(p.lately.average)} BP` : 'BP per game') : null,
+  ].filter(Boolean);
+  const NAMES = { build: 'Best builds', perk: 'Best perks', map: 'Best maps', addOn: 'Best add-ons', power: 'Best items', character: 'Best survivors' };
+  const face = (by, r) => (by === 'map' ? el('span', { className: 'thumb' }, picture(r.item.image, 'medium')) : by === 'build' ? el('span', { className: 'build' }, ...r.item.perks.map(icon('perk')))
+    : by === 'character' ? portrait(r.item, p.role) : icon(KINDS[by])(r.item));
+  const { test } = profileGames();
+  const line = (by) => (r) => {
+    const label = rowName(by, r);
+    return el('li', {}, face(by, r), el('button', { className: 'link', onclick: () => { $('profile-dialog').close(); showGames(`${label}, ${against ? `against ${name}` : `as ${name}`}`, (m) => test(m) && Stats.isIn(by, r.name)(m)); } }, label),
+      el('span', { className: 'figures' }, el('strong', {}, killer ? `${rate(r)} kills` : rate(r)), el('span', { className: 'dim' }, games(known(r)))));
+  };
+  $('profile').replaceChildren(...[
+    el('div', { className: 'whole' }, el('span', { className: `portrait ${against ? 'killer' : p.role}` }, picture(p.item?.image, 'medium')), el('div', {}, title,
+      p.game ? el('p', {}, 'Best game: ', el('button', { className: 'link', onclick: () => { $('profile-dialog').close(); reveal(p.game.id); } }, `${full(p.game.bloodpoints)} BP`), `, ${date(p.game.time, { month: 'short', day: 'numeric', year: 'numeric' })}`) : null)),
+    el('div', { className: 'tiles' }, ...tiles),
+    p.brings.length ? el('section', {}, el('h3', {}, 'Perks they usually bring'), el('ul', { className: 'brings' }, ...p.brings.map((b) => explained(el('li', {}, el('span', { className: 'icon perk' }, perkPicture(b, 'small')), el('span', {}, b.name, el('span', { className: 'dim' }, `${percent(b.share)} of games`))), 'perk', b.name)))) : null,
+    el('div', { className: 'best-of' }, ...Object.entries(p.best).map(([by, rows]) => el('section', {}, el('h3', {}, NAMES[by]),
+      rows.length ? el('ul', {}, ...rows.map(line(by))) : el('p', { className: 'dim' }, `None with ${FEW} games yet.`)))),
+    el('p', { className: 'dim' }, `Best goes by ${killer ? 'kills per game' : 'how often you escaped'}, from ${FEW} games on.`),
+  ].filter(Boolean));
+}
+$('profile-who').addEventListener('change', () => {
+  const [, kind, name] = $('profile-who').value.match(/^(\w+):(.*)$/s);
+  openProfile(name, kind === 'faced', $('profile-days').value);
+});
+$('profile-days').addEventListener('change', renderProfile);
+$('profile-games').addEventListener('click', () => {
+  const { test } = profileGames();
+  $('profile-dialog').close();
+  showGames(profiled.against ? `Against ${profiled.name}` : profiled.name, test);
+});
+$('profile-close').addEventListener('click', () => $('profile-dialog').close());
+
 /* ---------- random build ---------- */
 let perks = null; // every perk: [{ name, role, image }]
 let randomRole = saved('randomRole', ['survivor', 'killer']);
@@ -1708,6 +1897,8 @@ $('random-close').addEventListener('click', () => $('random-dialog').close());
 /* ---------- challenge ---------- */
 let challengeRole = saved('challengeRole', ['survivor', 'killer']);
 const offered = {}; // the challenge that is showing for each role, before you take it on
+let making = false; // whether you're making your own
+let own = null; // which is then this one, once it is right
 const offer = () => { offered[challengeRole] = other(Stats.CHALLENGES.filter((c) => c.role === challengeRole), offered[challengeRole]); };
 
 function renderChallenge() {
@@ -1716,10 +1907,16 @@ function renderChallenge() {
   const now = all.find((t) => !t.by && t.challenge.role === challengeRole);
   if (!now && !offered[challengeRole]) offer();
   const show = (t) => () => { $('challenge-dialog').close(); const ids = new Set(t.games.map((m) => m.id)); showGames(t.challenge.text, (m) => ids.has(m.id)); };
-  const { text } = now ? now.challenge : offered[challengeRole];
+  const mine = making && !now;
+  const text = now ? now.challenge.text : !mine ? offered[challengeRole].text : own?.text || 'Your own challenge';
   $('challenge-card').replaceChildren(el('strong', {}, text), now ? el('span', { className: 'dim' }, `Taken on ${date(now.time, { month: 'short', day: 'numeric' })}. `,
     now.games.length ? el('button', { className: 'link', onclick: show(now) }, `${games(now.games.length)} so far`) : 'No games yet.') : el('span', { className: 'dim' }, 'Counts from the next game you start.'));
-  $('challenge-other').hidden = $('challenge-take').hidden = Boolean(now);
+  $('challenge-other').hidden = Boolean(now) || mine;
+  $('challenge-take').hidden = Boolean(now);
+  $('challenge-take').disabled = mine && !own;
+  $('own-form').hidden = !mine;
+  $('challenge-own').hidden = Boolean(now);
+  $('challenge-own').textContent = mine ? 'Pick one for me' : 'Make your own';
   $('challenge-drop').hidden = !now;
 
   const past = all.filter((t) => t.by).sort((a, b) => b.by.time - a.by.time);
@@ -1733,15 +1930,67 @@ function renderChallenge() {
 function openChallenge(role = challengeRole) {
   if (!state) return;
   challengeRole = role;
+  making = false;
   renderChallenge();
   $('challenge-dialog').showModal();
 }
 $('show-challenge').addEventListener('click', () => openChallenge());
 for (const b of document.querySelectorAll('[data-challenge]')) {
-  b.addEventListener('click', () => { challengeRole = b.dataset.challenge; localStorage.challengeRole = challengeRole; renderChallenge(); });
+  b.addEventListener('click', () => { challengeRole = b.dataset.challenge; localStorage.challengeRole = challengeRole; if (making) startOwn(); renderChallenge(); });
 }
 $('challenge-other').addEventListener('click', () => { offer(); renderChallenge(); });
+const ownBoxes = perkBoxes($('own-perk-boxes'), 'own-perk', () => readOwn());
+/** Fills the form for your own challenge with what goes with the role. */
+async function startOwn() {
+  const role = challengeRole;
+  own = null;
+  $('own-aim').replaceChildren(...Object.entries(Stats.AIMS).filter(([, a]) => a.role === role).map(([value, a]) => el('option', { value }, a.amount ? { kills: 'Kill survivors', fast: 'Kill all four in time' }[value] || a.text(a.start).replace(/^Get [\d,]+ /, 'Get points ') : a.text())));
+  ownBoxes.set([]);
+  $('own-perks').value = 'any';
+  offerPerks(role);
+  const cast = (names) => {
+    const was = $('own-character').value;
+    $('own-character').replaceChildren(el('option', { value: '' }, 'Anyone'), ...names.sort((a, b) => a.localeCompare(b)).map((value) => el('option', { value }, value)));
+    $('own-character').value = names.includes(was) ? was : '';
+  };
+  cast(Stats.byCharacter(state.matches).filter((c) => c.role === role).map((c) => c.name));
+  pickAim();
+  gear ||= await tracker.gear().catch(() => null);
+  if (gear && making && role === challengeRole) cast(gear.characters.filter((c) => c.role === role).map((c) => c.name));
+}
+function pickAim() {
+  const aim = Stats.AIMS[$('own-aim').value];
+  $('own-amount-label').hidden = !aim.amount;
+  $('own-amount-label').firstElementChild.textContent = aim.amount || '';
+  $('own-amount').max = aim.most || '';
+  $('own-amount').value = aim.start || '';
+  readOwn();
+}
+let ownAsked = 0;
+/** Works out the challenge that is in the form, and says what is wrong with it. */
+async function readOwn() {
+  ownAsked += 1;
+  const mine = ownAsked;
+  const [aim, these] = [$('own-aim').value, $('own-perks').value];
+  $('own-perk-boxes').hidden = these !== 'these';
+  const { error, perks: list } = these === 'these' ? await ownBoxes.read(challengeRole) : { perks: [] };
+  if (mine !== ownAsked) return; // Something else was typed in the meantime.
+  const amount = Number($('own-amount').value);
+  own = error || (these === 'these' && !list.length) ? null : Stats.ownChallenge({ aim, amount, character: $('own-character').value || null, perks: these === 'any' ? null : list.map((p) => p.name) });
+  const { most } = Stats.AIMS[aim];
+  $('own-error').textContent = error || (these === 'these' && !list.length ? 'Pick at least one perk.' : own ? '' : `Pick a whole number from 1 to ${full(most)}.`);
+  renderChallenge();
+}
+$('own-aim').addEventListener('change', pickAim);
+$('own-form').addEventListener('submit', (e) => e.preventDefault());
+for (const id of ['own-amount', 'own-character', 'own-perks']) $(id).addEventListener('input', () => readOwn());
+$('challenge-own').addEventListener('click', () => { making = !making; if (making) startOwn(); renderChallenge(); });
 $('challenge-take').addEventListener('click', () => {
+  if (making) {
+    if (own) tracker.takeChallenge(own.own);
+    making = false;
+    return;
+  }
   const { id } = offered[challengeRole];
   offered[challengeRole] = null; // so there is a new one after this
   tracker.takeChallenge(id);
@@ -1951,12 +2200,14 @@ async function receive({ matches, ...rest }) {
   if (!state && !(matches && rest.balances)) return; // The first full answer is still on its way.
   const old = state;
   // An unchanged object arrives as a new copy each time. Keep the old one, so nothing is redrawn for it.
-  for (const k of ['goals', 'behind', 'gaps', 'builds', 'challenges']) if (old && JSON.stringify(old[k]) === JSON.stringify(rest[k])) rest[k] = old[k];
+  for (const k of ['goals', 'behind', 'gaps', 'builds', 'ownBuilds', 'challenges']) if (old && JSON.stringify(old[k]) === JSON.stringify(rest[k])) rest[k] = old[k];
   state = { ...old, ...rest, matches: matches || old.matches };
-  const redraw = ['goals', 'behind', 'gaps', 'balances', 'siteStats', 'statHistory', 'builds', 'challenges', 'statsProblem', 'readingStats', 'siteOpen', 'linked'].some((k) => old?.[k] !== state[k]);
+  const redraw = ['goals', 'behind', 'gaps', 'balances', 'siteStats', 'statHistory', 'builds', 'ownBuilds', 'challenges', 'statsProblem', 'readingStats', 'siteOpen', 'linked'].some((k) => old?.[k] !== state[k]);
   if (!matches && !redraw) { renderSync(); return; }
   await Promise.all([...open.keys()].map(load));
   render();
+  if ($('builds-dialog').open) renderBuilds();
+  if ($('profile-dialog').open) renderProfile();
   if ($('random-dialog').open) renderRandom();
   if ($('challenge-dialog').open) renderChallenge();
   if ($('compare-dialog').open) renderCompare();
