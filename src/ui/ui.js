@@ -1432,13 +1432,19 @@ function showNews(entries, title) {
 }
 
 /* ---------- goals ---------- */
+let had = ''; // what the box for what you already have said when the window opened
+
 function openGoals() {
   const { day, week, once } = state.goals;
   $('goal-day').value = day ?? '';
   $('goal-week').value = week ?? '';
   // A goal that was reached is done with. Its amount can be entered again to start over.
-  const reached = once && !Stats.goalProgress(state.matches, { once }, Date.now())[0].left;
+  const now = once && Stats.goalProgress(state.matches, { once }, Date.now())[0];
+  const reached = now && !now.left;
   $('goal-once').value = once && !reached ? once.amount : '';
+  had = now && !reached && now.done ? String(now.done) : '';
+  $('goal-have').value = had;
+  $('goal-have').setCustomValidity('');
   $('goal-by').value = (!reached && once?.by) || '';
   // A day that has passed may stay, so the other goals can still be changed.
   const today = Stats.periodKey(Date.now(), 'day');
@@ -1447,10 +1453,16 @@ function openGoals() {
 }
 $('show-goals').addEventListener('click', openGoals);
 $('goals-cancel').addEventListener('click', () => $('goals-dialog').close());
+$('goals-form').addEventListener('input', () => {
+  const [amount, have] = [$('goal-once').value, $('goal-have').value];
+  $('goal-have').setCustomValidity(amount && have && Number(have) >= Number(amount) ? 'This has to be less than the bloodpoints to earn.' : '');
+});
 $('goals-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const read = (id) => ($(id).value === '' ? null : Number($(id).value));
-  await tracker.setGoals({ day: read('goal-day'), week: read('goal-week'), once: read('goal-once'), by: $('goal-by').value || null });
+  // Left as it was, the goal carries on, also when a game was saved in the meantime.
+  const have = $('goal-have').value === had ? null : read('goal-have') || 0;
+  await tracker.setGoals({ day: read('goal-day'), week: read('goal-week'), once: read('goal-once'), have, by: $('goal-by').value || null });
   $('goals-dialog').close();
 });
 
@@ -1496,6 +1508,7 @@ $('plan-goal').addEventListener('click', () => {
   $('plan-dialog').close();
   openGoals();
   $('goal-once').value = Math.ceil(planned / 1000) * 1000;
+  $('goal-have').value = ''; // What you have is already taken off.
   $('goal-once').focus();
 });
 $('plan-close').addEventListener('click', () => $('plan-dialog').close());

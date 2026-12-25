@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.17.0
+- A goal can start with bloodpoints you already have: press Goals and fill in "How many of those you already have". So you can add back a goal you cleared without losing your progress.
+- Changing the amount of a goal no longer starts it over. To start over, empty the box with what you already have.
+
 ## 1.16.1
 - Fixed: the Blood Feast that is on now (3x bloodpoints, December 22 to January 5) was missing in "This week in the game" and in the event notes. The fan site the app asks doesn't list it, so the app now also looks at the wiki for Blood Feasts, Blood Hunts and Blood Rushes. Games you already played during it get the note too.
 

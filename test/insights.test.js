@@ -134,6 +134,28 @@ test('a goal with a last day says what each day has to bring in', () => {
   assert.equal(Stats.goalProgress(list, { once: { ...once, by: null } }, now)[0].deadline, undefined);
 });
 
+test('a goal can start with bloodpoints you already have', () => {
+  const now = at(2026, 11, 23, 12);
+  const list = [game({ time: at(2026, 11, 23, 13), bp: 10000 })];
+  const once = Stats.onceGoal([], null, { amount: 100000, have: 40000, by: '2026-12-26' }, now);
+  assert.deepEqual(once, { amount: 100000, since: now, had: 40000, by: '2026-12-26' });
+  const [fresh] = Stats.goalProgress([], { once }, now);
+  assert.deepEqual([fresh.done, fresh.left, fresh.deadline.perDay, fresh.deadline.ahead], [40000, 60000, 15000, 0]);
+  const later = at(2026, 11, 23, 14);
+  const [played] = Stats.goalProgress(list, { once }, later);
+  // What you had is not something you earned today.
+  assert.deepEqual([played.done, played.left, played.deadline.today], [50000, 50000, 10000]);
+
+  // Left as it was, it carries on, also with another amount. A goal from before 1.17.0 has no `had`.
+  assert.deepEqual(Stats.onceGoal(list, once, { amount: 200000, have: null, by: null }, later), { amount: 200000, since: now, had: 40000, by: null });
+  assert.equal(Stats.onceGoal(list, { amount: 100000, since: now }, { amount: 100000, have: null, by: null }, later).had, 0);
+  // Changed, it counts from there. Emptied or reached, it starts over.
+  assert.deepEqual(Stats.onceGoal(list, once, { amount: 100000, have: 70000, by: null }, later), { amount: 100000, since: later, had: 70000, by: null });
+  assert.deepEqual(Stats.onceGoal(list, once, { amount: 100000, have: 0, by: null }, later), { amount: 100000, since: later, had: 0, by: null });
+  assert.deepEqual(Stats.onceGoal(list, { ...once, amount: 50000 }, { amount: 50000, have: null, by: null }, later), { amount: 50000, since: later, had: 0, by: null });
+  assert.equal(Stats.onceGoal(list, once, { amount: null, have: null, by: null }, later), null);
+});
+
 test('games left follow your last few games', () => {
   // An event started: five games at 300k count, the many before it don't.
   const event = [...Array(5)].map(() => game({ bp: 300000 }));

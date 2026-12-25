@@ -236,14 +236,11 @@ async function chooseBackupFolder() {
 /** Whether it is a day such as "2026-12-31". */
 const isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d));
 
-/** Saves the goals from the Goals window. Null means no goal. */
-function setGoals({ day, week, once, by }) {
+/** Saves the goals from the Goals window. Null means no goal. `have` is null when it wasn't changed. */
+function setGoals({ day, week, once, have, by }) {
   const amount = (n) => (Number.isSafeInteger(n) && n > 0 && n <= 1e12 ? n : null);
-  const old = store.get().goals.once;
-  let next = amount(once) && { amount: once, since: Date.now() };
-  // The same amount again carries on, unless it was reached: then it starts over.
-  if (next && old?.amount === once && Stats.goalProgress(store.get().matches, { once: old }, Date.now())[0].left) next = old;
-  if (next) next = { ...next, by: isDay(by) ? by : null };
+  const { matches, goals } = store.get();
+  const next = Stats.onceGoal(matches, goals.once, { amount: amount(once), have: have === 0 ? 0 : amount(have), by: isDay(by) ? by : null }, Date.now());
   store.update({ goals: { day: amount(day), week: amount(week), once: next } });
   sendState();
 }
