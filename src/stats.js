@@ -558,16 +558,17 @@
   /**
    * How a goal with a last day is going. `perDay` is what each day from today on
    * has to bring in, today's games included, so it stays the same during a day.
-   * `ahead` compares with earning evenly up to the end of the last day. The plan
-   * counts until today began, so nobody is behind for not having played yet.
+   * `ahead` compares with earning evenly, from what you had at the start up to the
+   * end of the last day. The plan counts until today began, so nobody is behind
+   * for not having played yet.
    */
-  function deadline({ since, by }, { target, done, left }, today, now) {
+  function deadline({ since, by, had = 0 }, { target, done, left }, today, now) {
     const [y, m, d] = by.split('-').map(Number);
     const end = new Date(y, m - 1, d + 1).getTime();
     if (now >= end) return { by: end - 1, days: 0, perDay: null, today, ahead: null };
     // Rounded, because days with a clock change are an hour off.
     const days = Math.round((end - periodStart(now, 'day').getTime()) / 86400000);
-    const planned = target * Math.max(0, (periodStart(now, 'day').getTime() - since) / (end - since));
+    const planned = had + (target - had) * Math.max(0, (periodStart(now, 'day').getTime() - since) / (end - since));
     return { by: end - 1, days, perDay: left ? Math.ceil((left + today) / days) : 0, today, ahead: done - planned };
   }
 
@@ -576,8 +577,8 @@
    * usual average, or null. A goal with a last day has `deadline`.
    */
   function goalProgress(matches, goals, now) {
-    const progress = (kind, target, test) => {
-      const done = summarise(matches.filter(test)).total || 0;
+    const progress = (kind, target, test, had = 0) => {
+      const done = had + (summarise(matches.filter(test)).total || 0);
       const left = Math.max(0, target - done);
       return { kind, target, done, left, games: gamesFor(matches, left) };
     };
@@ -585,7 +586,7 @@
       const test = inPeriod(now, period);
       return (m) => test(m.time);
     };
-    const once = goals.once && progress('once', goals.once.amount, (m) => endOf(m) >= goals.once.since);
+    const once = goals.once && progress('once', goals.once.amount, (m) => endOf(m) >= goals.once.since, goals.once.had);
     if (once && goals.once.by) {
       const isToday = inside('day');
       const today = summarise(matches.filter((m) => isToday(m) && endOf(m) >= goals.once.since)).total || 0;
@@ -596,6 +597,18 @@
       goals.week && progress('week', goals.week, inside('week')),
       once,
     ].filter(Boolean);
+  }
+
+  /**
+   * The goal to save when `amount` is entered. `have` is how many of them you
+   * already have, or null when that was left as it was: then a goal that is still
+   * going carries on. A goal that was reached starts over.
+   */
+  function onceGoal(matches, old, { amount, have, by }, now) {
+    if (!amount) return null;
+    const going = old && goalProgress(matches, { once: old }, now)[0].left > 0;
+    const start = have === null && going ? { since: old.since, had: old.had || 0 } : { since: now, had: have || 0 };
+    return { amount, ...start, by };
   }
 
   /* ---------- search ---------- */
@@ -731,6 +744,6 @@
 
   return {
     NO_OFFERING, BREAK, periodStart, periodKey, inPeriod, summarise, split, groupBy, timeline, fullTimeline, bests, byCharacter, perHour,
-    allHours, allWaits, waiting, results, insights, isIn, week, buildKey, hasBuild, profile, splitNote, CHALLENGES, AIMS, ownChallenge, challengeProgress, sessionAt, lastSession, sessionNow, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, streaks, search, balanceDays, recap,
+    allHours, allWaits, waiting, results, insights, isIn, week, buildKey, hasBuild, profile, splitNote, CHALLENGES, AIMS, ownChallenge, challengeProgress, sessionAt, lastSession, sessionNow, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, onceGoal, streaks, search, balanceDays, recap,
   };
 });

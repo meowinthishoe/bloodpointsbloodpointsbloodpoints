@@ -56,7 +56,7 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 - Pick a **character** in Insights to compare only the games you played with it.
 - Click a **character** in the All tab or in Insights for a page with everything about it: results, best game, and the builds, perks and maps that went best. A killer under **Killers faced** has one too, with the perks it usually brings. Something needs 5 games with a known result before it can be one of your best.
 - **Time** in Insights also shows the usual time between games: the scoreboard, menus, queue and lobby together, from the end of one game to the start of the next. Breaks of an hour or more are left out.
-- **Goals** can have a last day. The app then shows how much you need per day, and compares what you have with earning evenly from the day you set the goal. How many games are left goes by what your last 5 games paid on average.
+- **Goals** to earn an amount can start with bloodpoints you already have, and can have a last day. The app then shows how much you need per day, and compares what you have with earning evenly from the day you set the goal. How many games are left goes by what your last 5 games paid on average.
 - The **All** tab shows your streaks. A game without a known result neither adds to a streak nor ends it.
 - **Milestones** in the All tab are at 100, 250, 500, 1,000, 2,500 games and so on, in total and per character, and at 1, 2.5, 5, 10 million bloodpoints and so on. They use the numbers of the stats site where those go back further than the saved games.
 - **Compare** sets two periods side by side. For this week and this month, the one before it stops at the same day and time.
