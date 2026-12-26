@@ -6,8 +6,13 @@ const { SITES } = require('./pictures');
 // What it can show, in this order. The last ones are off until you turn them on.
 const PARTS = ['phase', 'game', 'session', 'time', 'perHour', 'today', 'last', 'goal', 'character', 'event'];
 const DEFAULT_PARTS = ['phase', 'game', 'session', 'time'];
-// The game's logo. Discord loads it from the repository, so it has to stay there.
-const ICON = 'https://raw.githubusercontent.com/meowinthishoe/bloodpointsbloodpointsbloodpoints/HEAD/build/discord.png';
+const GAME = 'Dead by Daylight';
+// The logos to choose from. Discord loads them from the repository, so they have to stay there.
+const FILES = 'https://raw.githubusercontent.com/meowinthishoe/bloodpointsbloodpointsbloodpoints/HEAD/build/';
+const LOGOS = {
+  game: { image: `${FILES}discord.png`, text: GAME },
+  app: { image: `${FILES}icon.png`, text: 'Bloodpoint Tracker' },
+};
 const LONGEST = 128; // letters Discord takes in a line
 
 const GLANCE = 10 * 1000; // the balance can be unreadable for a look or two, such as under a pop-up
@@ -65,8 +70,9 @@ function gameNumber({ at, began }, session) {
  * it, `since` when you began to play, `session` and `today` as in stats.js, `last`
  * the last game, `goal` the first unfinished one, `character` the last you are known
  * to have played, and `event` the name of what is on. Those can be null.
+ * `logo` is one of LOGOS.
  */
-function activityOf({ phase, since, session, today, last, goal, character, event }, shows) {
+function activityOf({ phase, since, session, today, last, goal, character, event }, shows, logo = 'game') {
   const on = (part) => shows.includes(part);
   const where = on('phase') && WHERE[phase.at];
   const number = on('game') ? gameNumber(phase, session) : null;
@@ -79,18 +85,17 @@ function activityOf({ phase, since, session, today, last, goal, character, event
     on('goal') && goal && `${Math.floor((goal.done / goal.target) * 100)}% of ${GOALS[goal.kind]}`,
     on('event') && event,
   ].filter(Boolean).join(' · ');
-  const name = 'Dead by Daylight';
   const picture = on('character') && character?.image && new URL(character.image, `${SITES.site}/`).href;
   return {
-    name,
+    name: GAME,
     type: 0, // "Playing"
     ...(details && { details: line(details) }),
     ...(state && { state: line(state) }),
     ...(on('time') && since && { timestamps: { start: since } }),
     assets: picture
-      ? { large_image: picture, large_text: line(`Last played: ${character.name}`), small_image: ICON, small_text: name }
-      : { large_image: ICON, large_text: name },
+      ? { large_image: picture, large_text: line(`Last played: ${character.name}`), small_image: LOGOS[logo].image, small_text: LOGOS[logo].text }
+      : { large_image: LOGOS[logo].image, large_text: LOGOS[logo].text },
   };
 }
 
-module.exports = { DEFAULT_PARTS, PARTS, activityOf, createPhase };
+module.exports = { DEFAULT_PARTS, LOGOS, PARTS, activityOf, createPhase };

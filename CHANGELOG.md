@@ -1,7 +1,7 @@
 # Changelog
 
 ## 1.19.1
-- Your Discord profile shows the Dead by Daylight logo instead of the icon of this app.
+- Your Discord profile shows the Dead by Daylight logo. To go back to the icon of this app, change Picture under "Show it on my Discord profile" in Settings.
 
 ## 1.19.0
 - Your Discord profile can show what you're doing in Dead by Daylight: in the lobby, loading or in a match, which game of the session you're on, your bloodpoints this session and how long you've been playing. Turn on "Show it on my Discord profile" in Settings, and tick what it shows. You can add BP per hour, today's bloodpoints, your last game, your goal, a picture of who you last played and the event that is on.

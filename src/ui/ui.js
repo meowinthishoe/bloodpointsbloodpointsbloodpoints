@@ -2156,6 +2156,7 @@ function renderSettings(settings) {
   for (const box of document.querySelectorAll('[data-line]')) box.checked = settings.overlayLines.includes(box.dataset.line);
   $('discord-info').hidden = !settings.discord;
   for (const box of document.querySelectorAll('[data-part]')) box.checked = settings.discordParts.includes(box.dataset.part);
+  $('discord-logo').value = settings.discordLogo;
   $('discord-text').textContent = settings.discordSays;
   const { saved, problem } = settings.webhook;
   $('webhook-info').hidden = !settings.webhookOn;
@@ -2177,6 +2178,7 @@ function renderSettings(settings) {
 $('overlay-corner').addEventListener('change', () => tracker.setOverlayCorner($('overlay-corner').value));
 for (const box of document.querySelectorAll('[data-line]')) box.addEventListener('change', () => tracker.setOverlayLine(box.dataset.line, box.checked));
 for (const box of document.querySelectorAll('[data-part]')) box.addEventListener('change', () => tracker.setDiscordPart(box.dataset.part, box.checked));
+$('discord-logo').addEventListener('change', () => tracker.setDiscordLogo($('discord-logo').value));
 $('webhook-link').addEventListener('change', async () => {
   const link = $('webhook-link').value.trim();
   if (!link) return;

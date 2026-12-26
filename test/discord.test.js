@@ -11,7 +11,7 @@ const Module = require('node:module');
 // Outside Electron, require('electron') gives the path of its program.
 const load = Module._load;
 Module._load = (name, ...rest) => (name === 'electron' ? {} : load(name, ...rest));
-const { DEFAULT_PARTS, PARTS, activityOf, createPhase } = require('../src/presence');
+const { DEFAULT_PARTS, LOGOS, PARTS, activityOf, createPhase } = require('../src/presence');
 Module._load = load;
 const { createDiscord, pack, pipes, unpack } = require('../src/discord');
 const { createWebhook, sessionMessage, webhookOf } = require('../src/webhook');
@@ -115,8 +115,9 @@ test('the profile says what you ticked', () => {
   const usual = shown({});
   assert.equal(usual.state, '312,000 BP this session');
   assert.equal(usual.assets.small_image, undefined);
-  const [, file] = usual.assets.large_image.split('/HEAD/');
-  assert.ok(fs.existsSync(path.join(__dirname, '..', file))); // Discord loads it from the repository.
+  assert.equal(usual.assets.large_text, 'Dead by Daylight');
+  assert.equal(activityOf({ phase: { at: null } }, [], 'app').assets.large_text, 'Bloodpoint Tracker');
+  for (const { image } of Object.values(LOGOS)) assert.ok(fs.existsSync(path.join(__dirname, '..', image.split('/HEAD/')[1]))); // Discord loads it from the repository.
   const none = shown({}, []);
   assert.deepEqual([none.name, 'details' in none, 'state' in none, 'timestamps' in none], ['Dead by Daylight', false, false, false]);
   assert.equal(shown({}, ['phase']).details, 'In a match');

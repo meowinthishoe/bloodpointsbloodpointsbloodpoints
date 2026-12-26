@@ -89,7 +89,7 @@ The **note hotkey** in **Settings** is off by default. It puts a note, such as "
 
 Both are off until you turn them on in **Settings**, and need scoreboard reading.
 
-**Show it on my Discord profile** shows what you're doing while the game is open. You pick what it shows.
+**Show it on my Discord profile** shows what you're doing while the game is open. You pick what it shows, and whether the picture is the logo of the game or of this app.
 
 - Where you are follows from the bloodpoint balance, which is on screen in the menus and the lobby but not during a match. So the menus count as the lobby, the first 90 seconds without a balance count as loading, and after that you're in a match. A screen without the balance, such as the game's settings, can look like loading or a match.
 - If the app starts during a match, it doesn't say where you are until it has seen the lobby or the scoreboard.
