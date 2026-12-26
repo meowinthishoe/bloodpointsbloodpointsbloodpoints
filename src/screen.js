@@ -137,6 +137,8 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
     seen: () => seen,
     /** When you began to play, or null. */
     playingSince: () => sitting.since(),
+    /** When that is over if the game stays closed, or null. */
+    endsAt: () => sitting.endsAt(),
     /** The game as it looks now, as a file to send. Null when it isn't open, or can't be seen. */
     takePicture: async () => {
       const source = await captureWhole();

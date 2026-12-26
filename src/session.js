@@ -9,6 +9,7 @@ const SAVE_EVERY = 60 * 1000;
  * Follows whether the game is open. Calls `onStopped` with when you began and when
  * the game was last open, once per sitting. `keep` remembers a sitting that is going
  * on as { since, until }, so it also ends when the app or the computer went off first.
+ * When one ends it gets null, and what ended beside it.
  */
 function createSitting(onStopped, keep = { get: () => null, set: () => {} }) {
   const left = keep.get();
@@ -16,18 +17,20 @@ function createSitting(onStopped, keep = { get: () => null, set: () => {} }) {
   let last = left?.until ?? 0;
   let saved = last;
   let restored = began !== null; // nothing was seen yet since the app started
-  const save = (sitting) => {
+  const save = (sitting, ended) => {
     saved = last;
-    keep.set(sitting);
+    keep.set(sitting, ended);
   };
   const end = () => {
     const since = began;
     began = null;
-    save(null);
+    save(null, { since, until: last });
     onStopped(since, last);
   };
   return {
     since: () => began,
+    /** When this sitting is over if the game stays closed, or null without one. */
+    endsAt: () => (began === null ? null : last + CLOSED),
     see(open, time) {
       // When the app was off for longer, the game that is open now is another sitting.
       if (began !== null && (!open || restored) && time - last >= CLOSED) end();

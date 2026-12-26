@@ -576,14 +576,30 @@ async function testPrestige() {
   return { problem: await prestigeWebhook.test(message), picture: Boolean(file) };
 }
 
+const ended = () => webhookStore.get().ended || [];
+/** What Settings says about the next message: { state, at, games }. */
+function nextPost() {
+  if (ended().length) return { state: 'posting' };
+  if (!store.get().readScreen) return { state: 'unread' };
+  const at = gameOpen ? null : screenReader.endsAt();
+  return at === null ? { state: 'waiting' } : { state: 'closed', at, games: Boolean(messageFor(screenReader.playingSince(), at - CLOSED)) };
+}
+
 /** After you closed the game: gets the last games, then says what the session was worth. */
 async function onStopped(since, until) {
   setParty(1);
   await autoSync();
   stopMarking();
   backUp();
+  tellSession(since, until);
+}
+
+/** Says what a session was worth, where you want that. Until then it is in `ended`, so it isn't lost when the app stops first. */
+function tellSession(since, until) {
   const message = store.get().webhookOn && messageFor(since, until);
   if (message) webhook.send(message);
+  webhookStore.update({ ended: ended().filter((s) => s.since !== since || s.until !== until) });
+  send('settings', settings());
   if (!store.get().sessionSummary) return;
   const session = Stats.lastSession(store.get().matches);
   if (!session?.matches || session.end < since || session.end <= toldSession) return;
@@ -859,7 +875,7 @@ const settings = () => ({
   overlayCorner: store.get().overlayCorner,
   overlayLines: overlayLines(),
   discordParts: discordParts(), discordLogo: store.get().discordLogo, discordSays, party,
-  webhook: { saved: Boolean(webhookStore.get().webhook), problem: webhook.problem() }, // The link itself stays here.
+  webhook: { saved: Boolean(webhookStore.get().webhook), problem: webhook.problem(), next: nextPost() }, // The link itself stays here.
   prestigeWebhook: { saved: Boolean(webhookStore.get().prestigeWebhook), problem: prestigeWebhook.problem() },
   noteKey: store.get().noteKey, noteText: store.get().noteText, noteKeyFailed: marker.failed(),
   backup: { folder: backupFolder(), ...backups.state() },
@@ -1040,7 +1056,7 @@ if (!app.requestSingleInstanceLock()) {
         phase.see(look);
         if (phase.now(look.time).at !== before) tellDiscord();
       },
-      keepSitting: { get: () => webhookStore.get().sitting, set: (sitting) => webhookStore.update({ sitting }) },
+      keepSitting: { get: () => webhookStore.get().sitting, set: (sitting, over) => webhookStore.update({ sitting, ...(over && { ended: [...ended(), over] }) }) },
       onOpen: (open) => {
         gameOpen = open;
         if (!open) phase.forget();
@@ -1048,6 +1064,7 @@ if (!app.requestSingleInstanceLock()) {
         overlay.gameOpen(open);
         marker.gameOpen(open);
         sendState();
+        send('settings', settings());
       },
     });
     overlay = createOverlay({ isOn: () => store.get().overlay, corner: () => store.get().overlayCorner, data: overlayData });
@@ -1132,7 +1149,9 @@ if (!app.requestSingleInstanceLock()) {
       webhook.retry();
       prestigeWebhook.retry();
     };
-    backUp().then(hourly); // First as it is, to notice lost games.
+    const untold = ended(); // The app stopped before it could say what these were worth.
+    // First as it is, to notice lost games.
+    backUp().then(hourly).then(() => untold.forEach(({ since, until }) => tellSession(since, until)));
     setInterval(hourly, SYNC_EVERY);
     screenReader.start();
     setInterval(tellDiscord, DISCORD_EVERY);

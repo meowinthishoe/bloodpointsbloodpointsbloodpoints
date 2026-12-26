@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.0
+- Settings now says when your session will be posted to Discord, under "Post my stats to Discord after each session". After you close the game it shows the time, such as "Your session posts at about 11:52 PM".
+- Fixed: the message about a session could get lost when the computer went off just before it was posted. It now comes the next time the app starts.
+
 ## 1.22.1
 - With the group size on, your Discord profile now always says where you are, such as "Lobby, game 12 · 1,441,500 BP this session". Before, that took turns with your bloodpoints when they didn't fit on one line.
 

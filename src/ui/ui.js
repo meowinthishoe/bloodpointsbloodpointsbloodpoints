@@ -2193,6 +2193,14 @@ const prestigeHook = webhookPart('prestige', {
     return { problem, text: picture ? 'Posted a picture of the game. Look in your Discord channel.' : 'Posted a message without a picture, because the game is not open.' };
   },
 });
+/** When the next session is posted, for what `nextPost` in main.js gives. */
+function nextPostText({ state, at, games }) {
+  if (state === 'posting') return 'Getting your last games, then posting your session. This can take a few minutes.';
+  if (state === 'unread') return 'Turn on "Read the scoreboard after each game" first.';
+  if (state === 'waiting') return 'Your session posts by itself, about 5 minutes after you close the game.';
+  return games ? `Your session posts at about ${time(at)}, unless you open the game again before then.`
+    : `No finished game seen this session. The app looks once more at about ${time(at)}, and posts if it finds one.`;
+}
 function renderSettings(settings) {
   for (const box of document.querySelectorAll('[data-setting]')) box.checked = settings[box.dataset.setting];
   $('overlay-info').hidden = !settings.overlay;
@@ -2204,6 +2212,7 @@ function renderSettings(settings) {
   $('discord-party').value = settings.party;
   $('discord-text').textContent = settings.discordSays;
   sessionHook.render(settings.webhookOn, settings.webhook);
+  $('webhook-next').textContent = settings.webhook.saved ? nextPostText(settings.webhook.next) : '';
   prestigeHook.render(settings.prestigeOn, settings.prestigeWebhook);
   $('note-key-info').hidden = !settings.noteKeyOn;
   $('note-key').value = settings.noteKey;
