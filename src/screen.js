@@ -4,6 +4,7 @@
 // The one exception is the picture of a new prestige, when that is turned on.
 const { desktopCapturer, nativeImage, screen } = require('electron');
 const { createPrestiges, createPurchase, createVisit, isSpending, readBloodweb } = require('./bloodweb');
+const { createNameReader } = require('./characterName');
 const { createMapReader } = require('./mapName');
 const { createReader } = require('./scoreboard');
 const { createPayout } = require('./payout');
@@ -42,16 +43,22 @@ const toImage = (img) => ({ ...img.getSize(), data: img.toBitmap() });
  * while. `onOpen` hears straight away that the game's window appeared or went, and
  * `onSeen` what each look at it showed. `keepSitting` is as in createSitting.
  * While `wantsMap(time)` a look also has the `map` when its name shows, where
- * `mapNames` gives those you played. While `wantsPrestiges()`, `onPrestige` gets { number, file } of each new prestige.
+ * `mapNames` gives those you played. While `wantsPrestiges()`, `onPrestige` gets { number, name, file } of each new prestige.
+ * The `name` of the character is only read while `wantsName()`, and is one of those `characterNames` resolves to, or null.
  */
-function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPrestige, keepSitting, isWanted, wantsPrestiges, wantsMap, mapNames }) {
+function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPrestige, keepSitting, isWanted, wantsPrestiges, wantsName, characterNames, wantsMap, mapNames }) {
   const reader = createReader();
   const maps = createMapReader({ more: mapNames });
   let open = false; // the game's window was there at the last look
   const seen = {}; // For the Status window: when each thing was last seen since the app started.
   const payout = createPayout(onGame, onBalance);
   const sitting = createSitting(onStopped, keepSitting);
-  const prestiges = createPrestiges(({ number, picture }) => onPrestige({ number, file: toFile(picture) }));
+  const characters = createNameReader({ names: characterNames });
+  // Nothing waits for the name, so the next crest isn't missed. Without it there is still the picture.
+  const prestiges = createPrestiges(async ({ number, picture }) => {
+    const name = wantsName() ? await characters.read(toImage(picture)).catch(() => null) : null;
+    onPrestige({ number, name, file: toFile(picture) });
+  });
   const visit = createVisit();
   const purchase = createPurchase();
   let lastRead = 0; // when the numbers on the screen were last read

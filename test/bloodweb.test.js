@@ -6,7 +6,7 @@ const { createPrestiges, createPurchase, createVisit, isSpending, readBloodweb }
 const { decode, shape } = require('./png');
 
 const picture = (name) => decode(path.join(__dirname, 'fixtures', name));
-const real = { 54: picture('prestige-54.png'), 48: picture('prestige-48.png') };
+const real = { 63: picture('prestige-63.png'), 60: picture('prestige-60.png'), 54: picture('prestige-54.png'), 48: picture('prestige-48.png') };
 const base = shape(real[54], 1920, 1080);
 const full = () => ({ ...base, data: Buffer.from(base.data) });
 const digits = picture('digits.png'); // 0 to 9 in the game's font, each 60 wide
@@ -43,7 +43,7 @@ function withLevel(image, strokes) {
 
 test('the crest of a new prestige is found on real screens of any size', () => {
   for (const [w, h] of [[1920, 1080], [2560, 1440], [3840, 2160], [1600, 900]]) {
-    for (const n of [48, 54]) assert.deepEqual(readBloodweb(shape(real[n], w, h)), { open: true, prestige: { number: n } }, `${n} at ${w}`);
+    for (const n of [48, 54, 60, 63]) assert.deepEqual(readBloodweb(shape(real[n], w, h)), { open: true, prestige: { number: n } }, `${n} at ${w}`);
   }
 });
 

@@ -219,8 +219,10 @@ function gearInTable(answer) {
   const cast = (list, role) => {
     const from = people.search(new RegExp(`^(local )?${list}\\s*=\\s*\\{`, 'm'));
     const lines = from < 0 ? [] : people.slice(from, people.indexOf('\n}', from)).split('\n');
-    return lines.map((line) => line.match(/^\s*\{id\s*=\s*(\d+),\s*name\s*=\s*"((?:[^"\\]|\\.)+)"/)).filter(Boolean)
-      .map(([, id, name]) => ({ name: (role === 'killer' ? 'The ' : '') + unescaped(name), role, id: Number(id), icon: iconOf(unescaped(name)) }));
+    // One with a nickname, such as 'William "Bill" Overbeck', has a shorter name too, and that one has the picture.
+    return lines.map((line) => line.match(/^\s*\{id\s*=\s*(\d+),\s*name\s*=\s*(?:"((?:[^"\\]|\\.)+)"|'((?:[^'\\]|\\.)+)',\s*shortName\s*=\s*"([^"]+)")/)).filter(Boolean)
+      .map(([, id, plainName, , short]) => ({ id, name: unescaped(short || plainName) }))
+      .map(({ id, name }) => ({ name: (role === 'killer' ? 'The ' : '') + name, role, id: Number(id), icon: iconOf(name) }));
   };
   const items = rowsOf(loadout, 'items').filter(([, f]) => isUsual(f) && field(f, 'category')).map(([name, f]) => ({ name, type: field(f, 'category'), icon: iconOf(name) }));
   const addOns = rowsOf(loadout, 'addons').filter(([, f]) => isUsual(f) && (field(f, 'killer') || field(f, 'itemsCategory')))

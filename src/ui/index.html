@@ -358,6 +358,12 @@
   <div id="prestige-info">
     <label>Webhook link <input id="prestige-link" type="password" autocomplete="off" spellcheck="false"></label>
     <p>In Discord, on a server of your own: Edit Channel, Integrations, Webhooks, New Webhook, Copy Webhook URL. It can be another channel than the one for your sessions. Anyone with the link can post there, so it stays on this computer and out of your backups.</p>
+    <fieldset class="parts">
+      <legend>With the picture, say</legend>
+      <label><input data-setting="prestigeName" type="checkbox" role="switch"> Character name</label>
+      <label><input data-setting="prestigeLevel" type="checkbox" role="switch"> Prestige level</label>
+    </fieldset>
+    <p>With both on: "Vee Boonyasak is now Prestige 63". The app reads the name off the screen, and guesses when blood covers part of it. If it can't tell, it leaves the name out.</p>
     <p id="prestige-text" role="status"></p>
     <div class="actions"><button id="prestige-test">Post a test</button><button id="prestige-remove">Remove link</button></div>
   </div>

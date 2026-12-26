@@ -146,4 +146,4 @@ function createMapReader({ more = () => [] } = {}) {
   };
 }
 
-module.exports = { createMapReader, findMap, mapPicture };
+module.exports = { createMapReader, findMap, likeness, mapPicture, plain };
