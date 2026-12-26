@@ -23,7 +23,7 @@ const { createSpareTexts } = require('./spareTexts');
 const { createStore, BALANCES, SITE_STATS, SPARE_TEXTS, WEBHOOK, WIKI } = require('./store');
 const { byPerk, createTiers, markBest } = require('./tiers');
 const { createUpdater } = require('./updater');
-const { createWebhook, sessionMessage } = require('./webhook');
+const { createWebhook, prestigeMessage, sessionMessage } = require('./webhook');
 const { createWeek, withKnown } = require('./week');
 const { createWiki, withPictures, withPortraits } = require('./wiki');
 const site = require('./site');
@@ -64,7 +64,8 @@ let discordSays = ''; // for the Settings window
 let party = null; // how many you say you play with, until you stop playing
 let asking = null; // a timer, for the result of the last game
 let webhook;
-let webhookStore; // its link, apart from the games
+let prestigeWebhook; // the one for pictures of a new prestige
+let webhookStore; // the links of both, apart from the games
 const phase = createPhase(); // where in the game you are
 let marker; // the key for a note on the session
 let marked = null; // while it is on: { text, since, known }, with the ids of the games it already went over
@@ -552,6 +553,26 @@ async function testWebhook() {
   return webhook.test(messageFor(session.ms === null ? first.time : session.end - session.ms, session.end));
 }
 
+/** Keeps the link of the other webhook. Pictures that wait are only in memory, because they are large. */
+function prestigeCache() {
+  let unsent = [];
+  return {
+    get: () => ({ webhook: webhookStore.get().prestigeWebhook, unsent }),
+    update(changes) {
+      if ('webhook' in changes) webhookStore.update({ prestigeWebhook: changes.webhook });
+      if (changes.unsent) unsent = changes.unsent;
+    },
+  };
+}
+
+/** Posts the game as it looks now, or only a line of text when it isn't open. Resolves to { problem, picture }. */
+async function testPrestige() {
+  const file = await screenReader.takePicture().catch(() => null);
+  if (!file && gameOpen) return { problem: 'The app gets no picture of the game. Set the game to borderless or windowed fullscreen.', picture: false };
+  const message = { ...prestigeMessage({ number: null, file }), content: 'A test: your new prestiges will show up here.' };
+  return { problem: await prestigeWebhook.test(message), picture: Boolean(file) };
+}
+
 /** After you closed the game: gets the last games, then says what the session was worth. */
 async function onStopped(since, until) {
   setParty(null);
@@ -820,6 +841,7 @@ const SETTINGS = {
     set: (on) => { store.update({ discord: on }); tellDiscord(); },
   },
   webhookOn: { ...stored('webhookOn'), set: (on) => { store.update({ webhookOn: on }); if (!on) webhook.forget(); } },
+  prestigeOn: { ...stored('prestigeOn'), set: (on) => { store.update({ prestigeOn: on }); if (!on) prestigeWebhook.forget(); } },
   oldPerkNames: { ...stored('oldPerkNames'), set: (on) => { store.update({ oldPerkNames: on }); sendState(); } },
   overlay: {
     label: 'Show a small window on top of the game',
@@ -835,6 +857,7 @@ const settings = () => ({
   overlayLines: overlayLines(),
   discordParts: discordParts(), discordLogo: store.get().discordLogo, discordSays, party,
   webhook: { saved: Boolean(webhookStore.get().webhook), problem: webhook.problem() }, // The link itself stays here.
+  prestigeWebhook: { saved: Boolean(webhookStore.get().prestigeWebhook), problem: prestigeWebhook.problem() },
   noteKey: store.get().noteKey, noteText: store.get().noteText, noteKeyFailed: marker.failed(),
   backup: { folder: backupFolder(), ...backups.state() },
 });
@@ -990,9 +1013,12 @@ if (!app.requestSingleInstanceLock()) {
     if (store.get().seenVersion !== app.getVersion()) store.update({ seenVersion: app.getVersion() });
     webhookStore = createStore(path.join(app.getPath('userData'), 'webhook.json'), WEBHOOK);
     webhook = createWebhook({ fetch: (url, options) => net.fetch(url, options), cache: webhookStore, onChange: () => send('settings', settings()) });
+    prestigeWebhook = createWebhook({ fetch: (url, options) => net.fetch(url, options), cache: prestigeCache(), onChange: () => send('settings', settings()) });
     discord = createDiscord({ onProblem: (problem) => { if (problem || discordSays.startsWith('Discord refused')) sayDiscord(problem || ''); } });
     screenReader = createScreenReader({
       isWanted: () => store.get().readScreen,
+      wantsPrestiges: () => store.get().prestigeOn && Boolean(webhookStore.get().prestigeWebhook),
+      onPrestige: (found) => prestigeWebhook.send(prestigeMessage(found)),
       onGame: (game) => {
         store.update({ matches: addScreenGame(store.get().matches, game) });
         markNew();
@@ -1072,6 +1098,8 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('set-party', (_e, size) => setParty(size));
     ipcMain.handle('set-webhook', (_e, link) => (link === null ? webhook.remove() : webhook.set(link)));
     ipcMain.handle('test-webhook', () => testWebhook());
+    ipcMain.handle('set-prestige-webhook', (_e, link) => (link === null ? prestigeWebhook.remove() : prestigeWebhook.set(link)));
+    ipcMain.handle('test-prestige', () => testPrestige());
     ipcMain.handle('set-note-key', (_e, key, text) => setNoteKey(key, text));
     ipcMain.handle('open-site', () => openSite());
     ipcMain.handle('import-text', (_e, text) => importText(text));
@@ -1092,6 +1120,7 @@ if (!app.requestSingleInstanceLock()) {
       markEvents();
       backUp();
       webhook.retry();
+      prestigeWebhook.retry();
     };
     backUp().then(hourly); // First as it is, to notice lost games.
     setInterval(hourly, SYNC_EVERY);

@@ -1,0 +1,97 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { createPrestiges, readBloodweb } = require('../src/bloodweb');
+const { decode, shape } = require('./png');
+
+const picture = (name) => decode(path.join(__dirname, 'fixtures', name));
+const real = { 54: picture('prestige-54.png'), 48: picture('prestige-48.png') };
+const base = shape(real[54], 1920, 1080);
+const full = () => ({ ...base, data: Buffer.from(base.data) });
+const digits = picture('digits.png'); // 0 to 9 in the game's font, each 60 wide
+
+/** A real screen with another number on its crest, in front of a flat `back`. */
+function withNumber(n, back) {
+  const image = full();
+  const wide = 49; // from one digit to the next
+  const text = String(n);
+  const left = Math.round(679 - (text.length * wide) / 2 - (60 - wide) / 2);
+  for (let y = 0; y < 80; y += 1) for (let x = 585; x < 775; x += 1) image.data.fill(back, ((y + 490) * 1920 + x) * 4, ((y + 490) * 1920 + x) * 4 + 3);
+  [...text].forEach((d, i) => {
+    const ink = (x, y) => (x < 0 || y < 0 || x >= 60 || y >= 80 ? 0 : digits.at(d * 60 + x, y)[0]);
+    for (let y = 0; y < 80; y += 1) {
+      for (let x = 0; x < 60; x += 1) {
+        const at = ((y + 490) * 1920 + left + i * wide + x) * 4;
+        const dark = Math.max(ink(x - 2, y), ink(x + 2, y), ink(x, y - 2), ink(x, y + 2)) > 100; // the edge around it
+        const v = ink(x, y);
+        if (v > 0) image.data.fill(Math.max(v, dark ? 0 : image.data[at]), at, at + 3);
+        else if (dark) image.data.fill(20, at, at + 3);
+      }
+    }
+  });
+  return image;
+}
+
+/** Hides the "1" in "BLOODWEB LEVEL 1", and puts `strokes` there: [x, width]. */
+function withLevel(image, strokes) {
+  const paint = (x, w, v) => { for (let y = 76; y < 92; y += 1) image.data.fill(v, (y * 1920 + x) * 4, (y * 1920 + x + w) * 4); };
+  paint(546, 60, 0);
+  for (const [x, w] of strokes) paint(x, w, 180);
+  return image;
+}
+
+test('the crest of a new prestige is found on real screens of any size', () => {
+  for (const [w, h] of [[1920, 1080], [2560, 1440], [3840, 2160], [1600, 900]]) {
+    for (const n of [48, 54]) assert.deepEqual(readBloodweb(shape(real[n], w, h)), { open: true, prestige: { number: n } }, `${n} at ${w}`);
+  }
+});
+
+test('every prestige from 1 to 100 is read, on dark and nearly white crests', () => {
+  for (let n = 1; n <= 100; n += 1) {
+    for (const back of [30, 200]) assert.deepEqual(readBloodweb(withNumber(n, back)).prestige, { number: n }, `${n} on ${back}`);
+  }
+  assert.deepEqual(readBloodweb(withNumber(101, 30)).prestige, { number: null }); // There is no such prestige.
+});
+
+test('a level you reach is not a prestige', () => {
+  const read = (n, strokes) => readBloodweb(withLevel(withNumber(n, 30), strokes)).prestige;
+  assert.deepEqual(read(12, [[553, 6]]), { number: 12 }); // level 1
+  assert.equal(read(12, [[553, 6], [564, 9]]), null); // 12
+  assert.equal(read(11, [[553, 6], [564, 6]]), null); // 11
+  assert.equal(read(7, [[553, 9]]), null); // 7
+  assert.deepEqual(read(51, [[553, 9]]), { number: 51 }); // No level is this high.
+});
+
+test('other screens have no prestige', () => {
+  assert.deepEqual(readBloodweb(shape(picture('scoreboard.png'), 1920, 1080)), { open: false, prestige: null });
+  assert.deepEqual(readBloodweb({ width: 1920, height: 1080, data: Buffer.alloc(1920 * 1080 * 4, 255) }), { open: false, prestige: null });
+  assert.deepEqual(readBloodweb({ width: 800, height: 600, data: Buffer.alloc(800 * 600 * 4) }), { open: false, prestige: null });
+  const empty = full();
+  for (let y = 430; y < 670; y += 1) empty.data.fill(40, (y * 1920 + 550) * 4, (y * 1920 + 810) * 4);
+  assert.deepEqual(readBloodweb(empty), { open: true, prestige: null }); // the bloodweb without a crest
+});
+
+test('each prestige gives one picture, the second one seen', () => {
+  const got = [];
+  const prestiges = createPrestiges(({ number, picture: p }) => got.push([number, p]));
+  let time = 0;
+  const see = (...numbers) => numbers.forEach((n) => { time += 500; prestiges.see({ time, prestige: n === undefined ? null : { number: n }, picture: time }); });
+  see(undefined, 54, 54, 54, undefined, 54);
+  assert.deepEqual(got.splice(0), [[54, 1500]]);
+  see(55, 55, undefined); // right after it
+  assert.deepEqual(got.splice(0), [[55, 4000]]);
+  see(56, undefined); // It was gone at the second look.
+  assert.deepEqual(got.splice(0), [[56, 5000]]);
+  see(null, 57, null, undefined); // The number was unclear at first.
+  assert.deepEqual(got.map(([n]) => n), [57]);
+  got.length = 0;
+  time += 60000;
+  see(null, undefined); // Once and unclear is too little.
+  assert.deepEqual(got, []);
+  see(null, null, null);
+  assert.deepEqual(got.splice(0).map(([n]) => n), [null]);
+  time += 60000;
+  see(57, 57); // another character
+  assert.deepEqual(got.map(([n]) => n), [57]);
+});

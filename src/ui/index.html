@@ -248,7 +248,7 @@
     <button id="settings-x" class="icon-only" autofocus title="Close" aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
   </header>
   <label class="setting">
-    <span><strong>Read the scoreboard after each game</strong> Your score shows up as soon as a game ends. The app only looks at the Dead by Daylight window, and never saves or sends pictures.</span>
+    <span><strong>Read the scoreboard after each game</strong> Your score shows up as soon as a game ends. The app only looks at the Dead by Daylight window, and never saves or sends pictures, unless you turn on posting your prestiges.</span>
     <input id="set-readScreen" data-setting="readScreen" type="checkbox" role="switch">
   </label>
   <label class="setting">
@@ -338,6 +338,16 @@
     <p>In Discord, on a server of your own: Edit Channel, Integrations, Webhooks, New Webhook, Copy Webhook URL. Anyone with the link can post there, so it stays on this computer and out of your backups.</p>
     <p id="webhook-text" role="status"></p>
     <div class="actions"><button id="webhook-test">Post my last session</button><button id="webhook-remove">Remove link</button></div>
+  </div>
+  <label class="setting">
+    <span><strong>Post a screenshot of each prestige to Discord</strong> When a character reaches a new prestige, the app takes a picture of the game while the crest shows, and posts it. It shows all that is on the screen, also the chat. Works for prestige 1 to 100. Needs scoreboard reading.</span>
+    <input data-setting="prestigeOn" type="checkbox" role="switch">
+  </label>
+  <div id="prestige-info">
+    <label>Webhook link <input id="prestige-link" type="password" autocomplete="off" spellcheck="false"></label>
+    <p>In Discord, on a server of your own: Edit Channel, Integrations, Webhooks, New Webhook, Copy Webhook URL. It can be another channel than the one for your sessions. Anyone with the link can post there, so it stays on this computer and out of your backups.</p>
+    <p id="prestige-text" role="status"></p>
+    <div class="actions"><button id="prestige-test">Post a test</button><button id="prestige-remove">Remove link</button></div>
   </div>
   <label class="setting">
     <span><strong>Note hotkey</strong> A key that puts a note on your whole session while you play, such as "with friends". Press it again to take the note off. It only works while Dead by Daylight is open. Needs scoreboard reading.</span>

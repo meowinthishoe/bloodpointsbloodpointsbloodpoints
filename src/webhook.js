@@ -1,8 +1,9 @@
 'use strict';
-// Posts what a session was worth to a Discord webhook of your own.
+// Posts what a session was worth, or a picture of a new prestige, to a Discord webhook of your own.
 const { lasted } = require('./session');
 
 const TIMEOUT = 15 * 1000;
+const PICTURE_TIMEOUT = 2 * 60 * 1000; // a few MB, over a slow line
 const MOST_WAITING = 10; // messages kept while you're offline
 
 /** The address of a webhook as Discord gives it, or null when it is something else. */
@@ -41,6 +42,18 @@ function sessionMessage({ matches, total, average, perHour, best, escapes, kills
   };
 }
 
+/** The message with the picture of a new prestige. `number` is null when it couldn't be read. */
+const prestigeMessage = ({ number, file }) => ({ username: 'Bloodpoint Tracker', allowed_mentions: { parse: [] }, content: number === null ? 'New prestige' : `Prestige ${number}`, file });
+
+/** What to give `fetch` for a message. One with a `file`, as { name, type, data }, goes as a form. */
+function requestOf({ file, ...message }) {
+  if (!file) return { headers: { 'content-type': 'application/json' }, body: JSON.stringify(message), signal: AbortSignal.timeout(TIMEOUT) };
+  const body = new FormData();
+  body.append('payload_json', JSON.stringify(message));
+  body.append('files[0]', new Blob([file.data], { type: file.type }), file.name);
+  return { body, signal: AbortSignal.timeout(PICTURE_TIMEOUT) };
+}
+
 /**
  * `cache` is a store with { webhook, unsent }. A message that can't be sent now is
  * kept and tried again. `onChange` hears that `problem()` may be different.
@@ -54,10 +67,10 @@ function createWebhook({ fetch, cache, onChange = () => {} }) {
     const { webhook } = cache.get();
     if (!webhook) return { message: 'Paste a webhook link first.', final: true };
     try {
-      const response = await fetch(webhook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT) });
+      const response = await fetch(webhook, { method: 'POST', ...requestOf(body) });
       if (response.ok) return null;
       if ([401, 403, 404].includes(response.status)) return { message: 'Discord does not know this webhook any more. Make a new one and paste its link.', final: true };
-      return { message: `Discord answered with error ${response.status}.`, final: response.status === 400 };
+      return { message: `Discord answered with error ${response.status}.`, final: [400, 413].includes(response.status) };
     } catch {
       return { message: 'Discord could not be reached.', final: false };
     }
@@ -110,4 +123,4 @@ function createWebhook({ fetch, cache, onChange = () => {} }) {
   };
 }
 
-module.exports = { createWebhook, sessionMessage, webhookOf };
+module.exports = { createWebhook, prestigeMessage, sessionMessage, webhookOf };

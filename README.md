@@ -29,7 +29,7 @@ The app also reads your score from the end-game scoreboard, so a game shows up a
 - The scoreboard leaves out offerings (cakes, streamers) and event bonuses. The app works out what you were really paid from how much your bloodpoint balance rose: the balance in the menu or lobby before the match, against the balance after it. Anything else the game pays out at the same moment, such as a finished challenge, is included.
 - If it can't measure that, for example because the app was started mid-match, it saves the plain score and marks the game "without bonuses".
 - It needs the game in fullscreen or borderless mode at a 16:9 or wider resolution, the default UI scale, and a normal five-player match. If a number is unclear it records nothing.
-- It only looks at the Dead by Daylight window. Pictures are never saved or sent. You can turn it off in **Settings**.
+- It only looks at the Dead by Daylight window. Pictures are never saved, and never sent, unless you let it post your prestiges to Discord. You can turn it off in **Settings**.
 - When the same game arrives from the stats site, the site's version replaces the one read from the screen, so it counts once. Open the game to see whether both numbers agreed. Games are paired by score and by when they ended.
 
 You can also add a single game by pasting or choosing a full-screen screenshot of the scoreboard in **Import**.
@@ -87,7 +87,7 @@ The **note hotkey** in **Settings** is off by default. It puts a note, such as "
 
 ## On Discord
 
-Both are off until you turn them on in **Settings**, and need scoreboard reading.
+These are off until you turn them on in **Settings**, and need scoreboard reading.
 
 **Show it on my Discord profile** shows what you're doing while the game is open. You pick what it shows, and whether the picture is the logo of the game or of this app.
 
@@ -103,6 +103,12 @@ Both are off until you turn them on in **Settings**, and need scoreboard reading
 - To get a link, open the settings of a channel in a server of your own: **Integrations**, **Webhooks**, **New Webhook**, **Copy Webhook URL**.
 - Anyone with that link can post in the channel. The app keeps it in `%APPDATA%\bloodpoint-tracker\webhook.json`, and never puts it in a backup.
 - If you turn off the computer sooner, or are offline, the message comes later. Without a finished game there is no message.
+
+**Post a screenshot of each prestige to Discord** posts a picture of the game when a character reaches a new prestige, from 1 to 100. It has a webhook link of its own, so it can go to another channel.
+
+- The app notices the crest that shows in the middle of the bloodweb. While the bloodweb is open it looks about twice a second.
+- The picture is the whole game window, with all that is on it, such as the chat. **Post a test** posts what the game shows at that moment.
+- It isn't saved on your computer. If Discord can't be reached, the app tries again later, until you quit it.
 
 ## Importing without signing in to the app
 

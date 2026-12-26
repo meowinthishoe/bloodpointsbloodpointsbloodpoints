@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.21.0
+- The app can take a screenshot each time you prestige a character, and post it to Discord by itself. Turn on "Post a screenshot of each prestige to Discord" in Settings and paste a webhook link. It has a link of its own, so your prestiges can go to another channel than your sessions. It works for prestige 1 to 100.
+
 ## 1.20.0
 - New on your Discord profile, to tick in Settings: how many escaped last game, your escape streak, and your killer wins in a row. A killer win is 3 or 4 kills. A streak of 0 is not shown.
 - These need the stats site, because the scoreboard doesn't say who escaped. With one of them ticked, the app also syncs a minute after each game, and again five minutes later if the site didn't have the game yet.
