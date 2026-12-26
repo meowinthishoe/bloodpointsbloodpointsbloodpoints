@@ -75,22 +75,29 @@ const bp = (n) => `${whole.format(Math.round(n))} BP`;
 const line = (text) => (text.length > LONGEST ? `${text.slice(0, LONGEST - 1)}…` : text);
 
 const WHERE = {
-  lobby: ['In the lobby', (n) => `In the lobby, game ${n} is next`],
-  loading: ['Loading in', (n) => `Loading into game ${n}`],
+  lobby: ['In the lobby', (n) => `Lobby, game ${n}`],
+  loading: ['Loading in', (n) => `Loading game ${n}`],
   match: ['In a match', (n) => `In game ${n}`],
-  board: ['On the scoreboard', (n) => `Game ${n} just ended`],
+  board: ['Match ended', (n) => `Game ${n} ended`],
 };
 const GOALS = { day: "today's goal", week: 'the weekly goal', once: 'my goal' };
 
 /** The texts as lines that fit, each with as many as go in it. */
-function pages(texts) {
+function pages(texts, fits = FITS) {
   const list = [];
   for (const text of texts) {
     const longer = list.length ? `${list.at(-1)} · ${text}` : text;
-    if (list.length && longer.length <= FITS) list[list.length - 1] = longer;
+    if (list.length && longer.length <= fits) list[list.length - 1] = longer;
     else list.push(text);
   }
   return list;
+}
+
+/** The same, with `status` at the start of each line. A text that is too long for that goes without. */
+function pagesAfter(status, texts) {
+  const start = `${status} · `;
+  const list = pages(texts, FITS - start.length).map((text) => (start.length + text.length <= FITS ? start + text : text));
+  return list.length ? list : [status];
 }
 
 /** Which game of the session you are on. On the scoreboard that game can be saved already. */
@@ -117,8 +124,7 @@ function activityOf({ phase, since, session, today, last, goal, character, event
   const number = on('game') ? gameNumber(phase, session) : null;
   const status = where ? (number ? where[1](number) : where[0]) : number && `Game ${number}`;
   const group = on('group') && party;
-  const lines = pages([
-    group && status,
+  const texts = [
     on('session') && `${bp(session?.total || 0)} this session`,
     on('perHour') && session?.perHour && `${bp(session.perHour)} per hour`,
     on('today') && `${bp(today?.total || 0)} today`,
@@ -128,7 +134,8 @@ function activityOf({ phase, since, session, today, last, goal, character, event
     on('killerWins') && streaks?.killer > 0 && `killer win streak: ${streaks.killer}`,
     on('goal') && goal && `${Math.floor((goal.done / goal.target) * 100)}% of ${GOALS[goal.kind]}`,
     on('event') && event,
-  ].filter(Boolean));
+  ].filter(Boolean);
+  const lines = group && status ? pagesAfter(status, texts) : pages(texts);
   const turn = lines[Math.floor(now / TURN) % lines.length];
   const [details, state] = group ? [turn, 'In a Group'] : [status, turn];
   // Without a time Discord counts from the latest change, so it would start over each time.
