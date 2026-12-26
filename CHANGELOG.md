@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.22.0
+- Your Discord profile can look like the game's own status: tick "Group size" and "Picture of the map you're on" in Settings. It then says "In a Group (1 of 4)", and shows the map as its picture during a match.
+- The app reads the name of the map when a match starts, so the game has to be in English. A map you have no game on yet from the stats site shows the logo, with its name when you point at it.
+- "Party" is now "Group size". Once ticked it stays on, and starts at "Just me" each time you play. If you showed your party before, tick it again.
+- Your Discord profile no longer cuts off its line when you tick a lot: what doesn't fit takes turns, 30 seconds each.
+- It changes sooner when you go from the lobby to a match or the scoreboard.
+- Fixed: without "How long you've been playing", the timer on your profile started over all the time. It now shows how long you've been in the lobby or the match.
+
 ## 1.21.0
 - The app can take a screenshot each time you prestige a character, and post it to Discord by itself. Turn on "Post a screenshot of each prestige to Discord" in Settings and paste a webhook link. It has a link of its own, so your prestiges can go to another channel than your sessions. It works for prestige 1 to 100.
 

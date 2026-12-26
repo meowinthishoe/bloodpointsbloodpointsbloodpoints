@@ -1,13 +1,15 @@
 'use strict';
 // What your Discord profile says while you play: works out where in the game you
 // are, and puts that and your numbers into words.
+const { randomUUID } = require('node:crypto');
 const { SITES } = require('./pictures');
 
 // What it can show, in this order. The last ones are off until you turn them on.
-const PARTS = ['phase', 'game', 'session', 'time', 'perHour', 'today', 'last', 'escaped', 'escapes', 'killerWins', 'goal', 'character', 'event'];
+const PARTS = ['phase', 'game', 'group', 'map', 'session', 'time', 'perHour', 'today', 'last', 'escaped', 'escapes', 'killerWins', 'goal', 'character', 'event'];
 // These need the results of the stats site.
 const RESULT_PARTS = ['escaped', 'escapes', 'killerWins'];
 const PARTIES = [1, 2, 3, 4];
+const GROUP = randomUUID(); // Discord wants a name for it. Nobody else has this one, so it never puts you together with others.
 const DEFAULT_PARTS = ['phase', 'game', 'session', 'time'];
 const GAME = 'Dead by Daylight';
 // The logos to choose from. Discord loads them from the repository, so they have to stay there.
@@ -17,34 +19,53 @@ const LOGOS = {
   app: { image: `${FILES}icon.png`, text: 'Bloodpoint Tracker' },
 };
 const LONGEST = 128; // letters Discord takes in a line
+const FITS = 44; // letters of it that show on a profile
+const TURN = 30 * 1000; // how long each part of a longer line shows
 
-const GLANCE = 10 * 1000; // the balance can be unreadable for a look or two, such as under a pop-up
+const GLANCE = 8 * 1000; // the balance can be unreadable for a look or two, such as under a pop-up
+const MAP_WITHIN = 3 * 60 * 1000; // the name of the map shows by then, counted from the lobby
 const LOADING = 90 * 1000; // as long as payout.js needs to call it a match
 
 /**
  * Follows where you are. The balance is on screen in the menus and the lobby, and
  * gone from the moment a match loads until its scoreboard. So without either it is
- * loading at first, and a match after a while. Says nothing until it saw one of them.
+ * loading at first, and a match after a while, or as soon as the name of its map
+ * shows. Says nothing until it saw one of them.
  */
 function createPhase() {
   let last = null; // { at, time } of the last look that showed the balance or the scoreboard
   let began = null; // when the latest match began to load
+  let start = null; // since when it shows what it did at the last look
+  let match = null; // { map, time } once the name of the map showed, until you are back in the lobby
+  const inMatch = () => match !== null && (!last || match.time > last.time);
   return {
-    see({ time, board, balance }) {
-      if (!board && balance === null) return;
-      if (last && time - last.time >= LOADING) began = last.time;
-      last = { at: board ? 'board' : 'lobby', time };
+    see({ time, board, balance, map = null }) {
+      if (!board && balance === null) {
+        if (map && !inMatch()) match = { map, time };
+        return;
+      }
+      if (inMatch()) began = last ? last.time : match.time;
+      else if (last && time - last.time >= LOADING) began = last.time;
+      const at = board ? 'board' : 'lobby';
+      if (last?.at !== at || time - last.time >= LOADING || inMatch()) start = time;
+      last = { at, time };
+      if (!board) match = null;
     },
     forget() {
       last = null;
       began = null;
+      match = null;
     },
-    /** { at, began }: `at` is 'lobby', 'loading', 'match', 'board' or null. */
+    /** Whether a match may begin now, so the name of its map can show. */
+    awaitsMap: (time) => last?.at === 'lobby' && !inMatch() && time - last.time < MAP_WITHIN,
+    /** { at, since, began, map }: `at` is 'lobby', 'loading', 'match', 'board' or null, and `since` when that began. */
     now(time) {
-      if (!last) return { at: null, began };
+      const map = match?.map || null;
+      if (inMatch()) return { at: 'match', since: match.time, began: last ? last.time : match.time, map };
+      if (!last) return { at: null, since: null, began, map };
       const gone = time - last.time;
-      if (gone < GLANCE) return { at: last.at, began };
-      return gone < LOADING ? { at: last.at === 'board' ? 'board' : 'loading', began } : { at: 'match', began: last.time };
+      if (gone < GLANCE || (last.at === 'board' && gone < LOADING)) return { at: last.at, since: start, began, map };
+      return gone < LOADING ? { at: 'loading', since: last.time, began, map } : { at: 'match', since: last.time, began: last.time, map };
     },
   };
 }
@@ -61,6 +82,17 @@ const WHERE = {
 };
 const GOALS = { day: "today's goal", week: 'the weekly goal', once: 'my goal' };
 
+/** The texts as lines that fit, each with as many as go in it. */
+function pages(texts) {
+  const list = [];
+  for (const text of texts) {
+    const longer = list.length ? `${list.at(-1)} · ${text}` : text;
+    if (list.length && longer.length <= FITS) list[list.length - 1] = longer;
+    else list.push(text);
+  }
+  return list;
+}
+
 /** Which game of the session you are on. On the scoreboard that game can be saved already. */
 function gameNumber({ at, began }, session) {
   if (!session) return 1;
@@ -73,17 +105,20 @@ function gameNumber({ at, began }, session) {
  * it, `since` when you began to play, `session` and `today` as in stats.js, `last`
  * the last game, `goal` the first unfinished one, `character` the last you are known
  * to have played, and `event` the name of what is on. `escaped` is how many survivors
- * did in the last game, `streaks` as Stats.winStreaks gives them, and `party` how many
- * you said you are. Those can be null.
- * `logo` is one of LOGOS.
+ * did in the last game, `streaks` as Stats.winStreaks gives them, `party` how many
+ * you said you are, and `mapImage` the picture of the map in `phase`. Those can be null.
+ * `logo` is one of LOGOS. What doesn't fit in one line takes turns, by `now`.
+ * With the group it looks as the game's own status does: "In a Group (1 of 4)" has
+ * the second line, and the rest goes on the first.
  */
-function activityOf({ phase, since, session, today, last, goal, character, event, escaped, streaks, party }, shows, logo = 'game') {
+function activityOf({ phase, since, session, today, last, goal, character, event, escaped, streaks, party, mapImage }, shows, logo = 'game', now = 0) {
   const on = (part) => shows.includes(part);
   const where = on('phase') && WHERE[phase.at];
   const number = on('game') ? gameNumber(phase, session) : null;
-  const details = where ? (number ? where[1](number) : where[0]) : number && `Game ${number}`;
-  const state = [
-    party && (party === 1 ? 'Solo' : `Party of ${party}`),
+  const status = where ? (number ? where[1](number) : where[0]) : number && `Game ${number}`;
+  const group = on('group') && party;
+  const lines = pages([
+    group && status,
     on('session') && `${bp(session?.total || 0)} this session`,
     on('perHour') && session?.perHour && `${bp(session.perHour)} per hour`,
     on('today') && `${bp(today?.total || 0)} today`,
@@ -93,17 +128,24 @@ function activityOf({ phase, since, session, today, last, goal, character, event
     on('killerWins') && streaks?.killer > 0 && `killer win streak: ${streaks.killer}`,
     on('goal') && goal && `${Math.floor((goal.done / goal.target) * 100)}% of ${GOALS[goal.kind]}`,
     on('event') && event,
-  ].filter(Boolean).join(' · ');
-  const picture = on('character') && character?.image && new URL(character.image, `${SITES.site}/`).href;
+  ].filter(Boolean));
+  const turn = lines[Math.floor(now / TURN) % lines.length];
+  const [details, state] = group ? [turn, 'In a Group'] : [status, turn];
+  // Without a time Discord counts from the latest change, so it would start over each time.
+  const start = on('time') && since ? since : phase.since;
+  const map = on('map') && phase.map;
+  const [image, about] = map ? [mapImage, map] : on('character') && character ? [character.image, `Last played: ${character.name}`] : [];
+  const { image: ours, text } = LOGOS[logo];
   return {
     name: GAME,
     type: 0, // "Playing"
     ...(details && { details: line(details) }),
     ...(state && { state: line(state) }),
-    ...(on('time') && since && { timestamps: { start: since } }),
-    assets: picture
-      ? { large_image: picture, large_text: line(`Last played: ${character.name}`), small_image: LOGOS[logo].image, small_text: LOGOS[logo].text }
-      : { large_image: LOGOS[logo].image, large_text: LOGOS[logo].text },
+    ...(start && { timestamps: { start } }),
+    ...(group && { party: { id: GROUP, size: [group, 4] } }),
+    assets: image
+      ? { large_image: new URL(image, `${SITES.site}/`).href, large_text: line(about), small_image: ours, small_text: text }
+      : { large_image: ours, large_text: map || text },
   };
 }
 

@@ -104,12 +104,22 @@ test('where you are follows from the balance and the scoreboard', () => {
   assert.equal(at(1241), null);
 });
 
-const shown = (extra, shows = DEFAULT_PARTS) => activityOf({ phase: { at: 'match', began: 100 }, since: 5, session: { matches: 4, total: 312000, perHour: 95000.4, end: 50 }, today: { total: 500000 }, last: { bloodpoints: 40000 }, goal: { kind: 'week', done: 2, target: 3 }, character: { name: 'The Nurse', image: 'a/nurse.png' }, event: 'BLOODHUNT!', ...extra }, shows);
+const shown = (extra, shows = DEFAULT_PARTS, now = 0) => activityOf({ phase: { at: 'match', began: 100 }, since: 5, session: { matches: 4, total: 312000, perHour: 95000.4, end: 50 }, today: { total: 500000 }, last: { bloodpoints: 40000 }, goal: { kind: 'week', done: 2, target: 3 }, character: { name: 'The Nurse', image: 'a/nurse.png' }, event: 'BLOODHUNT!', ...extra }, shows, 'game', now);
+/** Each line that takes a turn. */
+const turns = (extra, shows) => {
+  const list = [];
+  for (let now = 0; ; now += 30 * SEC) {
+    const { state } = shown(extra, shows, now);
+    if (list.includes(state)) return list;
+    list.push(state);
+  }
+};
 
 test('the profile says what you ticked', () => {
   const all = shown({}, PARTS);
   assert.equal(all.details, 'In game 5');
-  assert.equal(all.state, '312,000 BP this session · 95,000 BP per hour · 500,000 BP today · last game 40,000 BP · 66% of the weekly goal · BLOODHUNT!');
+  assert.deepEqual(turns({}, PARTS), ['312,000 BP this session · 95,000 BP per hour', '500,000 BP today · last game 40,000 BP', '66% of the weekly goal · BLOODHUNT!']);
+  assert.equal(shown({}, PARTS, 29 * SEC).state, all.state); // not sooner
   assert.deepEqual(all.timestamps, { start: 5 });
   assert.equal(all.assets.large_image, 'https://assets.live.bhvraccount.com/a/nurse.png');
   const usual = shown({});
@@ -126,10 +136,56 @@ test('the profile says what you ticked', () => {
   assert.equal(shown({ session: null, last: undefined, goal: undefined, character: undefined, event: undefined }, PARTS).state, '0 BP this session · 500,000 BP today');
 });
 
-test('streaks, escapes and the party are shown when known', () => {
+test('without the playing time, the timer has when you got where you are', () => {
+  assert.deepEqual(shown({ phase: { at: 'match', since: 7, began: 7 } }, ['phase']).timestamps, { start: 7 });
+  assert.deepEqual(shown({ phase: { at: 'match', since: 7, began: 7 } }, ['phase', 'time']).timestamps, { start: 5 });
+  const phase = createPhase();
+  const see = (sec, extra) => phase.see({ time: sec * SEC, board: false, balance: null, ...extra });
+  const since = (sec) => phase.now(sec * SEC).since;
+  assert.equal(since(1), null);
+  see(10, { balance: 5 }); see(20, { balance: 5 });
+  assert.equal(since(21), 10 * SEC);
+  assert.equal(since(35), 20 * SEC); // loading, or a menu without the balance
+  see(40, { balance: 5 });
+  assert.equal(since(41), 10 * SEC); // It was only a menu.
+  assert.deepEqual([since(60), since(500)], [40 * SEC, 40 * SEC]); // A match goes on from its loading.
+  see(600, { board: true }); see(605, { board: true });
+  assert.deepEqual([since(606), since(650)], [600 * SEC, 600 * SEC]);
+  see(700, { balance: 6 });
+  assert.equal(since(701), 700 * SEC);
+});
+
+test("with the group and the map it looks like the game's own status", () => {
+  const phase = { at: 'match', since: 7, began: 1, map: 'Coal Tower' };
+  const own = shown({ phase, party: 1, mapImage: 'a/coal.png' }, ['phase', 'group', 'map']);
+  assert.deepEqual([own.details, own.state, own.party.size, own.timestamps], ['In a match', 'In a Group', [1, 4], { start: 7 }]);
+  assert.deepEqual([own.assets.large_image, own.assets.large_text], ['https://assets.live.bhvraccount.com/a/coal.png', 'Coal Tower']);
+  assert.equal(shown({ phase, party: 2 }, ['phase', 'group', 'session']).details, 'In a match · 312,000 BP this session');
+  const unknown = shown({ phase, mapImage: null }, ['map', 'character']).assets;
+  assert.deepEqual([unknown.large_image, unknown.large_text], [LOGOS.game.image, 'Coal Tower']);
+  const off = shown({ phase, party: 2, mapImage: 'a/coal.png' }, ['phase']);
+  assert.deepEqual(['party' in off, 'state' in off, off.assets.large_image], [false, false, LOGOS.game.image]);
+});
+
+test('the name of the map says that the match began', () => {
+  const phase = createPhase();
+  const see = (sec, extra) => phase.see({ time: sec * SEC, board: false, balance: null, map: null, ...extra });
+  const now = (sec) => phase.now(sec * SEC);
+  assert.equal(phase.awaitsMap(5 * SEC), false);
+  see(10, { balance: 5 });
+  assert.deepEqual([phase.awaitsMap(12 * SEC), phase.awaitsMap(500 * SEC)], [true, false]);
+  see(50, { map: 'Coal Tower' });
+  assert.equal(phase.awaitsMap(52 * SEC), false);
+  assert.deepEqual(now(51), { at: 'match', since: 50 * SEC, began: 10 * SEC, map: 'Coal Tower' });
+  see(600, { board: true });
+  assert.deepEqual(now(601), { at: 'board', since: 600 * SEC, began: 10 * SEC, map: 'Coal Tower' });
+  see(620, { balance: 6 });
+  assert.deepEqual([now(621).at, now(621).map, phase.awaitsMap(630 * SEC)], ['lobby', null, true]);
+});
+
+test('streaks and escapes are shown when known', () => {
   const parts = ['escaped', 'escapes', 'killerWins'];
-  assert.equal(shown({ escaped: 0, streaks: { survivor: 3, killer: 12 }, party: 2 }, parts).state, 'Party of 2 · 0 of 4 escaped last game · escape streak: 3 · killer win streak: 12');
-  assert.equal(shown({ party: 1 }, []).state, 'Solo');
+  assert.deepEqual(turns({ escaped: 0, streaks: { survivor: 3, killer: 12 }, party: 2 }, parts), ['0 of 4 escaped last game · escape streak: 3', 'killer win streak: 12']);
   assert.equal(shown({ escaped: null, streaks: { survivor: 0, killer: 0 } }, parts).state, undefined);
   assert.equal(shown({ escaped: 2, streaks: { survivor: 3, killer: 2 } }).state, '312,000 BP this session'); // not ticked
 });

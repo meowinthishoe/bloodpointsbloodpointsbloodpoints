@@ -93,9 +93,12 @@ These are off until you turn them on in **Settings**, and need scoreboard readin
 
 - Where you are follows from the bloodpoint balance, which is on screen in the menus and the lobby but not during a match. So the menus count as the lobby, the first 90 seconds without a balance count as loading, and after that you're in a match. A screen without the balance, such as the game's settings, can look like loading or a match.
 - If the app starts during a match, it doesn't say where you are until it has seen the lobby or the scoreboard.
-- The time counts from when the app first saw the game open.
+- The time counts from when the app first saw the game open. If you untick it, the timer shows how long you've been in the lobby or in this match, because Discord always shows one.
+- Discord cuts off long lines, so what doesn't fit takes turns, 30 seconds each.
 - Escapes and streaks come from the stats site, because the scoreboard doesn't say who escaped. With one of them ticked, the app also syncs a minute after each game, and once more five minutes later if the game wasn't there yet. Escaping is a win as survivor, 3 or 4 kills one as killer. A streak of 0 isn't shown, and a game without a known result doesn't change it.
-- The app can't see your party, so you pick its size yourself. It resets when you stop playing.
+- The app can't see your group, so you pick its size yourself. It goes back to "Just me" when you stop playing.
+- With the group size ticked, "In a Group (1 of 4)" has the second line and the rest goes on the first. Tick the map too, and untick how long you've been playing, for the look of the game's own status.
+- The map is read from its name at the bottom left when a match starts, so the game has to be in English. The app only looks for it while this and the Discord profile are both on, for up to three minutes after the lobby. If the app misses it, there is no map that match. Pictures of maps come from your games on the stats site. A map you haven't played shows the logo instead.
 - It goes to the Discord app on this computer, which shows it to others as it does for any game. Discord loads the pictures itself.
 
 **Post my stats to Discord after each session** sends a message to a webhook of your own, about five minutes after you close the game.

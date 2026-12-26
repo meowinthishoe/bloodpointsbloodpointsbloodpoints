@@ -4,6 +4,7 @@
 // The one exception is the picture of a new prestige, when that is turned on.
 const { desktopCapturer, nativeImage, screen } = require('electron');
 const { createPrestiges, readBloodweb } = require('./bloodweb');
+const { createMapReader } = require('./mapName');
 const { createReader } = require('./scoreboard');
 const { createPayout } = require('./payout');
 const { createSitting } = require('./session');
@@ -12,6 +13,7 @@ const GAME = /^dead\s*by\s*daylight\s*$/i;
 const LOOK_FOR_GAME = 15 * 1000;
 const LOOK_AT_GAME = 3000;
 const LOOK_AGAIN = 1500; // while the scoreboard is up, to confirm it before it closes
+const LOOK_FOR_MAP = 1500; // while a match may begin: the name of the map shows for a few seconds
 const LOOK_AT_BLOODWEB = 400; // the crest of a new prestige shows for a moment only
 const MOST_BYTES = 8 * 1024 * 1024; // Discord takes 10 MB
 
@@ -36,10 +38,12 @@ const toImage = (img) => ({ ...img.getSize(), data: img.toBitmap() });
  * `onStopped` is called with when you began, once the game has been closed for a
  * while. `onOpen` hears straight away that the game's window appeared or went, and
  * `onSeen` what each look at it showed. `keepSitting` is as in createSitting.
- * While `wantsPrestiges()`, `onPrestige` gets { number, file } of each new prestige.
+ * While `wantsMap(time)` a look also has the `map` when its name shows, where
+ * `mapNames` gives those you played. While `wantsPrestiges()`, `onPrestige` gets { number, file } of each new prestige.
  */
-function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPrestige, keepSitting, isWanted, wantsPrestiges }) {
+function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPrestige, keepSitting, isWanted, wantsPrestiges, wantsMap, mapNames }) {
   const reader = createReader();
+  const maps = createMapReader({ more: mapNames });
   let open = false; // the game's window was there at the last look
   const seen = {}; // For the Status window: when each thing was last seen since the app started.
   const payout = createPayout(onGame, onBalance);
@@ -89,13 +93,16 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
       }
       const found = await read(image);
       payout.see({ ...found, time });
-      onSeen({ ...found, time });
+      const beginning = !found.board && found.balance === null && !onBloodweb && wantsMap(time);
+      const map = beginning ? await maps.read(image, time).catch(() => null) : null;
+      onSeen({ ...found, map, time });
       if (found.balance !== null) seen.balance = { time, value: found.balance };
       if (found.board) seen.board = { time };
       if (found.score !== null) seen.score = { time, value: found.score };
       seen.error = null;
       if (found.board) return LOOK_AGAIN;
       if (onBloodweb) return LOOK_AT_BLOODWEB;
+      if (beginning && !map) return LOOK_FOR_MAP;
     }
     return LOOK_AT_GAME;
   }
