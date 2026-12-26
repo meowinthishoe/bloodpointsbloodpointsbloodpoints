@@ -243,7 +243,10 @@
   <button id="update">Check for updates</button>
 </footer>
 <dialog id="settings-dialog" aria-labelledby="settings-title">
-  <h2 id="settings-title">Settings</h2>
+  <header class="stays">
+    <h2 id="settings-title">Settings</h2>
+    <button id="settings-x" class="icon-only" autofocus title="Close" aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+  </header>
   <label class="setting">
     <span><strong>Read the scoreboard after each game</strong> Your score shows up as soon as a game ends. The app only looks at the Dead by Daylight window, and never saves or sends pictures, unless you turn on posting your prestiges.</span>
     <input id="set-readScreen" data-setting="readScreen" type="checkbox" role="switch">
@@ -298,6 +301,16 @@
         <option value="app">Bloodpoint Tracker</option>
       </select>
     </label>
+    <label>Party
+      <select id="discord-party">
+        <option value="">Not shown</option>
+        <option value="1">Solo</option>
+        <option value="2">Party of 2</option>
+        <option value="3">Party of 3</option>
+        <option value="4">Party of 4</option>
+      </select>
+    </label>
+    <p>The app can't see your party, so pick it here or by right-clicking its icon next to the clock. It resets when you stop playing.</p>
     <fieldset class="parts">
       <legend>Shows</legend>
       <label><input type="checkbox" data-part="phase"> In the lobby, loading or in a match</label>
@@ -307,6 +320,9 @@
       <label><input type="checkbox" data-part="perHour"> BP per hour this session</label>
       <label><input type="checkbox" data-part="today"> Bloodpoints today</label>
       <label><input type="checkbox" data-part="last"> Bloodpoints last game</label>
+      <label><input type="checkbox" data-part="escaped"> How many escaped last game</label>
+      <label><input type="checkbox" data-part="escapes"> Escape streak (survivor wins in a row)</label>
+      <label><input type="checkbox" data-part="killerWins"> Killer wins in a row (3 or 4 kills)</label>
       <label><input type="checkbox" data-part="goal"> How far your goal is</label>
       <label><input type="checkbox" data-part="character"> Picture of who you last played</label>
       <label><input type="checkbox" data-part="event"> Event that is on</label>
@@ -361,7 +377,7 @@
     <p>Pick a folder that OneDrive, Google Drive or Dropbox syncs, or one on another drive, and your games survive a broken disk too.</p>
     <div class="actions"><button id="backup-choose">Choose folder</button><button id="backup-open">Open folder</button></div>
   </div>
-  <div class="actions"><span class="grow"></span><button id="settings-close" autofocus class="primary">Close</button></div>
+  <div class="actions"><span class="grow"></span><button id="settings-close" class="primary">Close</button></div>
 </dialog>
 <dialog id="goals-dialog" aria-labelledby="goals-title">
   <h2 id="goals-title">Goals</h2>

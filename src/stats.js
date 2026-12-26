@@ -741,6 +741,15 @@
     };
   }
 
+  const KILLER_WIN = 3; // kills
+  /** How many games in a row you won until now, as survivor by escaping and as killer by killing at least three. */
+  function winStreaks(matches) {
+    return {
+      survivor: runs(matches, (m) => (m.me.outcome ? m.me.outcome === 'escaped' : null)).now.length,
+      killer: runs(matches, (m) => (Number.isFinite(m.kills) ? m.kills >= KILLER_WIN : null)).now.length,
+    };
+  }
+
   /** Totals per character played, most games first, with the best game of each. Games without a known character are left out. */
   function byCharacter(matches) {
     const groups = new Map();
@@ -756,6 +765,6 @@
 
   return {
     NO_OFFERING, BREAK, periodStart, periodKey, inPeriod, summarise, split, groupBy, timeline, fullTimeline, bests, byCharacter, perHour,
-    allHours, allWaits, waiting, results, insights, isIn, week, buildKey, hasBuild, profile, splitNote, CHALLENGES, AIMS, ownChallenge, challengeProgress, sessionAt, lastSession, sessionNow, sitting, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, onceGoal, streaks, search, balanceDays, recap,
+    allHours, allWaits, waiting, results, insights, isIn, week, buildKey, hasBuild, profile, splitNote, CHALLENGES, AIMS, ownChallenge, challengeProgress, sessionAt, lastSession, sessionNow, sitting, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, onceGoal, streaks, winStreaks, search, balanceDays, recap,
   };
 });

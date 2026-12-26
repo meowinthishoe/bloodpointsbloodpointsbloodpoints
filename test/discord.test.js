@@ -126,6 +126,33 @@ test('the profile says what you ticked', () => {
   assert.equal(shown({ session: null, last: undefined, goal: undefined, character: undefined, event: undefined }, PARTS).state, '0 BP this session · 500,000 BP today');
 });
 
+test('streaks, escapes and the party are shown when known', () => {
+  const parts = ['escaped', 'escapes', 'killerWins'];
+  assert.equal(shown({ escaped: 0, streaks: { survivor: 3, killer: 12 }, party: 2 }, parts).state, 'Party of 2 · 0 of 4 escaped last game · escape streak: 3 · killer win streak: 12');
+  assert.equal(shown({ party: 1 }, []).state, 'Solo');
+  assert.equal(shown({ escaped: null, streaks: { survivor: 0, killer: 0 } }, parts).state, undefined);
+  assert.equal(shown({ escaped: 2, streaks: { survivor: 3, killer: 2 } }).state, '312,000 BP this session'); // not ticked
+});
+
+const surv = (result) => ({ role: 'survivor', perks: [], addOns: [], scores: [], status: result && { name: result, image: null } });
+const killer = { role: 'killer', perks: [], addOns: [], scores: [] };
+const asSurvivor = (...results) => { const [me, ...others] = results.map(surv); return brief({ id: '1', time: 1, me, others: [...others, killer] }); };
+const asKiller = (...results) => brief({ id: '1', time: 1, me: killer, others: results.map(surv) });
+const [E, D, L] = ['ESCAPED', 'SACRIFICED', 'DISCONNECTED'];
+
+test('it counts who escaped, you too, only when every result is clear', () => {
+  assert.deepEqual([asSurvivor(E, E, D, E), asSurvivor(D, E, L, D), asKiller(E, D, D, D), asKiller(D, D, D, D)].map((m) => m.escaped), [3, 1, 1, 0]);
+  assert.deepEqual([asSurvivor(E, null, D, E), asSurvivor(E, E, E), brief(addScreenGame([], { time: 1, score: 5, killer: false, paid: null })[0])].map((m) => m.escaped), [null, null, null]);
+});
+
+test('wins in a row are counted for each role apart', () => {
+  const screen = played(5)[0];
+  const games = [screen, asKiller(D, D, D, E), asSurvivor(E, D, D, D), asKiller(D, D, D, D), asSurvivor(E, E, E, E), asKiller(D, D, E, E), asKiller(D, D, D, D), asSurvivor(D, E, E, E), asSurvivor(E, E, E, E)];
+  assert.deepEqual(Stats.winStreaks(games), { survivor: 2, killer: 2 });
+  assert.deepEqual(Stats.winStreaks([asSurvivor(L, E, E, E), ...games]), { survivor: 0, killer: 2 });
+  assert.deepEqual(Stats.winStreaks([]), { survivor: 0, killer: 0 });
+});
+
 test('it knows which game you are on, also when the one that ended is already saved', () => {
   const details = (at, began, end) => shown({ phase: { at, began }, session: { matches: 4, total: 1, end } }).details;
   assert.equal(details('lobby', null, 50), 'In the lobby, game 5 is next');

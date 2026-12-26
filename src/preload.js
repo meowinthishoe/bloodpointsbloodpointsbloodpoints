@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('tracker', {
   setOverlayLine: (line, on) => ipcRenderer.invoke('set-overlay-line', line, on),
   setDiscordPart: (part, on) => ipcRenderer.invoke('set-discord-part', part, on),
   setDiscordLogo: (logo) => ipcRenderer.invoke('set-discord-logo', logo),
+  setParty: (size) => ipcRenderer.invoke('set-party', size),
   setWebhook: (link) => ipcRenderer.invoke('set-webhook', link),
   testWebhook: () => ipcRenderer.invoke('test-webhook'),
   setPrestigeWebhook: (link) => ipcRenderer.invoke('set-prestige-webhook', link),
