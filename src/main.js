@@ -14,7 +14,7 @@ const { KEYS, createMarker } = require('./marker');
 const { CORNERS, DEFAULT_LINES, LINES, createOverlay } = require('./overlay');
 const { createPerkNames } = require('./perkNames');
 const pictures = require('./pictures');
-const { DEFAULT_PARTS, LOGOS, PARTS, activityOf, createPhase } = require('./presence');
+const { DEFAULT_PARTS, LOGOS, PARTIES, PARTS, RESULT_PARTS, activityOf, createPhase } = require('./presence');
 const { createRecap } = require('./recap');
 const { CLOSED, milestoneText, sessionText } = require('./session');
 const Stats = require('./stats');
@@ -34,6 +34,7 @@ const SYNC_TIMEOUT = 45 * 1000;
 const STATISTICS_EVERY = 6 * 60 * 60 * 1000; // the site counts them once a day
 const STATISTICS_TIMEOUT = 4 * 60 * 1000; // site.js itself stops sooner
 const UPDATE_EVERY = 24 * 60 * 60 * 1000;
+const RESULTS_AFTER = [60 * 1000, 5 * 60 * 1000]; // when to ask the stats site for the result of a game that just ended
 const DISCORD_EVERY = 10 * 1000; // Discord takes five changes in 20 seconds
 const HEADER = 55; // height of the page's header without its bottom line, as in ui.css
 const TIDY_AFTER = 10 * 1000; // after you leave the window
@@ -60,6 +61,8 @@ let week; // what is on in the game
 let wikiCache; // what the wiki told, as its own store
 let discord;
 let discordSays = ''; // for the Settings window
+let party = null; // how many you say you play with, until you stop playing
+let asking = null; // a timer, for the result of the last game
 let webhook;
 let webhookStore; // its link, apart from the games
 const phase = createPhase(); // where in the game you are
@@ -447,6 +450,28 @@ function onBalance(reading) {
 }
 
 const discordParts = () => store.get().discordParts || DEFAULT_PARTS;
+const showsResults = () => store.get().discord && discordParts().some((p) => RESULT_PARTS.includes(p));
+let known = {};
+/** What the results of your games say. Worked out again only when the games changed. */
+function resultsNow() {
+  const { matches } = store.get();
+  if (known.matches !== matches) {
+    const games = matches.map(brief);
+    known = { matches, streaks: Stats.winStreaks(games), escaped: games[0]?.escaped };
+  }
+  return known;
+}
+
+/** The scoreboard doesn't say who escaped. The site can take a while to list a game, so this tries more than once. */
+function askResult(after = RESULTS_AFTER) {
+  clearTimeout(asking);
+  if (!after.length || !showsResults()) return;
+  asking = setTimeout(async () => {
+    await autoSync();
+    if (store.get().matches[0]?.source === 'screen') askResult(after.slice(1));
+  }, after[0]);
+}
+
 /** What your Discord profile says now, or null when you aren't playing. */
 async function presence() {
   if (!store.get().discord || !store.get().readScreen || !gameOpen) return null;
@@ -464,6 +489,8 @@ async function presence() {
     goal: Stats.goalProgress(matches, goals, now).find((g) => g.left > 0),
     character: matches.find((m) => m.me.character?.name)?.me.character,
     event: events?.[0]?.name,
+    party,
+    ...(showsResults() ? { streaks: resultsNow().streaks, escaped: resultsNow().escaped } : {}),
   }, shows, store.get().discordLogo);
 }
 
@@ -494,6 +521,13 @@ function setDiscordPart(part, on) {
   send('settings', settings());
 }
 
+function setParty(size) {
+  party = PARTIES.includes(size) ? size : null;
+  setTrayMenu();
+  tellDiscord();
+  send('settings', settings());
+}
+
 function setDiscordLogo(logo) {
   if (!Object.hasOwn(LOGOS, logo)) return;
   store.update({ discordLogo: logo });
@@ -520,6 +554,7 @@ async function testWebhook() {
 
 /** After you closed the game: gets the last games, then says what the session was worth. */
 async function onStopped(since, until) {
+  setParty(null);
   await autoSync();
   stopMarking();
   backUp();
@@ -798,7 +833,7 @@ const settings = () => ({
   ...Object.fromEntries(Object.entries(SETTINGS).map(([name, s]) => [name, s.get()])),
   overlayCorner: store.get().overlayCorner,
   overlayLines: overlayLines(),
-  discordParts: discordParts(), discordLogo: store.get().discordLogo, discordSays,
+  discordParts: discordParts(), discordLogo: store.get().discordLogo, discordSays, party,
   webhook: { saved: Boolean(webhookStore.get().webhook), problem: webhook.problem() }, // The link itself stays here.
   noteKey: store.get().noteKey, noteText: store.get().noteText, noteKeyFailed: marker.failed(),
   backup: { folder: backupFolder(), ...backups.state() },
@@ -843,6 +878,9 @@ function setTrayMenu() {
     ...Object.entries(SETTINGS).filter(([, { label }]) => label).map(([name, { label, get }]) => ({
       label, type: 'checkbox', checked: get(), click: (item) => setSetting(name, item.checked),
     })),
+    { label: 'Party on my Discord profile', submenu: [null, ...PARTIES].map((size) => ({
+      label: size === null ? 'Not shown' : size === 1 ? 'Solo' : `Party of ${size}`, type: 'radio', checked: party === size, click: () => setParty(size),
+    })) },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
   ]));
@@ -961,6 +999,7 @@ if (!app.requestSingleInstanceLock()) {
         checkMilestones();
         sendState();
         markEvents();
+        askResult();
       },
       onBalance,
       onStopped,
@@ -1030,6 +1069,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('set-overlay-line', (_e, line, on) => setOverlayLine(line, on));
     ipcMain.handle('set-discord-part', (_e, part, on) => setDiscordPart(part, on));
     ipcMain.handle('set-discord-logo', (_e, logo) => setDiscordLogo(logo));
+    ipcMain.handle('set-party', (_e, size) => setParty(size));
     ipcMain.handle('set-webhook', (_e, link) => (link === null ? webhook.remove() : webhook.set(link)));
     ipcMain.handle('test-webhook', () => testWebhook());
     ipcMain.handle('set-note-key', (_e, key, text) => setNoteKey(key, text));

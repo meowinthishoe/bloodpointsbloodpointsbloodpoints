@@ -94,6 +94,8 @@ Both are off until you turn them on in **Settings**, and need scoreboard reading
 - Where you are follows from the bloodpoint balance, which is on screen in the menus and the lobby but not during a match. So the menus count as the lobby, the first 90 seconds without a balance count as loading, and after that you're in a match. A screen without the balance, such as the game's settings, can look like loading or a match.
 - If the app starts during a match, it doesn't say where you are until it has seen the lobby or the scoreboard.
 - The time counts from when the app first saw the game open.
+- Escapes and streaks come from the stats site, because the scoreboard doesn't say who escaped. With one of them ticked, the app also syncs a minute after each game, and once more five minutes later if the game wasn't there yet. Escaping is a win as survivor, 3 or 4 kills one as killer. A streak of 0 isn't shown, and a game without a known result doesn't change it.
+- The app can't see your party, so you pick its size yourself. It resets when you stop playing.
 - It goes to the Discord app on this computer, which shows it to others as it does for any game. Discord loads the pictures itself.
 
 **Post my stats to Discord after each session** sends a message to a webhook of your own, about five minutes after you close the game.

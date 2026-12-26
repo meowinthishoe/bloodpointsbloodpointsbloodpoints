@@ -402,6 +402,9 @@ dialog[open] { animation: appear .16s ease-out; }
 @keyframes appear { from { opacity: 0; transform: translateY(8px); } }
 dialog::backdrop { background: rgba(5, 8, 10, .72); }
 dialog h2 { margin-bottom: 6px; font: 700 32px/1.1 var(--display); }
+/* Stays in view while the rest scrolls under it. */
+dialog > .stays { position: sticky; top: -26px; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: -26px -28px 0; padding: 18px 28px 12px; background: #182026; border-bottom: 1px solid #2c3841; }
+dialog > .stays h2 { margin: 0; }
 dialog h3 { margin-bottom: 3px; font-size: 16px; font-weight: 600; }
 dialog p { color: #b3c0c8; }
 dialog p strong { color: var(--ink); }
@@ -438,6 +441,8 @@ dialog label input { width: 230px; }
 .parts legend { margin-bottom: 8px; padding: 0; }
 .parts input { width: auto; }
 #discord-info p, #webhook-info p { margin: 12px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+#discord-info label + label { margin-top: 12px; }
+#discord-info .parts label { margin-top: 0; }
 #webhook-info .actions { margin-top: 12px; }
 #note-key-info { padding: 0 0 14px; }
 #note-key-info label { justify-content: flex-start; }

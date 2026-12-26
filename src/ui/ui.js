@@ -2157,6 +2157,7 @@ function renderSettings(settings) {
   $('discord-info').hidden = !settings.discord;
   for (const box of document.querySelectorAll('[data-part]')) box.checked = settings.discordParts.includes(box.dataset.part);
   $('discord-logo').value = settings.discordLogo;
+  $('discord-party').value = settings.party ?? '';
   $('discord-text').textContent = settings.discordSays;
   const { saved, problem } = settings.webhook;
   $('webhook-info').hidden = !settings.webhookOn;
@@ -2178,6 +2179,7 @@ function renderSettings(settings) {
 $('overlay-corner').addEventListener('change', () => tracker.setOverlayCorner($('overlay-corner').value));
 for (const box of document.querySelectorAll('[data-line]')) box.addEventListener('change', () => tracker.setOverlayLine(box.dataset.line, box.checked));
 for (const box of document.querySelectorAll('[data-part]')) box.addEventListener('change', () => tracker.setDiscordPart(box.dataset.part, box.checked));
+$('discord-party').addEventListener('change', () => tracker.setParty(Number($('discord-party').value) || null));
 $('discord-logo').addEventListener('change', () => tracker.setDiscordLogo($('discord-logo').value));
 $('webhook-link').addEventListener('change', async () => {
   const link = $('webhook-link').value.trim();
@@ -2207,8 +2209,17 @@ $('show-settings').addEventListener('click', async () => {
   webhookSays('');
   renderSettings(await tracker.settings());
   $('settings-dialog').showModal();
+  $('settings-dialog').scrollTop = 0; // not where you left it
 });
-$('settings-close').addEventListener('click', () => $('settings-dialog').close());
+for (const id of ['settings-x', 'settings-close']) $(id).addEventListener('click', () => $('settings-dialog').close());
+/** Whether the mouse is beside a window, over what is dimmed behind it. */
+function isBeside(dialog, { target, clientX: x, clientY: y }) {
+  const box = dialog.getBoundingClientRect();
+  return target === dialog && (x < box.left || x > box.right || y < box.top || y > box.bottom);
+}
+let pressedBeside = false; // so selecting text and letting go outside doesn't close it
+$('settings-dialog').addEventListener('pointerdown', (e) => { pressedBeside = isBeside($('settings-dialog'), e); });
+$('settings-dialog').addEventListener('click', (e) => { if (pressedBeside && isBeside($('settings-dialog'), e)) $('settings-dialog').close(); });
 tracker.onSettings((settings) => {
   renderSettings(settings);
   if (settings.showWeek === weekOn) return;

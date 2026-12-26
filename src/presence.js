@@ -4,7 +4,10 @@
 const { SITES } = require('./pictures');
 
 // What it can show, in this order. The last ones are off until you turn them on.
-const PARTS = ['phase', 'game', 'session', 'time', 'perHour', 'today', 'last', 'goal', 'character', 'event'];
+const PARTS = ['phase', 'game', 'session', 'time', 'perHour', 'today', 'last', 'escaped', 'escapes', 'killerWins', 'goal', 'character', 'event'];
+// These need the results of the stats site.
+const RESULT_PARTS = ['escaped', 'escapes', 'killerWins'];
+const PARTIES = [1, 2, 3, 4];
 const DEFAULT_PARTS = ['phase', 'game', 'session', 'time'];
 const GAME = 'Dead by Daylight';
 // The logos to choose from. Discord loads them from the repository, so they have to stay there.
@@ -69,19 +72,25 @@ function gameNumber({ at, began }, session) {
  * What Discord is told, for the parts in `shows`. `phase` is as createPhase gives
  * it, `since` when you began to play, `session` and `today` as in stats.js, `last`
  * the last game, `goal` the first unfinished one, `character` the last you are known
- * to have played, and `event` the name of what is on. Those can be null.
+ * to have played, and `event` the name of what is on. `escaped` is how many survivors
+ * did in the last game, `streaks` as Stats.winStreaks gives them, and `party` how many
+ * you said you are. Those can be null.
  * `logo` is one of LOGOS.
  */
-function activityOf({ phase, since, session, today, last, goal, character, event }, shows, logo = 'game') {
+function activityOf({ phase, since, session, today, last, goal, character, event, escaped, streaks, party }, shows, logo = 'game') {
   const on = (part) => shows.includes(part);
   const where = on('phase') && WHERE[phase.at];
   const number = on('game') ? gameNumber(phase, session) : null;
   const details = where ? (number ? where[1](number) : where[0]) : number && `Game ${number}`;
   const state = [
+    party && (party === 1 ? 'Solo' : `Party of ${party}`),
     on('session') && `${bp(session?.total || 0)} this session`,
     on('perHour') && session?.perHour && `${bp(session.perHour)} per hour`,
     on('today') && `${bp(today?.total || 0)} today`,
     on('last') && Number.isFinite(last?.bloodpoints) && `last game ${bp(last.bloodpoints)}`,
+    on('escaped') && Number.isFinite(escaped) && `${escaped} of 4 escaped last game`,
+    on('escapes') && streaks?.survivor > 0 && `escape streak: ${streaks.survivor}`,
+    on('killerWins') && streaks?.killer > 0 && `killer win streak: ${streaks.killer}`,
     on('goal') && goal && `${Math.floor((goal.done / goal.target) * 100)}% of ${GOALS[goal.kind]}`,
     on('event') && event,
   ].filter(Boolean).join(' · ');
@@ -98,4 +107,4 @@ function activityOf({ phase, since, session, today, last, goal, character, event
   };
 }
 
-module.exports = { DEFAULT_PARTS, LOGOS, PARTS, activityOf, createPhase };
+module.exports = { DEFAULT_PARTS, LOGOS, PARTIES, PARTS, RESULT_PARTS, activityOf, createPhase };

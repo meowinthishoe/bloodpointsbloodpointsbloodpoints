@@ -128,6 +128,12 @@ function kills(m) {
   return ends.length === 4 && !ends.includes(null) ? ends.filter((e) => e === 'died').length : null;
 }
 
+/** How many of the four survivors escaped, you too if you were one. Null unless all their results are clear. */
+function escaped(m) {
+  const ends = [m.me, ...m.others].filter((p) => p.role === 'survivor').map(outcome);
+  return ends.length === 4 && !ends.includes(null) ? ends.filter((e) => e === 'escaped').length : null;
+}
+
 /** The killer you played against, or null. */
 function faced(m) {
   const killers = m.me.role === 'survivor' ? m.others.filter((p) => p.role === 'killer') : [];
@@ -411,7 +417,7 @@ function restore(saved, gaps, backup) {
 function brief(m) {
   const { id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, me } = m;
   return {
-    id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, kills: kills(m), faced: faced(m), against: against(m), lobby: lobby(m), play: play(m),
+    id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, kills: kills(m), escaped: escaped(m), faced: faced(m), against: against(m), lobby: lobby(m), play: play(m),
     me: {
       role: me.role, character: me.character, status: me.status, seconds: me.seconds, scores: me.scores,
       perks: me.perks, offering: me.offering, power: me.power, addOns: me.addOns, outcome: outcome(me),
