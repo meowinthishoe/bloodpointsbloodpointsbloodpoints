@@ -97,7 +97,7 @@ These are off until you turn them on in **Settings**, and need scoreboard readin
 - Discord cuts off long lines, so what doesn't fit takes turns, 30 seconds each.
 - Escapes and streaks come from the stats site, because the scoreboard doesn't say who escaped. With one of them ticked, the app also syncs a minute after each game, and once more five minutes later if the game wasn't there yet. Escaping is a win as survivor, 3 or 4 kills one as killer. A streak of 0 isn't shown, and a game without a known result doesn't change it.
 - The app can't see your group, so you pick its size yourself. It goes back to "Just me" when you stop playing.
-- With the group size ticked, "In a Group (1 of 4)" has the second line and the rest goes on the first. Tick the map too, and untick how long you've been playing, for the look of the game's own status.
+- With the group size ticked, "In a Group (1 of 4)" has the second line and the rest goes on the first, always after where you are. Tick the map too, and untick how long you've been playing, for the look of the game's own status.
 - The map is read from its name at the bottom left when a match starts, so the game has to be in English. The app only looks for it while this and the Discord profile are both on, for up to three minutes after the lobby. If the app misses it, there is no map that match. Pictures of maps come from your games on the stats site. A map you haven't played shows the logo instead.
 - It goes to the Discord app on this computer, which shows it to others as it does for any game. Discord loads the pictures itself.
 

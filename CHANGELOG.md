@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.22.1
+- With the group size on, your Discord profile now always says where you are, such as "Lobby, game 12 · 1,441,500 BP this session". Before, that took turns with your bloodpoints when they didn't fit on one line.
+
 ## 1.22.0
 - Your Discord profile can look like the game's own status: tick "Group size" and "Picture of the map you're on" in Settings. It then says "In a Group (1 of 4)", and shows the map as its picture during a match.
 - The app reads the name of the map when a match starts, so the game has to be in English. A map you have no game on yet from the stats site shows the logo, with its name when you point at it.

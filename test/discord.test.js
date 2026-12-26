@@ -161,6 +161,14 @@ test("with the group and the map it looks like the game's own status", () => {
   assert.deepEqual([own.details, own.state, own.party.size, own.timestamps], ['In a match', 'In a Group', [1, 4], { start: 7 }]);
   assert.deepEqual([own.assets.large_image, own.assets.large_text], ['https://assets.live.bhvraccount.com/a/coal.png', 'Coal Tower']);
   assert.equal(shown({ phase, party: 2 }, ['phase', 'group', 'session']).details, 'In a match · 312,000 BP this session');
+  // Where you are stays on every line, also with a lot of bloodpoints.
+  const long = { party: 1, session: { matches: 11, total: 1441500, end: 0 }, today: { total: 7700000 } };
+  for (const [at, says] of [['lobby', 'Lobby, game 12'], ['loading', 'Loading game 12'], ['match', 'In game 12'], ['board', 'Game 12 ended']]) {
+    const lines = [0, 30, 60].map((sec) => shown({ ...long, phase: { at, since: 7, began: 1 } }, ['phase', 'game', 'group', 'session', 'today'], sec * SEC).details);
+    assert.deepEqual(lines, [`${says} · 1,441,500 BP this session`, `${says} · 7,700,000 BP today`, `${says} · 1,441,500 BP this session`]);
+    assert.ok(lines[0].length <= 44);
+  }
+  assert.equal(shown({ party: 1, event: 'An event with quite a long name of its own' }, ['phase', 'group', 'event']).details, 'An event with quite a long name of its own');
   const unknown = shown({ phase, mapImage: null }, ['map', 'character']).assets;
   assert.deepEqual([unknown.large_image, unknown.large_text], [LOGOS.game.image, 'Coal Tower']);
   const off = shown({ phase, party: 2, mapImage: 'a/coal.png' }, ['phase']);
@@ -211,10 +219,10 @@ test('wins in a row are counted for each role apart', () => {
 
 test('it knows which game you are on, also when the one that ended is already saved', () => {
   const details = (at, began, end) => shown({ phase: { at, began }, session: { matches: 4, total: 1, end } }).details;
-  assert.equal(details('lobby', null, 50), 'In the lobby, game 5 is next');
-  assert.equal(details('loading', null, 50), 'Loading into game 5');
-  assert.equal(details('board', 100, 50), 'Game 5 just ended'); // not saved yet
-  assert.equal(details('board', 100, 200), 'Game 4 just ended'); // saved
+  assert.equal(details('lobby', null, 50), 'Lobby, game 5');
+  assert.equal(details('loading', null, 50), 'Loading game 5');
+  assert.equal(details('board', 100, 50), 'Game 5 ended'); // not saved yet
+  assert.equal(details('board', 100, 200), 'Game 4 ended'); // saved
   assert.equal(shown({ phase: { at: null, began: null }, session: null }).details, 'Game 1');
 });
 
