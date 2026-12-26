@@ -53,6 +53,7 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 
 - **Insights** compares characters, maps, offerings, perks, pairs of perks, whole builds, items and killer powers, add-ons, your notes, the killers you faced, the perks used against you, and the time you play. BP per hour divides all bloodpoints by all the time they took, using only games where that time is known. Rows with fewer than 5 games are listed apart, because one lucky game says little.
 - Escapes and kills use the result the stats site gives for each player. A result the app doesn't recognise is left out, and the Insights tab names it. Kills need the usual four survivors, and someone who disconnected doesn't count as a kill.
+- **Probably farming** and **Normal games** can be picked in Insights, Stats, the search in the Game tab, Compare and the page of a character. A game counts as farming when you maxed at least 3 of the 4 score categories, and everyone who stayed got at least 3 of theirs to 8,000 or more. A game without all those scores, such as one read from the scoreboard, is in neither. The stats site only counts all games together, so in Stats these numbers come from the saved games.
 - Pick a **character** in Insights to compare only the games you played with it.
 - Click a **character** in the All tab or in Insights for a page with everything about it: results, best game, and the builds, perks and maps that went best. A killer under **Killers faced** has one too, with the perks it usually brings. Something needs 5 games with a known result before it can be one of your best.
 - **Time** in Insights also shows the usual time between games: the scoreboard, menus, queue and lobby together, from the end of one game to the start of the next. Breaks of an hour or more are left out.
@@ -75,6 +76,8 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 ## What perks and add-ons do
 
 Point at a perk, item, killer power, add-on or offering to read what it does. The text comes from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/). The app asks for one name at a time, when you point at it, and keeps the answer for a week in `%APPDATA%\bloodpoint-tracker\wiki.json`. When the wiki can't be reached, refuses to answer or has no text, the one of [dbd.tricky.lol](https://dbd.tricky.lol/), a fan site, shows instead. **Random build** gets its lists of perks, characters, items and add-ons there too, and a perk without a picture on the stats site gets the one of the wiki. Long texts are shortened, and quotes are left out.
+
+Some perks got a new name in the game: Decisive Strike became Will to Live. The app shows the new names, or the old ones with **Use old perk names** in **Settings**, and finds a perk by both. A backup keeps the names the stats site sent.
 
 ## On top of the game
 

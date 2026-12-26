@@ -95,6 +95,7 @@
           <option value="survivor">Survivor</option>
           <option value="killer">Killer</option>
         </select>
+        <select id="find-play" class="play" aria-label="Farming or normal games"></select>
         <label>At least <input id="find-min" type="number" min="0" step="5000" placeholder="0"> BP</label>
         <label>From <input id="find-from" type="date"></label>
         <label>to <input id="find-to" type="date"></label>
@@ -125,6 +126,7 @@
           <option value="survivor">Survivor</option>
           <option value="killer">Killer</option>
         </select>
+        <select id="insight-play" class="play" aria-label="Farming or normal games"></select>
         <select id="insight-days" aria-label="Games from">
           <option value="">All saved games</option>
           <option value="30">Last 30 days</option>
@@ -145,6 +147,7 @@
             <button data-span="month">Last 30 days</button>
           </div>
           <select id="mode" aria-label="Game mode"></select>
+          <select id="stats-play" class="play" aria-label="Farming or normal games"></select>
           <span class="grow"></span>
           <span id="stats-when"></span>
         </div>
@@ -300,6 +303,10 @@
     <input data-setting="noteEvents" type="checkbox" role="switch">
   </label>
   <label class="setting">
+    <span><strong>Use old perk names</strong> Shows perks that got a new name under the old one everywhere in the app, such as Decisive Strike in place of Will to Live. You can find them by both names.</span>
+    <input data-setting="oldPerkNames" type="checkbox" role="switch">
+  </label>
+  <label class="setting">
     <span><strong>Back up automatically</strong> Saves a copy of all your games, notes and balances every day you play.</span>
     <input data-setting="autoBackup" type="checkbox" role="switch">
   </label>
@@ -346,6 +353,7 @@
       <button data-compare="own">Pick dates</button>
     </div>
     <span class="grow"></span>
+    <select id="compare-play" class="play" aria-label="Farming or normal games"></select>
     <select id="compare-role" aria-label="Played as">
       <option value="">Both roles</option>
       <option value="survivor">Survivor</option>
@@ -365,6 +373,7 @@
   <div class="row">
     <select id="profile-who" aria-label="Character"></select>
     <span class="grow"></span>
+    <select id="profile-play" class="play" aria-label="Farming or normal games"></select>
     <select id="profile-days" aria-label="Games from">
       <option value="">All saved games</option>
       <option value="30">Last 30 days</option>

@@ -615,11 +615,12 @@
   const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘]/g, "'").toLowerCase();
 
   /** A test for the filters above the game list, or null when none is set. Every word of `text` has to be somewhere in the game. */
-  function search({ text = '', role = '', min = null, from = '', to = '' }) {
+  function search({ text = '', role = '', play = '', min = null, from = '', to = '' }) {
     const words = plain(text).split(/\s+/).filter(Boolean);
-    if (!words.length && !role && min === null && !from && !to) return null;
+    if (!words.length && !role && !play && min === null && !from && !to) return null;
     return (m) => {
       if (role && m.me.role !== role) return false;
+      if (play && m.play !== play) return false;
       if (min !== null && !(m.bloodpoints >= min && m.bloodpoints !== null)) return false;
       if (from || to) {
         const day = dayKey(new Date(m.time));
@@ -627,7 +628,7 @@
       }
       if (!words.length) return true;
       const all = plain([m.me.character?.name, m.map, m.me.role, m.me.status?.name, m.faced?.name, m.me.offering?.name,
-        ...m.me.perks.map((p) => p.name), m.note].filter(Boolean).join('\n'));
+        ...m.me.perks.flatMap((p) => [p.name, p.also]), m.note].filter(Boolean).join('\n'));
       return words.every((w) => all.includes(w));
     };
   }

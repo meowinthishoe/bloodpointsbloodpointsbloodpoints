@@ -33,8 +33,14 @@ function sharedText(t) {
   return names.get(t);
 }
 
-/** The stats site calls one perk "DecisiveStrike". */
-const spaced = (name) => (/^(?:\p{Lu}\p{Ll}+){2,}$/u.test(name || '') ? name.replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 ') : name);
+const SMALL = new Set(['a', 'an', 'and', 'at', 'by', 'for', 'from', 'in', 'of', 'on', 'or', 'the', 'to', 'with']);
+/** The stats site calls some perks "DecisiveStrike" or "Save_The_Best_For_Last". */
+function spaced(name) {
+  if (/^(?:\p{Lu}\p{Ll}+){2,}$/u.test(name || '')) return name.replace(/(\p{Ll})(?=\p{Lu})/gu, '$1 ');
+  if (!/^[^\s_]+(?:_[^\s_]+)+$/.test(name || '')) return name;
+  const words = name.split('_');
+  return words.map((w, i) => (i && i < words.length - 1 && SMALL.has(w.toLowerCase()) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+}
 const spacedItem = (it) => (it && spaced(it.name) !== it.name ? { ...it, name: spaced(it.name) } : it);
 
 function sharePlayer(p) {
@@ -234,6 +240,23 @@ function lobby(m) {
   };
 }
 
+const MAXED = 10000; // the most one score category can give
+const NEARLY = 8000;
+const MOST_OF = 3; // of the four categories
+/**
+ * 'farm' for a game that everyone probably spent on bloodpoints: you maxed most
+ * categories, and everyone who stayed maxed or nearly maxed most of theirs. Otherwise
+ * 'normal', or null when the scores that tell aren't known.
+ */
+function play(m) {
+  const reached = (p, least) => p.scores.filter((s) => s.value >= least).length >= MOST_OF;
+  if (!reached(m.me, MAXED)) return scoreOf(m.me) === null ? null : 'normal';
+  const others = m.others.filter((p) => outcome(p) !== 'left');
+  if (!others.length) return null;
+  if (others.every((p) => reached(p, NEARLY))) return 'farm';
+  return others.some((p) => !reached(p, NEARLY) && scoreOf(p) !== null) ? 'normal' : null;
+}
+
 const endOf = (m) => m.time + (m.me.seconds || 0) * 1000;
 
 /**
@@ -388,7 +411,7 @@ function restore(saved, gaps, backup) {
 function brief(m) {
   const { id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, me } = m;
   return {
-    id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, kills: kills(m), faced: faced(m), against: against(m), lobby: lobby(m),
+    id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, kills: kills(m), faced: faced(m), against: against(m), lobby: lobby(m), play: play(m),
     me: {
       role: me.role, character: me.character, status: me.status, seconds: me.seconds, scores: me.scores,
       perks: me.perks, offering: me.offering, power: me.power, addOns: me.addOns, outcome: outcome(me),

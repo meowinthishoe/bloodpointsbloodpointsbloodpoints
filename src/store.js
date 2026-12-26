@@ -5,7 +5,7 @@ const { share } = require('./matches');
 // A list that is added here later must start as null: a file without one of
 // these lists counts as damaged.
 const GAMES = { version: 1, historyUrl: null, lastSync: null, siteList: null, gaps: [], matches: [], seenVersion: null, readScreen: true, toldAboutTray: false,
-  sessionSummary: false, capWarning: true, overlay: false, overlayCorner: 'top-left', overlayLines: null, noteKeyOn: false, noteKey: 'F8', noteText: 'with friends', tellMilestones: true, milestones: null, builds: null, challenges: null, showWeek: true, noteEvents: null, ownBuilds: null, autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null } }; // once: { amount, since, had, by }, `had` is what you had at the start. noteEvents is null until you choose: then it goes with showWeek
+  sessionSummary: false, capWarning: true, overlay: false, overlayCorner: 'top-left', overlayLines: null, noteKeyOn: false, noteKey: 'F8', noteText: 'with friends', tellMilestones: true, milestones: null, builds: null, challenges: null, showWeek: true, noteEvents: null, ownBuilds: null, oldPerkNames: false, autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null } }; // once: { amount, since, had, by }, `had` is what you had at the start. noteEvents is null until you choose: then it goes with showWeek
 // Apart from the games, because it changes every few seconds while you spend.
 const BALANCES = { version: 1, balances: [] };
 

@@ -45,9 +45,9 @@ const COLUMNS = {
   'Add-ons': (m) => listed(m.me.addOns || []),
 };
 
-/** Newest first, like the app. Starts with a byte order mark, or Excel garbles accents. */
-function toCsv(matches) {
-  const lines = [Object.keys(COLUMNS), ...matches.map((m) => { const b = brief(m); return Object.values(COLUMNS).map((read) => read(m, b)); })];
+/** Newest first, like the app, with perks called as `names` from createPerkNames does. Starts with a byte order mark, or Excel garbles accents. */
+function toCsv(matches, names = { game: (m) => m }) {
+  const lines = [Object.keys(COLUMNS), ...matches.map(names.game).map((m) => { const b = brief(m); return Object.values(COLUMNS).map((read) => read(m, b)); })];
   return `\ufeff${lines.map((l) => l.map(cell).join(',')).join('\r\n')}\r\n`;
 }
 
