@@ -2277,7 +2277,7 @@ setInterval(() => { if (weekOn) loadWeek(); }, 60 * 60 * 1000);
 /* ---------- status ---------- */
 async function renderStatus() {
   const s = await tracker.status();
-  const { game, picture, board, score, balance, error } = s.seen;
+  const { game, picture, board, score, balance, bloodweb, prestige, error } = s.seen;
   const site = [];
   if (s.sync.status === 'signedout') site.push('You are signed out. Press Sign in at the top.');
   else if (s.sync.status === 'error') site.push(s.sync.message);
@@ -2298,6 +2298,9 @@ async function renderStatus() {
     else if (score && board.time - score.time < 60000) screen.push(`The last scoreboard was seen ${when(board.time)}, with a score of ${full(score.value)}.`);
     else screen.push(`The last scoreboard was seen ${when(board.time)}, but its score was unclear, so nothing was saved.`);
     screen.push(balance ? `Your bloodpoint balance was last read ${when(balance.time)}: ${full(balance.value)}.` : 'Your bloodpoint balance has not been read yet.');
+    const seconds = (ms) => (ms / 1000).toFixed(1);
+    if (bloodweb?.looks > 1) screen.push(`At the bloodweb the app last looked every ${seconds(bloodweb.total / (bloodweb.looks - 1))} seconds, with at most ${seconds(bloodweb.longest)} seconds between two looks.`);
+    if (prestige) screen.push(`A new prestige was last seen ${when(prestige.time)}${prestige.value === null ? '' : `: ${prestige.value}`}.`);
   }
   if (error) screen.push(`Something went wrong: ${error}`);
   $('status').replaceChildren(

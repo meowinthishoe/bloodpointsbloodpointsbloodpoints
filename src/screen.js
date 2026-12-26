@@ -3,7 +3,7 @@
 // scoreboard. Pictures are read in memory and dropped; nothing is saved or sent.
 // The one exception is the picture of a new prestige, when that is turned on.
 const { desktopCapturer, nativeImage, screen } = require('electron');
-const { createPrestiges, createVisit, readBloodweb } = require('./bloodweb');
+const { createPrestiges, createPurchase, createVisit, isSpending, readBloodweb } = require('./bloodweb');
 const { createMapReader } = require('./mapName');
 const { createReader } = require('./scoreboard');
 const { createPayout } = require('./payout');
@@ -16,6 +16,8 @@ const LOOK_AGAIN = 1500; // while the scoreboard is up, to confirm it before it 
 const LOOK_FOR_MAP = 1500; // while a match may begin: the name of the map shows for a few seconds
 const MAP_AFTER = 10 * 1000; // no match shows its map this soon after the bloodweb, but the crest of a new prestige may come
 const LOOK_AT_BLOODWEB = 300; // the crest of a new prestige shows for little more than a second
+const LOOK_AFTER_BUYING = 30; // until that crest shows, for a few seconds at most
+const SAME_VISIT = 10 * 1000; // looks at the bloodweb closer together than this belong together
 const MOST_BYTES = 8 * 1024 * 1024; // Discord takes 10 MB
 
 /** A game drawing straight to the display can come through as a black picture. */
@@ -51,7 +53,9 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
   const sitting = createSitting(onStopped, keepSitting);
   const prestiges = createPrestiges(({ number, picture }) => onPrestige({ number, file: toFile(picture) }));
   const visit = createVisit();
+  const purchase = createPurchase();
   let lastRead = 0; // when the numbers on the screen were last read
+  let reading = null; // promise, while the numbers are read between looks at the bloodweb
   let mapFrom = 0; // when to look for the name of a map again
   const mayBegin = (time) => time >= mapFrom && wantsMap(time);
   const read = async (image) => {
@@ -71,6 +75,35 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
     const { size, scaleFactor } = screen.getPrimaryDisplay();
     return capture({ width: Math.round(size.width * scaleFactor), height: Math.round(size.height * scaleFactor) });
   };
+
+  /** Reads what a look at the game showed, and passes it on. Resolves to when to look again. */
+  async function readNumbers(image, time, bloodweb) {
+    lastRead = time;
+    const found = await read(image);
+    payout.see({ ...found, time });
+    const beginning = !found.board && found.balance === null && mayBegin(time);
+    const map = beginning ? await maps.read(image, time).catch(() => null) : null;
+    onSeen({ ...found, map, time });
+    if (found.balance !== null) seen.balance = { time, value: found.balance };
+    if (found.board) seen.board = { time };
+    if (found.score !== null) seen.score = { time, value: found.score };
+    seen.error = null;
+    if (found.board) return LOOK_AGAIN;
+    if (bloodweb && visit.see({ time, open: bloodweb.open, balance: found.balance })) return LOOK_AT_BLOODWEB;
+    if (beginning && !map) return LOOK_FOR_MAP;
+    return LOOK_AT_GAME;
+  }
+
+  /** Keeps how far apart the looks at the bloodweb are, for the Status window. */
+  function measure(time) {
+    const last = seen.bloodweb;
+    if (!last || time - last.time > SAME_VISIT) {
+      seen.bloodweb = { time, looks: 1, total: 0, longest: 0 };
+      return;
+    }
+    const gap = time - last.time;
+    seen.bloodweb = { time, looks: last.looks + 1, total: last.total + gap, longest: Math.max(last.longest, gap) };
+  }
 
   async function look() {
     const wasOpen = open;
@@ -95,23 +128,20 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
         bloodweb = readBloodweb(image);
         prestiges.see({ time, prestige: bloodweb.prestige, picture: source.thumbnail });
         if (bloodweb.open) mapFrom = time + MAP_AFTER;
-        // Reading text takes long enough to miss the crest, so that goes at its usual pace.
-        const pace = mayBegin(time) ? LOOK_FOR_MAP : LOOK_AT_GAME;
-        if (visit.see({ time, open: bloodweb.open }) && (bloodweb.prestige || time - lastRead < pace)) return LOOK_AT_BLOODWEB;
+        const { prestige } = bloodweb;
+        if (prestige) seen.prestige = { time, value: prestige.number };
+        if (visit.see({ time, open: bloodweb.open })) {
+          measure(time);
+          if (purchase.see({ time, spending: !prestige && isSpending(image), prestige })) return LOOK_AFTER_BUYING;
+          // Reading text takes long enough to miss the crest, so that goes at its usual pace, and nothing waits for it.
+          if (!reading && !prestige && time - lastRead >= (mayBegin(time) ? LOOK_FOR_MAP : LOOK_AT_GAME)) {
+            reading = readNumbers(image, time, bloodweb).catch((e) => { seen.error = e.message; }).finally(() => { reading = null; });
+          }
+          return LOOK_AT_BLOODWEB;
+        }
       }
-      lastRead = time;
-      const found = await read(image);
-      payout.see({ ...found, time });
-      const beginning = !found.board && found.balance === null && mayBegin(time);
-      const map = beginning ? await maps.read(image, time).catch(() => null) : null;
-      onSeen({ ...found, map, time });
-      if (found.balance !== null) seen.balance = { time, value: found.balance };
-      if (found.board) seen.board = { time };
-      if (found.score !== null) seen.score = { time, value: found.score };
-      seen.error = null;
-      if (found.board) return LOOK_AGAIN;
-      if (bloodweb && visit.see({ time, open: bloodweb.open, balance: found.balance })) return LOOK_AT_BLOODWEB;
-      if (beginning && !map) return LOOK_FOR_MAP;
+      await reading; // so an older picture never comes after this one
+      return readNumbers(image, time, bloodweb);
     }
     return LOOK_AT_GAME;
   }

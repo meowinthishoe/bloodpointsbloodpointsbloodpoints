@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.22.2
+- Prestiges should be missed less often. Right after you buy levels, the app now looks as fast as it can until the crest shows, and doesn't read your balance in between.
+- Fixed: in a lobby, the names of other players could hide what the app uses to notice that the bloodweb is open. It now also goes by the arrow beside the bloodweb's button.
+- Status at the bottom of the window shows how often the app looked at the bloodweb, and which prestige it saw last.
+
 ## 1.22.1
 - With the group size on, your Discord profile now always says where you are, such as "Lobby, game 12 · 1,441,500 BP this session". Before, that took turns with your bloodpoints when they didn't fit on one line.
 
