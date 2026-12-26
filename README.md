@@ -126,6 +126,8 @@ You can also press **Export** at the bottom of the window to save a backup, and 
 
 ## Credits
 
+The Dead by Daylight logo is Behaviour Interactive's. The app only shows it on your Discord profile.
+
 Descriptions of perks, items, powers, add-ons and offerings are by the contributors of the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/), under [CC BY-NC-SA 3.0](https://creativecommons.org/licenses/by-nc-sa/3.0/), shortened by the app.
 
 Perk tiers are by [dbdbuilds.com](https://www.dbdbuilds.com/tiers). The app reads that page once a week when you use **Random build**.

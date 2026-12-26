@@ -115,6 +115,8 @@ test('the profile says what you ticked', () => {
   const usual = shown({});
   assert.equal(usual.state, '312,000 BP this session');
   assert.equal(usual.assets.small_image, undefined);
+  const [, file] = usual.assets.large_image.split('/HEAD/');
+  assert.ok(fs.existsSync(path.join(__dirname, '..', file))); // Discord loads it from the repository.
   const none = shown({}, []);
   assert.deepEqual([none.name, 'details' in none, 'state' in none, 'timestamps' in none], ['Dead by Daylight', false, false, false]);
   assert.equal(shown({}, ['phase']).details, 'In a match');

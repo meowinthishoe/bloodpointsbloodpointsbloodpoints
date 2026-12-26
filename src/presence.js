@@ -6,7 +6,8 @@ const { SITES } = require('./pictures');
 // What it can show, in this order. The last ones are off until you turn them on.
 const PARTS = ['phase', 'game', 'session', 'time', 'perHour', 'today', 'last', 'goal', 'character', 'event'];
 const DEFAULT_PARTS = ['phase', 'game', 'session', 'time'];
-const ICON = 'https://raw.githubusercontent.com/meowinthishoe/bloodpointsbloodpointsbloodpoints/HEAD/build/icon.png';
+// The game's logo. Discord loads it from the repository, so it has to stay there.
+const ICON = 'https://raw.githubusercontent.com/meowinthishoe/bloodpointsbloodpointsbloodpoints/HEAD/build/discord.png';
 const LONGEST = 128; // letters Discord takes in a line
 
 const GLANCE = 10 * 1000; // the balance can be unreadable for a look or two, such as under a pop-up
@@ -78,16 +79,17 @@ function activityOf({ phase, since, session, today, last, goal, character, event
     on('goal') && goal && `${Math.floor((goal.done / goal.target) * 100)}% of ${GOALS[goal.kind]}`,
     on('event') && event,
   ].filter(Boolean).join(' · ');
+  const name = 'Dead by Daylight';
   const picture = on('character') && character?.image && new URL(character.image, `${SITES.site}/`).href;
   return {
-    name: 'Dead by Daylight',
+    name,
     type: 0, // "Playing"
     ...(details && { details: line(details) }),
     ...(state && { state: line(state) }),
     ...(on('time') && since && { timestamps: { start: since } }),
     assets: picture
-      ? { large_image: picture, large_text: line(`Last played: ${character.name}`), small_image: ICON, small_text: 'Bloodpoint Tracker' }
-      : { large_image: ICON, large_text: 'Bloodpoint Tracker' },
+      ? { large_image: picture, large_text: line(`Last played: ${character.name}`), small_image: ICON, small_text: name }
+      : { large_image: ICON, large_text: name },
   };
 }
 
