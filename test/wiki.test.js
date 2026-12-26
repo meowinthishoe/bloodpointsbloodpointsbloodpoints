@@ -185,14 +185,15 @@ test('characters, items and add-ons that can be brought into a match', () => {
   const page = (title, lines) => ({ title, revisions: [{ slots: { main: { content: lines.join('\n') } } }] });
   const answer_ = { query: { pages: [
     page('Module:Datatable/Icons', ['    ["Item 0"] = {iconFile = "iconItems zero.png"},', '    [\'"Seeing" - Mud\'] = {iconFile = "IconAddon mud.png"},']),
-    page('Module:Datatable', ['survivors = {', ...many((i) => `\t{id = ${i + 1}, name = "Person ${i}", role = "x"},`), '}', 'p.survivors = survivors', 'killers = {', '\t{id = 1, name = "Trapper", power = "x"},', '}']),
+    page('Module:Datatable', ['survivors = {', ...many((i) => `\t{id = ${i + 1}, name = "Person ${i}", role = "x"},`), '\t{id = 20, name = \'William "Bill" Overbeck\', shortName = "Bill Overbeck"},', '}', 'p.survivors = survivors', 'killers = {', '\t{id = 1, name = "Trapper", power = "x"},', '}']),
     page('Module:Datatable/Loadout', ['p.items = {', ...many((i) => `    ["Item ${i}"] = {id = ${i}, rarity = 2, category = 7},`), '    ["Party Item"] = {rarity = 8, category = 7},', '}', 'p.itemsCount = 1',
       'p.addons = {', ...many((i) => `    ["Part ${i}"] = {id = ${i}, rarity = 1, itemsCategory = 7},`), '    [\'"Seeing" - Mud\'] = {rarity = 2, killer = 1},',
       '    ["Rope (Trap)"] = {rarity = 3, killer = 1, displayName = "Rope", multiName = true},', '    ["Old Bag"] = {rarity = 4, killer = 1, decom = true},', '}', 'p.addonsCount = 1']),
   ] } };
   const { characters, items, addOns } = gearInTable(answer_);
-  assert.deepEqual([characters.length, items.length, addOns.length], [13, 12, 14]);
-  assert.deepEqual(characters[12], { name: 'The Trapper', role: 'killer', id: 1, icon: null });
+  assert.deepEqual([characters.length, items.length, addOns.length], [14, 12, 14]);
+  assert.deepEqual(characters[12], { name: 'Bill Overbeck', role: 'survivor', id: 20, icon: null });
+  assert.deepEqual(characters[13], { name: 'The Trapper', role: 'killer', id: 1, icon: null });
   assert.deepEqual(items[0], { name: 'Item 0', type: 7, icon: 'https://deadbydaylight.wiki.gg/images/IconItems_zero.png' });
   assert.deepEqual(addOns.slice(12), [{ name: '"Seeing" - Mud', role: 'killer', of: 1, icon: 'https://deadbydaylight.wiki.gg/images/IconAddon_mud.png' }, { name: 'Rope', role: 'killer', of: 1, icon: null }]);
   assert.throws(() => gearInTable({}), /format/);

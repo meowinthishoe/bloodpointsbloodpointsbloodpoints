@@ -14,7 +14,7 @@ Module._load = (name, ...rest) => (name === 'electron' ? {} : load(name, ...rest
 const { DEFAULT_PARTS, LOGOS, PARTS, activityOf, breakUntil, createPhase } = require('../src/presence');
 Module._load = load;
 const { createDiscord, pack, pipes, unpack } = require('../src/discord');
-const { createWebhook, prestigeMessage, sessionMessage, webhookOf } = require('../src/webhook');
+const { createWebhook, prestigeMessage, prestigeText, sessionMessage, webhookOf } = require('../src/webhook');
 const { addScreenGame, brief } = require('../src/matches');
 const { createSitting } = require('../src/session');
 const Stats = require('../src/stats');
@@ -374,6 +374,19 @@ test('a message waits while you are offline, and is dropped when the webhook is 
   } finally { fs.rmSync(dir, { recursive: true }); }
 });
 
+const both = { showName: true, showLevel: true };
+test('a new prestige says who and how high, as far as you want and it is known', () => {
+  const [vee, unread] = [{ name: 'Vee Boonyasak', number: 63 }, { name: null, number: null }];
+  assert.equal(prestigeText(vee, both), 'Vee Boonyasak is now Prestige 63');
+  assert.equal(prestigeText({ ...vee, name: null }, both), 'Prestige 63');
+  assert.equal(prestigeText({ ...vee, number: null }, both), 'Vee Boonyasak reached a new prestige');
+  assert.equal(prestigeText(unread, both), 'New prestige');
+  assert.equal(prestigeText(vee, { showName: true, showLevel: false }), 'Vee Boonyasak reached a new prestige');
+  assert.equal(prestigeText(vee, { showName: false, showLevel: true }), 'Prestige 63');
+  for (const found of [vee, unread]) assert.equal(prestigeText(found, { showName: false, showLevel: false }), '');
+  assert.equal(prestigeText(unread, { showName: true, showLevel: false }), '');
+});
+
 test('a picture goes with its message, and one that is too large is dropped', async () => {
   let cache = { webhook: LINK, unsent: [] };
   let status = 200;
@@ -383,12 +396,12 @@ test('a picture goes with its message, and one that is too large is dropped', as
     return { ok: status === 200, status };
   } });
   const file = { name: 'a.png', type: 'image/png', data: Buffer.from([1, 2, 3]) };
-  await webhook.send(prestigeMessage({ number: 54, file }));
+  await webhook.send(prestigeMessage({ number: 54, name: null, file }, both));
   assert.deepEqual(JSON.parse(got[0].get('payload_json')), { username: 'Bloodpoint Tracker', allowed_mentions: { parse: [] }, content: 'Prestige 54' });
   const sent = got[0].get('files[0]');
   assert.deepEqual([sent.name, sent.type, [...new Uint8Array(await sent.arrayBuffer())]], ['a.png', 'image/png', [1, 2, 3]]);
-  assert.equal(prestigeMessage({ number: null, file }).content, 'New prestige');
+  assert.equal('content' in prestigeMessage({ number: 54, name: 'Meg Thomas', file }, { showName: false, showLevel: false }), false); // only the picture
   status = 413;
-  await webhook.send(prestigeMessage({ number: 55, file }));
+  await webhook.send(prestigeMessage({ number: 55, name: null, file }, both));
   assert.deepEqual([cache.unsent.length, webhook.problem()], [0, 'Discord answered with error 413.']);
 });

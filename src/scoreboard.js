@@ -206,4 +206,4 @@ function createReader({ idle } = {}) {
   return { read: (image) => readScreen(image, recognize), stop, isRunning };
 }
 
-module.exports = { createReader, createTextReader, region, share };
+module.exports = { createReader, createTextReader, region, share, toPgm };

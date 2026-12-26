@@ -114,6 +114,8 @@ These are off until you turn them on in **Settings**, and need scoreboard readin
 
 - The app notices the crest that shows in the middle of the bloodweb. While the bloodweb is open it looks two or three times a second.
 - The picture is the whole game window, with all that is on it, such as the chat. **Post a test** posts what the game shows at that moment.
+- With the picture it says who it was, such as "Vee Boonyasak is now Prestige 63". **Character name** and **Prestige level** turn off either part.
+- The name is read above "BLOODWEB LEVEL 1", where a splash of blood can cover its first letters. The app then takes the character that fits best, so once in a while it can be wrong, and it leaves the name out when it can't tell. It knows the names from your games and from the list of characters on the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/).
 - It isn't saved on your computer. If Discord can't be reached, the app tries again later, until you quit it.
 
 ## Importing without signing in to the app

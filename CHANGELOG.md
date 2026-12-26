@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.25.0
+- The screenshot of a new prestige now comes with the name of the character, such as "Vee Boonyasak is now Prestige 63". In Settings you can turn the character name and the prestige level on and off, each on its own.
+- Fixed: Bill Overbeck and Jeff Johansen were missing from Random build when you had no games with them.
+
 ## 1.24.0
 - You choose when a session is over: 15 minutes, 30 minutes or an hour after its last game, with "A session is over after" in Settings. It starts at 30 minutes; before, it was always an hour.
 - The post to Discord and the Windows message about a session now come at that moment, also while the game is still open. Before, they came 5 minutes after you closed the game, so opening it again could split one session in two posts while your profile still counted on.

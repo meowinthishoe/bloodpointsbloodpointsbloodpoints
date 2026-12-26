@@ -42,8 +42,18 @@ function sessionMessage({ matches, total, average, perHour, best, escapes, kills
   };
 }
 
-/** The message with the picture of a new prestige. `number` is null when it couldn't be read. */
-const prestigeMessage = ({ number, file }) => ({ username: 'Bloodpoint Tracker', allowed_mentions: { parse: [] }, content: number === null ? 'New prestige' : `Prestige ${number}`, file });
+/** What to say about a new prestige, or '' for nothing. `number` and `name` are null when they couldn't be read. */
+function prestigeText({ number = null, name = null }, { showName, showLevel }) {
+  if (showName && name) return showLevel && number !== null ? `${name} is now Prestige ${number}` : `${name} reached a new prestige`;
+  if (!showLevel) return '';
+  return number === null ? 'New prestige' : `Prestige ${number}`;
+}
+
+/** The message with the picture of a new prestige. */
+function prestigeMessage({ file, ...found }, shows) {
+  const content = prestigeText(found, shows);
+  return { username: 'Bloodpoint Tracker', allowed_mentions: { parse: [] }, ...(content && { content }), file };
+}
 
 /** What to give `fetch` for a message. One with a `file`, as { name, type, data }, goes as a form. */
 function requestOf({ file, ...message }) {
@@ -123,4 +133,4 @@ function createWebhook({ fetch, cache, onChange = () => {} }) {
   };
 }
 
-module.exports = { createWebhook, prestigeMessage, sessionMessage, webhookOf };
+module.exports = { createWebhook, prestigeMessage, prestigeText, sessionMessage, webhookOf };

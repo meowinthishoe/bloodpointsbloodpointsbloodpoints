@@ -24,7 +24,7 @@ const { createSpareTexts } = require('./spareTexts');
 const { createStore, BALANCES, SITE_STATS, SPARE_TEXTS, WEBHOOK, WIKI } = require('./store');
 const { byPerk, createTiers, markBest } = require('./tiers');
 const { createUpdater } = require('./updater');
-const { createWebhook, prestigeMessage, sessionMessage } = require('./webhook');
+const { createWebhook, prestigeMessage, prestigeText, sessionMessage } = require('./webhook');
 const { createWeek, withKnown } = require('./week');
 const { createWiki, withPictures, withPortraits } = require('./wiki');
 const site = require('./site');
@@ -448,6 +448,13 @@ async function allGear(wiki) {
   return gear && { characters: withPortraits(gear.characters, knownCharacters()), items: markBest(gear.items.map(picture), 'items'), addOns: markBest(gear.addOns.map(picture), 'addOns') };
 }
 
+/** The name of every character, as the stats site writes it where that is known. The wiki has those you never met. */
+async function characterNames(wiki) {
+  const known = knownCharacters();
+  const gear = await wiki.gear();
+  return [...withPortraits(gear?.characters || [], known), ...known].map((c) => c.name);
+}
+
 function onBalance(reading) {
   const { balances: list } = balances.get();
   const next = addBalance(list, reading);
@@ -570,11 +577,15 @@ function prestigeCache() {
   };
 }
 
+/** What the post about a prestige says besides the picture. */
+const prestigeShows = () => ({ showName: store.get().prestigeName, showLevel: store.get().prestigeLevel });
+
 /** Posts the game as it looks now, or only a line of text when it isn't open. Resolves to { problem, picture }. */
 async function testPrestige() {
   const file = await screenReader.takePicture().catch(() => null);
   if (!file && gameOpen) return { problem: 'The app gets no picture of the game. Set the game to borderless or windowed fullscreen.', picture: false };
-  const message = { ...prestigeMessage({ number: null, file }), content: 'A test: your new prestiges will show up here.' };
+  const example = prestigeText({ name: 'Vee Boonyasak', number: 63 }, prestigeShows());
+  const message = { ...prestigeMessage({ file }, prestigeShows()), content: `A test: your new prestiges will show up here${example ? `, such as "${example}"` : ''}.` };
   return { problem: await prestigeWebhook.test(message), picture: Boolean(file) };
 }
 
@@ -912,6 +923,8 @@ const SETTINGS = {
   },
   webhookOn: { ...stored('webhookOn'), set: (on) => { store.update({ webhookOn: on }); if (!on) webhook.forget(); } },
   prestigeOn: { ...stored('prestigeOn'), set: (on) => { store.update({ prestigeOn: on }); if (!on) prestigeWebhook.forget(); } },
+  prestigeName: stored('prestigeName'),
+  prestigeLevel: stored('prestigeLevel'),
   oldPerkNames: { ...stored('oldPerkNames'), set: (on) => { store.update({ oldPerkNames: on }); sendState(); } },
   overlay: {
     label: 'Show a small window on top of the game',
@@ -1089,7 +1102,9 @@ if (!app.requestSingleInstanceLock()) {
     screenReader = createScreenReader({
       isWanted: () => store.get().readScreen,
       wantsPrestiges: () => store.get().prestigeOn && Boolean(webhookStore.get().prestigeWebhook),
-      onPrestige: (found) => prestigeWebhook.send(prestigeMessage(found)),
+      onPrestige: (found) => prestigeWebhook.send(prestigeMessage(found, prestigeShows())),
+      wantsName: () => store.get().prestigeName,
+      characterNames: () => characterNames(wiki),
       onGame: (game) => {
         const { began } = phase.now(game.time);
         store.update({ matches: addScreenGame(store.get().matches, { ...game, began: began < game.time ? began : null }) });
