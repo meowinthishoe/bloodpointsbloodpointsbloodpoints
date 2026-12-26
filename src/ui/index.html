@@ -301,20 +301,21 @@
         <option value="app">Bloodpoint Tracker</option>
       </select>
     </label>
-    <label>Party
+    <label>Group size
       <select id="discord-party">
-        <option value="">Not shown</option>
-        <option value="1">Solo</option>
-        <option value="2">Party of 2</option>
-        <option value="3">Party of 3</option>
-        <option value="4">Party of 4</option>
+        <option value="1">Just me</option>
+        <option value="2">2 of 4</option>
+        <option value="3">3 of 4</option>
+        <option value="4">4 of 4</option>
       </select>
     </label>
-    <p>The app can't see your party, so pick it here or by right-clicking its icon next to the clock. It resets when you stop playing.</p>
+    <p>The app can't see your group, so pick its size here or by right-clicking the app's icon next to the clock. It goes back to "Just me" when you stop playing.</p>
     <fieldset class="parts">
       <legend>Shows</legend>
       <label><input type="checkbox" data-part="phase"> In the lobby, loading or in a match</label>
       <label><input type="checkbox" data-part="game"> Which game of the session</label>
+      <label><input type="checkbox" data-part="group"> Group size, like "In a Group (1 of 4)"</label>
+      <label><input type="checkbox" data-part="map"> Picture of the map you're on</label>
       <label><input type="checkbox" data-part="session"> Bloodpoints this session</label>
       <label><input type="checkbox" data-part="time"> How long you've been playing</label>
       <label><input type="checkbox" data-part="perHour"> BP per hour this session</label>
@@ -327,6 +328,8 @@
       <label><input type="checkbox" data-part="character"> Picture of who you last played</label>
       <label><input type="checkbox" data-part="event"> Event that is on</label>
     </fieldset>
+    <p>For the look of the game's own status, tick the group size and the map, and untick "How long you've been playing". The map needs the game in English, and shows the logo until you have a game on it from the stats site.</p>
+    <p>What doesn't fit on one line takes turns, 30 seconds each. Without "How long you've been playing", the timer shows how long you've been in the lobby or the match.</p>
     <p id="discord-text" role="status"></p>
   </div>
   <label class="setting">

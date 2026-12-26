@@ -2201,7 +2201,7 @@ function renderSettings(settings) {
   $('discord-info').hidden = !settings.discord;
   for (const box of document.querySelectorAll('[data-part]')) box.checked = settings.discordParts.includes(box.dataset.part);
   $('discord-logo').value = settings.discordLogo;
-  $('discord-party').value = settings.party ?? '';
+  $('discord-party').value = settings.party;
   $('discord-text').textContent = settings.discordSays;
   sessionHook.render(settings.webhookOn, settings.webhook);
   prestigeHook.render(settings.prestigeOn, settings.prestigeWebhook);
@@ -2219,7 +2219,7 @@ function renderSettings(settings) {
 $('overlay-corner').addEventListener('change', () => tracker.setOverlayCorner($('overlay-corner').value));
 for (const box of document.querySelectorAll('[data-line]')) box.addEventListener('change', () => tracker.setOverlayLine(box.dataset.line, box.checked));
 for (const box of document.querySelectorAll('[data-part]')) box.addEventListener('change', () => tracker.setDiscordPart(box.dataset.part, box.checked));
-$('discord-party').addEventListener('change', () => tracker.setParty(Number($('discord-party').value) || null));
+$('discord-party').addEventListener('change', () => tracker.setParty(Number($('discord-party').value)));
 $('discord-logo').addEventListener('change', () => tracker.setDiscordLogo($('discord-logo').value));
 for (const id of ['note-key', 'note-text']) $(id).addEventListener('change', () => tracker.setNoteKey($('note-key').value, $('note-text').value));
 $('backup-choose').addEventListener('click', () => tracker.chooseBackupFolder());

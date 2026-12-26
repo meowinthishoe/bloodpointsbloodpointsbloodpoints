@@ -132,7 +132,7 @@ async function readScreen(image, recognize) {
 }
 
 /** Starts the text reader. It works offline from files shipped with the app. */
-async function startWorker() {
+async function startWorker(parameters) {
   const { createWorker } = require('tesseract.js');
   const unpacked = (p) => p.replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked');
   const worker = await createWorker('eng', 1, {
@@ -141,7 +141,7 @@ async function startWorker() {
     cacheMethod: 'none',
     errorHandler: () => {}, // Without one it throws outside the promise, which also rejects.
   });
-  await worker.setParameters({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '7' });
+  await worker.setParameters(parameters);
   return worker;
 }
 
@@ -156,10 +156,10 @@ function inTime(promise) {
 }
 
 /**
- * Reads screens. The text reader behind it starts when there is something to
- * read and stops after `idle` ms without any, so it takes no memory during a match.
+ * Reads the text in PGM pictures. It starts when there is something to read and
+ * stops after `idle` ms without any, so it takes no memory during a match.
  */
-function createReader({ idle = 60 * 1000 } = {}) {
+function createTextReader(parameters, idle = 60 * 1000) {
   let worker = null; // promise
   let timer = null;
   let queue = Promise.resolve(); // One at a time, so a restart can't strand another reading.
@@ -177,7 +177,7 @@ function createReader({ idle = 60 * 1000 } = {}) {
     let known = recent.find((r) => r.pgm.equals(pgm));
     if (!known) {
       clearTimeout(timer);
-      worker = worker || startWorker();
+      worker = worker || startWorker(parameters);
       try {
         known = { pgm, text: await inTime(worker.then(async (w) => (await w.recognize(pgm)).data.text)) };
       } catch (e) {
@@ -197,7 +197,13 @@ function createReader({ idle = 60 * 1000 } = {}) {
     return text;
   };
 
-  return { read: (image) => readScreen(image, recognize), stop, isRunning: () => worker !== null };
+  return { recognize, stop, isRunning: () => worker !== null };
 }
 
-module.exports = { createReader, region, share };
+/** Reads the numbers off screens. */
+function createReader({ idle } = {}) {
+  const { recognize, stop, isRunning } = createTextReader({ tessedit_char_whitelist: '0123456789', tessedit_pageseg_mode: '7' }, idle);
+  return { read: (image) => readScreen(image, recognize), stop, isRunning };
+}
+
+module.exports = { createReader, createTextReader, region, share };

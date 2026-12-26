@@ -14,6 +14,7 @@ const { KEYS, createMarker } = require('./marker');
 const { CORNERS, DEFAULT_LINES, LINES, createOverlay } = require('./overlay');
 const { createPerkNames } = require('./perkNames');
 const pictures = require('./pictures');
+const { mapPicture } = require('./mapName');
 const { DEFAULT_PARTS, LOGOS, PARTIES, PARTS, RESULT_PARTS, activityOf, createPhase } = require('./presence');
 const { createRecap } = require('./recap');
 const { CLOSED, milestoneText, sessionText } = require('./session');
@@ -35,7 +36,7 @@ const STATISTICS_EVERY = 6 * 60 * 60 * 1000; // the site counts them once a day
 const STATISTICS_TIMEOUT = 4 * 60 * 1000; // site.js itself stops sooner
 const UPDATE_EVERY = 24 * 60 * 60 * 1000;
 const RESULTS_AFTER = [60 * 1000, 5 * 60 * 1000]; // when to ask the stats site for the result of a game that just ended
-const DISCORD_EVERY = 10 * 1000; // Discord takes five changes in 20 seconds
+const DISCORD_EVERY = 5 * 1000; // it is only told when something changed
 const HEADER = 55; // height of the page's header without its bottom line, as in ui.css
 const TIDY_AFTER = 10 * 1000; // after you leave the window
 const UNLOAD_AFTER = 60 * 1000; // a closed window stays loaded this long, so reopening it soon is instant
@@ -61,7 +62,7 @@ let week; // what is on in the game
 let wikiCache; // what the wiki told, as its own store
 let discord;
 let discordSays = ''; // for the Settings window
-let party = null; // how many you say you play with, until you stop playing
+let party = 1; // how many you say you play with, until you stop playing
 let asking = null; // a timer, for the result of the last game
 let webhook;
 let prestigeWebhook; // the one for pictures of a new prestige
@@ -481,8 +482,9 @@ async function presence() {
   const { matches, goals } = store.get();
   const now = Date.now();
   const inside = Stats.inPeriod(now, 'day');
+  const where = phase.now(now);
   return activityOf({
-    phase: phase.now(now),
+    phase: where,
     since: screenReader.playingSince(),
     session: Stats.sessionNow(matches, now),
     today: Stats.summarise(matches.filter((m) => inside(m.time))),
@@ -491,8 +493,9 @@ async function presence() {
     character: matches.find((m) => m.me.character?.name)?.me.character,
     event: events?.[0]?.name,
     party,
+    mapImage: where.map && mapPicture(matches, where.map),
     ...(showsResults() ? { streaks: resultsNow().streaks, escaped: resultsNow().escaped } : {}),
-  }, shows, store.get().discordLogo);
+  }, shows, store.get().discordLogo, now);
 }
 
 const sayDiscord = (text) => {
@@ -509,7 +512,7 @@ async function tellDiscord() {
     else if (!store.get().readScreen) sayDiscord('Turn on "Read the scoreboard after each game" first.');
     else if (!activity) sayDiscord('Shows on your profile when you open Dead by Daylight.');
     else if (!isOpen) sayDiscord('Discord is not open on this computer.');
-    else if (!discordSays.startsWith('Discord refused')) sayDiscord(`On your profile now: ${[activity.details, activity.state].filter(Boolean).join(' · ') || activity.name}`);
+    else if (!discordSays.startsWith('Discord refused')) sayDiscord(`On your profile now: ${[activity.details, activity.party ? `In a Group (${activity.party.size[0]} of 4)` : activity.state].filter(Boolean).join(' · ') || activity.name}`);
   } catch (e) {
     sayDiscord(e.message);
   }
@@ -523,7 +526,7 @@ function setDiscordPart(part, on) {
 }
 
 function setParty(size) {
-  party = PARTIES.includes(size) ? size : null;
+  party = PARTIES.includes(size) ? size : 1;
   setTrayMenu();
   tellDiscord();
   send('settings', settings());
@@ -575,7 +578,7 @@ async function testPrestige() {
 
 /** After you closed the game: gets the last games, then says what the session was worth. */
 async function onStopped(since, until) {
-  setParty(null);
+  setParty(1);
   await autoSync();
   stopMarking();
   backUp();
@@ -901,8 +904,8 @@ function setTrayMenu() {
     ...Object.entries(SETTINGS).filter(([, { label }]) => label).map(([name, { label, get }]) => ({
       label, type: 'checkbox', checked: get(), click: (item) => setSetting(name, item.checked),
     })),
-    { label: 'Party on my Discord profile', submenu: [null, ...PARTIES].map((size) => ({
-      label: size === null ? 'Not shown' : size === 1 ? 'Solo' : `Party of ${size}`, type: 'radio', checked: party === size, click: () => setParty(size),
+    { label: 'Group size on my Discord profile', submenu: PARTIES.map((size) => ({
+      label: size === 1 ? 'Just me' : `${size} of 4`, type: 'radio', checked: party === size, click: () => { setDiscordPart('group', true); setParty(size); },
     })) },
     { type: 'separator' },
     { label: 'Quit', click: () => app.quit() },
@@ -1026,10 +1029,17 @@ if (!app.requestSingleInstanceLock()) {
         sendState();
         markEvents();
         askResult();
+        tellDiscord();
       },
+      wantsMap: (time) => store.get().discord && discordParts().includes('map') && phase.awaitsMap(time),
+      mapNames: () => [...new Set(store.get().matches.map((m) => m.map).filter(Boolean))],
       onBalance,
       onStopped,
-      onSeen: phase.see,
+      onSeen: (look) => {
+        const before = phase.now(look.time).at;
+        phase.see(look);
+        if (phase.now(look.time).at !== before) tellDiscord();
+      },
       keepSitting: { get: () => webhookStore.get().sitting, set: (sitting) => webhookStore.update({ sitting }) },
       onOpen: (open) => {
         gameOpen = open;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.22.0
+- Your Discord profile can look like the game's own status: tick "Group size" and "Picture of the map you're on" in Settings. It then says "In a Group (1 of 4)", and shows the map as its picture during a match.
+- The app reads the name of the map when a match starts, so the game has to be in English. A map you have no game on yet from the stats site shows the logo, with its name when you point at it.
+- "Party" is now "Group size". Once ticked it stays on, and starts at "Just me" each time you play. If you showed your party before, tick it again.
+- Your Discord profile no longer cuts off its line when you tick a lot: what doesn't fit takes turns, 30 seconds each.
+- It changes sooner when you go from the lobby to a match or the scoreboard.
+- Fixed: without "How long you've been playing", the timer on your profile started over all the time. It now shows how long you've been in the lobby or the match.
+
 ## 1.21.1
 - Fixed: a prestige could be missed when you bought its levels with "Spend bloodpoints". While that window was open, the app looked too seldom to catch the crest, which shows for little more than a second.
 
