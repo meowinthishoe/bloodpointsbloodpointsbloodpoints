@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.18.0
+- You can choose between the old and new names of perks, such as Decisive Strike or Will to Live: turn "Use old perk names" on or off in Settings. It changes them everywhere in the app, and you can find a perk by both. Until now you got a mix of the two. Games from before and after a perk was renamed now count together.
+- Fixed: some perks had names like "save_the_best_for_last".
+- New filter for games where you were probably farming, or only your normal games: in Insights, Stats, the search in the Game tab, Compare and the page of a character. A game counts as farming when you maxed at least 3 of the 4 score categories, and everyone who stayed got at least 3 of theirs to 8,000 or more.
+
 ## 1.17.0
 - A goal can start with bloodpoints you already have: press Goals and fill in "How many of those you already have". So you can add back a goal you cleared without losing your progress.
 - Changing the amount of a goal no longer starts it over. To start over, empty the box with what you already have.

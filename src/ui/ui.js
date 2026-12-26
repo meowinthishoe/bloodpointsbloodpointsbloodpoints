@@ -33,6 +33,18 @@ const open = new Map(); // id -> the whole game, for the games that are opened
 let totals = {}; // what the totals were last drawn for
 let drawn = ''; // the chart that is showing
 
+/* ---------- farming or normal games ---------- */
+const PLAY = { '': 'Farming and normal', farm: 'Probably farming', normal: 'Normal games' };
+const PLAY_ABOUT = 'Probably farming: you maxed at least 3 of the 4 score categories, and everyone who stayed got at least 3 of theirs to 8,000 or more. A game without all scores, such as one read from the scoreboard, is in neither.';
+for (const node of document.querySelectorAll('select.play')) {
+  node.replaceChildren(...Object.entries(PLAY).map(([value, name]) => Object.assign(document.createElement('option'), { value, textContent: name })));
+  node.title = PLAY_ABOUT;
+}
+/** Whether a game is of the kind that is picked in one of those boxes. */
+const isPlay = (id) => { const { value } = $(id); return (m) => !value || m.play === value; };
+/** The same for the name of a list of games. */
+const playName = (id) => ({ farm: ', farming', normal: ', normal games' }[$(id).value] || '');
+
 /* ---------- formatting ---------- */
 // Formatters are slow to make, so each is made once.
 const formats = new Map();
@@ -588,7 +600,8 @@ function renderInsights() {
   const role = $('insight-role').value;
   renderWho(role);
   const who = $('insight-who').value;
-  const test = (m) => m.time >= from && (!role || m.me.role === role) && (!who || m.me.character?.name === who);
+  const isKind = isPlay('insight-play');
+  const test = (m) => m.time >= from && isKind(m) && (!role || m.me.role === role) && (!who || m.me.character?.name === who);
   const list = state.matches.filter((m) => !m.custom && test(m));
   // The Time tab has two lists, one below the other.
   const sections = (group === 'time' ? ['block', 'weekday'] : [group]).map((by_) => ({ by: by_, rows: Stats.insights(list, by_, hours, waits) }));
@@ -610,7 +623,7 @@ function renderInsights() {
     const name_ = rowName(by_, r);
     const share = el('span', { className: 'share' }, el('i', { className: r.role || 'unknown' }));
     share.style.width = `${Math.min(1, (value(r) || 0) / best) * 100}%`;
-    const open_ = !who && (group === 'character' || group === 'faced') ? () => openProfile(r.name, group === 'faced', $('insight-days').value) : () => showGames((group === 'faced' || group === 'against' ? `Against ${name_}` : name_) + (who && who !== name_ ? `, as ${who}` : ''), (m) => !m.custom && test(m) && Stats.isIn(by_, r.name)(m));
+    const open_ = !who && (group === 'character' || group === 'faced') ? () => openProfile(r.name, group === 'faced', $('insight-days').value, $('insight-play').value) : () => showGames((group === 'faced' || group === 'against' ? `Against ${name_}` : name_) + (who && who !== name_ ? `, as ${who}` : '') + playName('insight-play'), (m) => !m.custom && test(m) && Stats.isIn(by_, r.name)(m));
     return el('tr', { className: `click insight ${r.matches < FEW ? 'few' : ''}`, onclick: open_ },
       el('td', {}, explained(el('div', { className: 'who' }, rowPicture(r), el('button', { className: 'link strong' }, name_)), KINDS[group] || '', KINDS[group] && r.name !== Stats.NO_OFFERING ? r.name : null)),
       ...shown.map(([name, [, read, write, title]]) => el('td', { className: `num ${name === by ? 'points' : ''}`, title: title ? title(r) : '' }, write(read(r)))),
@@ -642,6 +655,7 @@ function renderInsights() {
   }[group];
   $('list-notes').replaceChildren(...[
     about ? el('p', {}, about) : null,
+    $('insight-play').value ? el('p', {}, PLAY_ABOUT) : null,
     el('p', {}, 'Bloodpoints include offerings and event bonuses. BP per hour runs from the end of one game to the end of the next, so it counts queues and lobbies, but only when that is under an hour.'),
     unclear.length ? warning(`The stats site gave a result this app doesn't know (${unclear.join(', ')}), so those games are left out of Escaped.`) : null,
   ].filter(Boolean));
@@ -684,6 +698,18 @@ function rateTile(label, rate, sub) {
     el('span', { className: 'sub' }, sub));
 }
 
+/** The totals of saved games, for when only farming or normal ones are picked. */
+function playTiles(list) {
+  const all = Stats.overview(list, hours);
+  const tile = (label, value, sub) => el('div', { className: 'tile' }, el('span', { className: 'label' }, el('strong', {}, label), 'saved games'),
+    el('span', { className: 'value' }, value), el('span', { className: 'sub' }, sub));
+  return [
+    tile('Games', whole.format(all.matches), all.seconds === null ? '' : `${tenths(all.seconds / 3600)} hours in matches`),
+    tile('BP per game', full(all.average), all.total === null ? '' : `${full(all.total)} in total`),
+    tile('BP per hour', full(all.perHour), all.timed ? `in ${games(all.timed)}` : 'Not known yet'),
+  ];
+}
+
 function renderStats() {
   const { siteStats, statsProblem, readingStats, siteOpen, linked } = state;
   for (const [name, now] of [['side', side], ['span', span], ['stat-list', statList]]) {
@@ -696,15 +722,20 @@ function renderStats() {
     return rateTile(label, totals?.rate ?? null, !totals ? `No games as ${side}`
       : [done === null ? '' : `${full(done)} ${side === 'survivor' ? 'escapes' : 'kills'}`, totals.games === null ? '' : games(totals.games)].filter(Boolean).join(' in '));
   };
-  const { escapes, kills } = Stats.results(state.matches);
-  const played = Stats.summarise(state.matches.filter((m) => m.me.role === side)).matches;
+  // The site only has totals of all games together, so farming or normal ones can only come from the saved games.
+  const kind = $('stats-play').value;
+  const isKind = isPlay('stats-play');
+  const since = kind && span === 'month' ? Stats.periodStart(Date.now(), 'day', -29).getTime() : 0;
+  const mine = state.matches.filter((m) => m.time >= since && isKind(m));
+  const { escapes, kills } = Stats.results(mine);
+  const played = Stats.summarise(mine.filter((m) => m.me.role === side)).matches;
   const unclear = played ? `${games(played)} as ${side}, without a clear result` : `No games as ${side}`;
   // Kills are only known for games with the usual four survivors.
   const here = side === 'survivor' ? rateTile('saved games', escapes.rate, escapes.of ? `${games(escapes.of)} with a known result` : unclear)
     : rateTile('saved games', kills.average === null ? null : kills.average / 4, kills.of ? `${tenths(kills.average)} kills per game in ${games(kills.of)}` : unclear);
-  $('rates').replaceChildren(...(siteStats ? [fromSite('all time', 'all'), fromSite('last 30 days', 'month')] : []), here);
+  $('rates').replaceChildren(...(kind ? playTiles(mine.filter((m) => m.me.role === side)) : siteStats ? [fromSite('all time', 'all'), fromSite('last 30 days', 'month')] : []), here);
 
-  const l = side === 'survivor' ? Stats.lobbies(state.matches) : { of: 0, escapedOf: 0 };
+  const l = side === 'survivor' ? Stats.lobbies(mine) : { of: 0, escapedOf: 0 };
   const lobbyTile = (label, value, sub, title = '') => el('div', { className: 'tile', title }, el('span', { className: 'label' }, el('strong', {}, label), 'saved games'),
     el('span', { className: 'value' }, value), el('span', { className: 'sub' }, sub));
   const byScore = 'By the score on the scoreboard, which leaves out offerings and event bonuses';
@@ -714,9 +745,22 @@ function renderStats() {
     l.of ? lobbyTile('Usual place', tenths(l.place), 'of 4 survivors, by score', byScore) : null,
     l.escapedOf ? lobbyTile('Teammates who escape', tenths(l.escaped), `of 3, in ${games(l.escapedOf)}`) : null,
   ].filter(Boolean));
+  $('spans').hidden = !siteStats && !kind;
+  if (kind) {
+    for (const id of ['mode', 'trend', 'totals', 'emblems', 'stats-lists', 'list', 'pages']) $(id).hidden = true;
+    $('stats-when').textContent = '';
+    $('stats-notes').replaceChildren(el('p', {}, `${PLAY_ABOUT} The stats site only counts all games together, so these numbers come from the games saved in the app. `,
+      el('button', { className: 'link', onclick: () => {
+        $('insight-play').value = kind;
+        $('insight-role').value = side;
+        $('insight-who').value = '';
+        $('insight-days').value = span === 'month' ? '30' : '';
+        openView('insights');
+      } }, 'See characters, perks and maps in Insights')));
+    return;
+  }
   renderTrend();
 
-  $('spans').hidden = !siteStats;
   // With one mode there is nothing to choose.
   $('mode').hidden = !siteStats || siteStats.modes.length < 3;
   const options = (siteStats?.modes || []).map(({ id, name }) => [id, name]);
@@ -1154,7 +1198,7 @@ function renderPages(total, noun) {
 
 function renderMatches() {
   const find = Stats.search({
-    text: $('find-text').value, role: $('find-role').value, min: $('find-min').value === '' ? null : Number($('find-min').value),
+    text: $('find-text').value, role: $('find-role').value, play: $('find-play').value, min: $('find-min').value === '' ? null : Number($('find-min').value),
     from: $('find-from').value, to: $('find-to').value,
   });
   const list = state.matches
@@ -1361,7 +1405,7 @@ for (const b of document.querySelectorAll('[data-group]')) {
 }
 $('trend-of').addEventListener('change', () => { trend = $('trend-of').value; localStorage.trend = trend; hideTip(); renderTrend(); });
 $('mode').addEventListener('change', () => { mode = $('mode').value; localStorage.mode = mode; page = 0; render(); });
-for (const id of ['insight-who', 'insight-role', 'insight-days']) $(id).addEventListener('change', render);
+for (const id of ['insight-who', 'insight-role', 'insight-play', 'insight-days', 'stats-play']) $(id).addEventListener('change', render);
 $('search').addEventListener('submit', (e) => e.preventDefault());
 $('search').addEventListener('input', () => { page = 0; render(); });
 $('find-clear').addEventListener('click', () => { $('search').reset(); page = 0; render(); $('find-text').focus(); });
@@ -1550,7 +1594,8 @@ function renderCompare() {
       : comparing === 'month' ? 'Last month counts up to the same day and time as this month.' : '';
   if (!periods) return;
   const role = $('compare-role').value;
-  const [a, b] = periods.map((p) => Stats.overview(state.matches.filter((m) => m.time >= p.from && m.time < p.to && (!role || m.me.role === role)), hours));
+  const isKind = isPlay('compare-play');
+  const [a, b] = periods.map((p) => Stats.overview(state.matches.filter((m) => m.time >= p.from && m.time < p.to && isKind(m) && (!role || m.me.role === role)), hours));
   $('compare-table').replaceChildren(
     head([''], [periods[0].name, 'num'], [periods[1].name, 'num'], ['Change', 'num']),
     el('tbody', {}, ...COMPARED.filter(([, value]) => value(a) !== null || value(b) !== null).map(([label, value, write, difference]) => {
@@ -1570,7 +1615,7 @@ $('show-compare').addEventListener('click', () => {
   $('compare-dialog').showModal();
 });
 for (const b of document.querySelectorAll('[data-compare]')) b.addEventListener('click', () => { comparing = b.dataset.compare; renderCompare(); });
-$('compare-role').addEventListener('change', renderCompare);
+for (const id of ['compare-role', 'compare-play']) $(id).addEventListener('change', renderCompare);
 $('compare-dates').addEventListener('input', renderCompare);
 $('compare-close').addEventListener('click', () => $('compare-dialog').close());
 
@@ -1679,9 +1724,10 @@ $('builds-close').addEventListener('click', () => $('builds-dialog').close());
 
 /* ---------- one character or killer ---------- */
 let profiled = null; // { name, against }: who the page is about
-function openProfile(name, against = false, days = '') {
+function openProfile(name, against = false, days = '', play = '') {
   profiled = { name, against };
   $('profile-days').value = days;
+  $('profile-play').value = play;
   renderProfile();
   if (!$('profile-dialog').open) $('profile-dialog').showModal();
   $('profile-dialog').scrollTop = 0;
@@ -1692,7 +1738,8 @@ function profileGames() {
   const days = Number($('profile-days').value);
   const from = days ? Stats.periodStart(Date.now(), 'day', 1 - days).getTime() : 0;
   const isOne = Stats.isIn(profiled.against ? 'faced' : 'character', profiled.name);
-  return { all: state.matches.filter((m) => m.time >= from), test: (m) => !m.custom && m.time >= from && isOne(m) };
+  const isKind = isPlay('profile-play');
+  return { all: state.matches.filter((m) => m.time >= from && isKind(m)), test: (m) => !m.custom && m.time >= from && isKind(m) && isOne(m) };
 }
 
 function renderProfile() {
@@ -1710,7 +1757,7 @@ function renderProfile() {
   $('profile-games').hidden = !p;
   const title = el('h2', { id: 'profile-title' }, against ? `Against ${name}` : name);
   if (!p) {
-    $('profile').replaceChildren(title, el('p', { className: 'dim' }, 'No games in this time.'));
+    $('profile').replaceChildren(title, el('p', { className: 'dim' }, $('profile-play').value ? 'No games like that in this time.' : 'No games in this time.'));
     return;
   }
   const killer = p.role === 'killer';
@@ -1730,7 +1777,7 @@ function renderProfile() {
   const { test } = profileGames();
   const line = (by) => (r) => {
     const label = rowName(by, r);
-    return el('li', {}, face(by, r), el('button', { className: 'link', onclick: () => { $('profile-dialog').close(); showGames(`${label}, ${against ? `against ${name}` : `as ${name}`}`, (m) => test(m) && Stats.isIn(by, r.name)(m)); } }, label),
+    return el('li', {}, face(by, r), el('button', { className: 'link', onclick: () => { $('profile-dialog').close(); showGames(`${label}, ${against ? `against ${name}` : `as ${name}`}${playName('profile-play')}`, (m) => test(m) && Stats.isIn(by, r.name)(m)); } }, label),
       el('span', { className: 'figures' }, el('strong', {}, killer ? `${rate(r)} kills` : rate(r)), el('span', { className: 'dim' }, games(known(r)))));
   };
   $('profile').replaceChildren(...[
@@ -1745,13 +1792,13 @@ function renderProfile() {
 }
 $('profile-who').addEventListener('change', () => {
   const [, kind, name] = $('profile-who').value.match(/^(\w+):(.*)$/s);
-  openProfile(name, kind === 'faced', $('profile-days').value);
+  openProfile(name, kind === 'faced', $('profile-days').value, $('profile-play').value);
 });
-$('profile-days').addEventListener('change', renderProfile);
+for (const id of ['profile-days', 'profile-play']) $(id).addEventListener('change', renderProfile);
 $('profile-games').addEventListener('click', () => {
   const { test } = profileGames();
   $('profile-dialog').close();
-  showGames(profiled.against ? `Against ${profiled.name}` : profiled.name, test);
+  showGames((profiled.against ? `Against ${profiled.name}` : profiled.name) + playName('profile-play'), test);
 });
 $('profile-close').addEventListener('click', () => $('profile-dialog').close());
 
@@ -2208,6 +2255,13 @@ $('copy-command').addEventListener('click', async () => {
 $('open-site').addEventListener('click', () => tracker.openSite());
 $('sign-in').addEventListener('click', () => tracker.openSite());
 
+/** Perks are called differently from now on, so what was loaded with their names is loaded again. */
+function forgetNames() {
+  everyPerk = null;
+  [perks, tiers, build, filter] = [null, null, [], null];
+  if (weekOn) loadWeek();
+}
+
 // The games only come along when they changed.
 async function receive({ matches, ...rest }) {
   if (!state && !(matches && rest.balances)) return; // The first full answer is still on its way.
@@ -2215,6 +2269,7 @@ async function receive({ matches, ...rest }) {
   // An unchanged object arrives as a new copy each time. Keep the old one, so nothing is redrawn for it.
   for (const k of ['goals', 'behind', 'gaps', 'builds', 'ownBuilds', 'challenges']) if (old && JSON.stringify(old[k]) === JSON.stringify(rest[k])) rest[k] = old[k];
   state = { ...old, ...rest, matches: matches || old.matches };
+  if (old && old.oldPerkNames !== state.oldPerkNames) forgetNames();
   const redraw = ['goals', 'behind', 'gaps', 'balances', 'siteStats', 'statHistory', 'builds', 'ownBuilds', 'challenges', 'statsProblem', 'readingStats', 'siteOpen', 'linked'].some((k) => old?.[k] !== state[k]);
   if (!matches && !redraw) { renderSync(); return; }
   await Promise.all([...open.keys()].map(load));

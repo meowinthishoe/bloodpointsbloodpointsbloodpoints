@@ -11,6 +11,7 @@ const { toBackup, toCsv } = require('./export');
 const { parseImport } = require('./import');
 const { KEYS, createMarker } = require('./marker');
 const { CORNERS, DEFAULT_LINES, LINES, createOverlay } = require('./overlay');
+const { createPerkNames } = require('./perkNames');
 const pictures = require('./pictures');
 const { createRecap } = require('./recap');
 const { milestoneText, sessionText } = require('./session');
@@ -52,6 +53,7 @@ let updater;
 let screenReader;
 let overlay;
 let week; // what is on in the game
+let wikiCache; // what the wiki told, as its own store
 let marker; // the key for a note on the session
 let marked = null; // while it is on: { text, since, known }, with the ids of the games it already went over
 let tray;
@@ -71,20 +73,30 @@ const send = (channel, value) => {
 };
 const isLinked = () => Boolean(store.get().historyUrl || store.get().lastSync);
 const backups = createBackups();
+let named = {};
+/** What perks are called, by your choice and the wiki's list. The same object until one of those changes. */
+function perkNames() {
+  const list = wikiCache?.get().perks?.list || null;
+  const useOld = store.get().oldPerkNames;
+  if (!named.names || named.list !== list || named.useOld !== useOld) named = { list, useOld, names: createPerkNames(list, useOld) };
+  return named.names;
+}
 /** What the window shows. The games and balances are left out when the window has them: there can be thousands. */
 const state = () => {
-  const { matches, gaps, lastSync, readScreen, goals, capWarning, builds, ownBuilds, challenges } = store.get();
+  const { matches, gaps, lastSync, readScreen, goals, capWarning, builds, ownBuilds, challenges, oldPerkNames } = store.get();
   const { behind } = backups.state();
   const { stats, history } = siteStats.get();
+  const names = perkNames();
+  const renamed = names !== sent.names;
   const result = {
-    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, gameOpen, goals, builds: builds || [], ownBuilds: ownBuilds || [], challenges: challenges || [], cap: CAP, capWarning, statsProblem, readingStats, siteOpen: siteIsOpen(),
+    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, gameOpen, goals, builds: (builds || []).map(names.build), ownBuilds: (ownBuilds || []).map(names.build), challenges: (challenges || []).map(names.challenge), cap: CAP, capWarning, oldPerkNames, statsProblem, readingStats, siteOpen: siteIsOpen(),
     behind: behind && { count: behind.count, time: behind.time },
   };
-  if (matches !== sent.matches) result.matches = matches.map(brief);
+  if (renamed || matches !== sent.matches) result.matches = matches.map((m) => names.game(brief(m)));
   if (balances.get().balances !== sent.balances) result.balances = balances.get().balances;
-  if (stats !== sent.stats) result.siteStats = stats;
+  if (renamed || stats !== sent.stats) result.siteStats = names.stats(stats);
   if (history !== sent.history) result.statHistory = history;
-  sent = { matches, balances: balances.get().balances, stats, history };
+  sent = { matches, balances: balances.get().balances, stats, history, names };
   return result;
 };
 const sendState = () => {
@@ -349,11 +361,12 @@ function saveBuild({ id, name, role, perks }) {
   const old = store.get().ownBuilds || [];
   const text = typeof name === 'string' ? name.trim().slice(0, 60) : '';
   const list = Array.isArray(perks) ? perks.filter((p) => typeof p?.name === 'string' && p.name && p.name.length < 100) : [];
-  const key = Stats.buildKey(list.map((p) => p.name));
+  const { nameOf } = perkNames(); // A build from before can have the other name of a perk.
+  const keyOf = (all) => Stats.buildKey(all.map((p) => nameOf(p.name)));
   if (!text) return 'Give the build a name.';
   if (!list.length || list.length > 4 || !['survivor', 'killer'].includes(role)) return 'Pick one to four perks.';
-  if (new Set(list.map((p) => Stats.buildKey([p.name]))).size < list.length) return 'The same perk is in it twice.';
-  const same = old.find((b) => b.id !== id && b.role === role && Stats.buildKey(b.perks.map((p) => p.name)) === key);
+  if (new Set(list.map((p) => keyOf([p]))).size < list.length) return 'The same perk is in it twice.';
+  const same = old.find((b) => b.id !== id && b.role === role && keyOf(b.perks) === keyOf(list));
   if (same) return `You already have this build, as "${same.name}".`;
   const isNew = !old.some((b) => b.id === id);
   if (isNew && old.length >= MOST_OWN) return `You can have ${MOST_OWN} builds. Remove one first.`;
@@ -371,9 +384,10 @@ function removeBuild(id) {
 const MOST_CHALLENGES = 100;
 /** Takes on a challenge: the id of one in the list, or what your own is about. There is one at a time for each role. The details `brief` adds tell whether the last one is done. */
 function takeChallenge(wanted) {
+  const names = perkNames();
   const taken = store.get().challenges || [];
   const challenge = typeof wanted === 'string' ? Stats.CHALLENGES.find((c) => c.id === wanted) : Stats.ownChallenge(wanted);
-  if (!challenge || Stats.challengeProgress(store.get().matches.map(brief), taken).some((t) => !t.by && t.challenge.role === challenge.role)) return;
+  if (!challenge || Stats.challengeProgress(store.get().matches.map((m) => names.game(brief(m))), taken.map(names.challenge)).some((t) => !t.by && t.challenge.role === challenge.role)) return;
   store.update({ challenges: [{ id: challenge.id, time: Date.now(), ...(challenge.own ? { own: challenge.own } : {}) }, ...taken].slice(0, MOST_CHALLENGES) });
   sendState();
 }
@@ -385,8 +399,9 @@ function dropChallenge(time) {
 
 /** Every perk that is known from the stats site, with its role and picture. */
 function knownPerks() {
+  const names = perkNames();
   const known = new Map();
-  const add = (role, list) => { for (const p of list) if (p.name && (p.image || !known.has(p.name))) known.set(p.name, { name: p.name, role, image: p.image }); };
+  const add = (role, list) => { for (const { name, image } of names.perks(list)) if (name && (image || !known.has(name))) known.set(name, { name, role, image }); };
   for (const m of store.get().matches) for (const p of [m.me, ...m.others]) if (p.role) add(p.role, p.perks);
   // Other modes have classes in place of perks.
   const mode = siteStats.get().stats?.modes.find((m) => m.id === 'Regular');
@@ -445,7 +460,7 @@ async function exportGames(kind) {
   });
   if (canceled || !filePath) return { ok: false };
   try {
-    await fs.promises.writeFile(filePath, kind === 'csv' ? toCsv(store.get().matches) : toBackup(allData()));
+    await fs.promises.writeFile(filePath, kind === 'csv' ? toCsv(store.get().matches, perkNames()) : toBackup(allData()));
     return { ok: true, count: store.get().matches.length, file: path.basename(filePath) };
   } catch (e) {
     return { ok: false, message: `The file could not be saved: ${e.message}` };
@@ -681,6 +696,7 @@ const SETTINGS = {
   tellMilestones: stored('tellMilestones'),
   showWeek: { ...stored('showWeek'), set: (on) => { store.update({ showWeek: on }); if (on) markEvents(); } },
   noteEvents: { get: () => notesEvents(), set: setNoteEvents },
+  oldPerkNames: { ...stored('oldPerkNames'), set: (on) => { store.update({ oldPerkNames: on }); sendState(); } },
   overlay: {
     label: 'Show a small window on top of the game',
     get: () => store.get().overlay,
@@ -864,16 +880,22 @@ if (!app.requestSingleInstanceLock()) {
     overlay = createOverlay({ isOn: () => store.get().overlay, corner: () => store.get().overlayCorner, data: overlayData });
     marker = createMarker({ shortcut: globalShortcut, wanted: () => (store.get().noteKeyOn ? store.get().noteKey : null), onMark });
     const recap = createRecap(() => win);
-    const online = { fetch: (url, options) => net.fetch(url, options), cache: createStore(path.join(app.getPath('userData'), 'wiki.json'), WIKI) };
+    wikiCache = createStore(path.join(app.getPath('userData'), 'wiki.json'), WIKI);
+    const online = { fetch: (url, options) => net.fetch(url, options), cache: wikiCache };
     const spare = createSpareTexts({ ...online, cache: createStore(path.join(app.getPath('userData'), 'spare-texts.json'), SPARE_TEXTS) });
     const wiki = createWiki({ ...online, spare });
     const tierList = createTiers(online);
     week = createWeek(online);
     updater = createUpdater(onUpdate);
     ipcMain.handle('state', () => { sent = {}; return state(); });
-    ipcMain.handle('match', (_e, id) => store.get().matches.find((m) => m.id === id) || null);
+    ipcMain.handle('match', (_e, id) => { const m = store.get().matches.find((g) => g.id === id); return m ? perkNames().game(m) : null; });
     ipcMain.handle('describe', (_e, kind, name) => wiki.describe(kind, name));
-    const allPerks = async () => withPictures(await wiki.perks(), knownPerks());
+    const allPerks = async () => {
+      const list = await wiki.perks();
+      const names = perkNames();
+      if (sent.names && sent.names !== names) sendState(); // The wiki's list is new, so names may be too.
+      return withPictures(names.list(list), knownPerks());
+    };
     ipcMain.handle('perks', allPerks);
     ipcMain.handle('tiers', async () => { const list = await tierList(); return list && byPerk(list, await allPerks()); });
     ipcMain.handle('this-week', async () => {
@@ -881,7 +903,8 @@ if (!app.requestSingleInstanceLock()) {
       const found = await week.now();
       if (!found) return { on: true, failed: true };
       (async () => { for (const p of found.shrine?.perks || []) await wiki.describe('perk', p.name); })(); // So the texts are there when you point at them.
-      return { on: true, events: found.events, shrine: found.shrine && { ...found.shrine, perks: withKnown(found.shrine.perks, await allPerks()) } };
+      const [all, names] = [await allPerks(), perkNames()];
+      return { on: true, events: found.events, shrine: found.shrine && { ...found.shrine, perks: names.perks(withKnown(found.shrine.perks, all)) } };
     });
     ipcMain.handle('gear', () => allGear(wiki));
     ipcMain.handle('use-build', (_e, build) => useBuild(build));
