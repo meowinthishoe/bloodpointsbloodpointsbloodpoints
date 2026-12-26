@@ -14,7 +14,7 @@ const { KEYS, createMarker } = require('./marker');
 const { CORNERS, DEFAULT_LINES, LINES, createOverlay } = require('./overlay');
 const { createPerkNames } = require('./perkNames');
 const pictures = require('./pictures');
-const { DEFAULT_PARTS, PARTS, activityOf, createPhase } = require('./presence');
+const { DEFAULT_PARTS, LOGOS, PARTS, activityOf, createPhase } = require('./presence');
 const { createRecap } = require('./recap');
 const { CLOSED, milestoneText, sessionText } = require('./session');
 const Stats = require('./stats');
@@ -464,7 +464,7 @@ async function presence() {
     goal: Stats.goalProgress(matches, goals, now).find((g) => g.left > 0),
     character: matches.find((m) => m.me.character?.name)?.me.character,
     event: events?.[0]?.name,
-  }, shows);
+  }, shows, store.get().discordLogo);
 }
 
 const sayDiscord = (text) => {
@@ -490,6 +490,13 @@ async function tellDiscord() {
 function setDiscordPart(part, on) {
   if (!PARTS.includes(part)) return;
   store.update({ discordParts: PARTS.filter((p) => (p === part ? on === true : discordParts().includes(p))) });
+  tellDiscord();
+  send('settings', settings());
+}
+
+function setDiscordLogo(logo) {
+  if (!Object.hasOwn(LOGOS, logo)) return;
+  store.update({ discordLogo: logo });
   tellDiscord();
   send('settings', settings());
 }
@@ -791,7 +798,7 @@ const settings = () => ({
   ...Object.fromEntries(Object.entries(SETTINGS).map(([name, s]) => [name, s.get()])),
   overlayCorner: store.get().overlayCorner,
   overlayLines: overlayLines(),
-  discordParts: discordParts(), discordSays,
+  discordParts: discordParts(), discordLogo: store.get().discordLogo, discordSays,
   webhook: { saved: Boolean(webhookStore.get().webhook), problem: webhook.problem() }, // The link itself stays here.
   noteKey: store.get().noteKey, noteText: store.get().noteText, noteKeyFailed: marker.failed(),
   backup: { folder: backupFolder(), ...backups.state() },
@@ -1022,6 +1029,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('set-overlay-corner', (_e, corner) => setOverlayCorner(corner));
     ipcMain.handle('set-overlay-line', (_e, line, on) => setOverlayLine(line, on));
     ipcMain.handle('set-discord-part', (_e, part, on) => setDiscordPart(part, on));
+    ipcMain.handle('set-discord-logo', (_e, logo) => setDiscordLogo(logo));
     ipcMain.handle('set-webhook', (_e, link) => (link === null ? webhook.remove() : webhook.set(link)));
     ipcMain.handle('test-webhook', () => testWebhook());
     ipcMain.handle('set-note-key', (_e, key, text) => setNoteKey(key, text));

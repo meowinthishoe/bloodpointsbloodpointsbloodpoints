@@ -7,7 +7,7 @@ const path = require('node:path');
 // The application this is at Discord (discord.com/developers/applications). It is
 // the same for everybody, and no secret. The name it has there is not shown,
 // because presence.js gives one.
-const APP = '1585634386890588285';
+const APP = '1586218008513216605';
 const [HELLO, FRAME, CLOSE, PING, PONG] = [0, 1, 2, 3, 4];
 const WAIT = 5000;
 const MOST = 1 << 20; // bytes in one message
