@@ -185,6 +185,20 @@ function createVisit() {
   };
 }
 
+const UNLOCKS = 15 * 1000; // the crest shows within this after the window "SPEND BLOODPOINTS" closed
+
+/** Tells whether you just bought levels, so the crest of a new prestige can show any moment. */
+function createPurchase() {
+  let closed = null; // when the window was last there
+  return {
+    see({ time, spending, prestige }) {
+      if (prestige) closed = null;
+      if (spending) closed = time;
+      return !spending && closed !== null && time - closed < UNLOCKS;
+    },
+  };
+}
+
 const SAME = 10 * 1000; // a crest that is back within this is still the same one
 
 /**
@@ -219,4 +233,4 @@ function createPrestiges(onPrestige) {
   };
 }
 
-module.exports = { createPrestiges, createVisit, readBloodweb };
+module.exports = { createPrestiges, createPurchase, createVisit, isSpending, readBloodweb };

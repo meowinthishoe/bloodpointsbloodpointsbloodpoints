@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { createPrestiges, createVisit, readBloodweb } = require('../src/bloodweb');
+const { createPrestiges, createPurchase, createVisit, isSpending, readBloodweb } = require('../src/bloodweb');
 const { decode, shape } = require('./png');
 
 const picture = (name) => decode(path.join(__dirname, 'fixtures', name));
@@ -116,4 +116,13 @@ test('the bloodweb is recognised in a lobby, behind the names of others', () => 
   const image = shape(lobby, 1920, 1080);
   for (let y = 325; y < 360; y += 1) image.data.fill(60, (y * 1920 + 195) * 4, (y * 1920 + 225) * 4);
   assert.equal(readBloodweb(image).open, false); // without the arrow it is another page
+});
+
+test('it hurries from when you bought levels until the crest shows', () => {
+  assert.equal(isSpending(shape(picture('spend-bloodpoints.png'), 1920, 1080)), true);
+  assert.equal(isSpending(full()), false);
+  const purchase = createPurchase();
+  const see = (sec, spending, prestige = null) => purchase.see({ time: sec * 1000, spending, prestige });
+  assert.deepEqual([see(0, false), see(1, true), see(60, true), see(61, false), see(74, false), see(76, false)], [false, false, false, true, true, false]);
+  assert.deepEqual([see(80, true), see(81, false), see(82, false, { number: 58 }), see(83, false)], [false, true, false, false]);
 });
