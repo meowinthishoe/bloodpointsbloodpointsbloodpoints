@@ -15,7 +15,7 @@ const { CORNERS, DEFAULT_LINES, LINES, createOverlay } = require('./overlay');
 const { createPerkNames } = require('./perkNames');
 const pictures = require('./pictures');
 const { mapPicture } = require('./mapName');
-const { DEFAULT_PARTS, LOGOS, PARTIES, PARTS, RESULT_PARTS, activityOf, createPhase } = require('./presence');
+const { DEFAULT_PARTS, LOGOS, PARTIES, PARTS, RESULT_PARTS, activityOf, breakUntil, createPhase } = require('./presence');
 const { createRecap } = require('./recap');
 const { CLOSED, milestoneText, sessionText } = require('./session');
 const Stats = require('./stats');
@@ -117,13 +117,15 @@ const sendState = () => {
   if (win) send('state', state());
   overlay?.update();
 };
+/** The session that is going on, or null. */
+const sessionNow = () => Stats.sessionNow(store.get().matches, breakUntil(phase.now(Date.now()), Date.now()));
 const overlayLines = () => store.get().overlayLines || DEFAULT_LINES;
 /** What the small window on top of the game shows. */
 const overlayData = () => {
   const { matches, goals } = store.get();
   const inside = Stats.inPeriod(Date.now(), 'day');
   const [last] = matches;
-  const session = Stats.sessionNow(matches, Date.now());
+  const session = sessionNow();
   const read = balances.get().balances.at(-1);
   return {
     lines: overlayLines(),
@@ -306,7 +308,7 @@ function onMark(on) {
     markNew();
   } else if (marked) {
     const { matches } = store.get();
-    const session = Stats.sessionNow(matches, Date.now());
+    const session = sessionNow();
     if (session) store.update({ matches: noteSession(matches, session.list[0].id, marked.text, true) });
     marked = null;
   }
@@ -486,7 +488,7 @@ async function presence() {
   return activityOf({
     phase: where,
     since: screenReader.playingSince(),
-    session: Stats.sessionNow(matches, now),
+    session: sessionNow(),
     today: Stats.summarise(matches.filter((m) => inside(m.time))),
     last: matches[0],
     goal: Stats.goalProgress(matches, goals, now).find((g) => g.left > 0),
@@ -1039,7 +1041,8 @@ if (!app.requestSingleInstanceLock()) {
       wantsPrestiges: () => store.get().prestigeOn && Boolean(webhookStore.get().prestigeWebhook),
       onPrestige: (found) => prestigeWebhook.send(prestigeMessage(found)),
       onGame: (game) => {
-        store.update({ matches: addScreenGame(store.get().matches, game) });
+        const { began } = phase.now(game.time);
+        store.update({ matches: addScreenGame(store.get().matches, { ...game, began: began < game.time ? began : null }) });
         markNew();
         checkMilestones();
         sendState();

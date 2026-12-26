@@ -70,6 +70,15 @@ function createPhase() {
   };
 }
 
+/**
+ * The time to measure a break by: when the match you are in began, or else now. So a
+ * long match doesn't end the session it belongs to. `phase` is as createPhase gives it.
+ */
+function breakUntil(phase, now) {
+  if (phase.at === 'loading') return phase.since;
+  return (phase.at === 'match' || phase.at === 'board') ? phase.began ?? now : now;
+}
+
 const whole = new Intl.NumberFormat('en-US');
 const bp = (n) => `${whole.format(Math.round(n))} BP`;
 const line = (text) => (text.length > LONGEST ? `${text.slice(0, LONGEST - 1)}…` : text);
@@ -93,18 +102,16 @@ function pages(texts, fits = FITS) {
   return list;
 }
 
-/** The same, with `status` at the start of each line. A text that is too long for that goes without. */
-function pagesAfter(status, texts) {
-  const start = `${status} · `;
-  const list = pages(texts, FITS - start.length).map((text) => (start.length + text.length <= FITS ? start + text : text));
-  return list.length ? list : [status];
+/** `status` and a text on one line, or only the text when that is too long. */
+function after(status, text) {
+  const both = `${status} · ${text}`;
+  return both.length <= FITS ? both : text;
 }
 
-/** Which game of the session you are on. On the scoreboard that game can be saved already. */
-function gameNumber({ at, began }, session) {
-  if (!session) return 1;
-  const counted = at === 'board' && (began === null || session.end >= began);
-  return Math.max(1, session.matches + (counted ? 0 : 1));
+/** Which game you are on, of the session or of today, by how many are saved. On the scoreboard that game can be saved already. */
+function gameNumber({ at, began }, session, saved) {
+  const counted = at === 'board' && session && (began === null || session.end >= began);
+  return Math.max(1, (saved || 0) + (counted ? 0 : 1));
 }
 
 /**
@@ -117,17 +124,25 @@ function gameNumber({ at, began }, session) {
  * `logo` is one of LOGOS. What doesn't fit in one line takes turns, by `now`.
  * With the group it looks as the game's own status does: "In a Group (1 of 4)" has
  * the second line, and the rest goes on the first.
+ * The number of the game goes with the bloodpoints next to it: it counts today's games
+ * beside those of today, and the session's beside those of the session.
  */
 function activityOf({ phase, since, session, today, last, goal, character, event, escaped, streaks, party, mapImage }, shows, logo = 'game', now = 0) {
   const on = (part) => shows.includes(part);
   const where = on('phase') && WHERE[phase.at];
-  const number = on('game') ? gameNumber(phase, session) : null;
-  const status = where ? (number ? where[1](number) : where[0]) : number && `Game ${number}`;
+  const statusOf = (total) => {
+    const number = on('game') ? gameNumber(phase, session, total?.matches) : null;
+    return where ? (number ? where[1](number) : where[0]) : number && `Game ${number}`;
+  };
+  const ofSession = on('session') && `${bp(session?.total || 0)} this session`;
+  const ofToday = on('today') && `${bp(today?.total || 0)} today`;
+  const usual = ofToday && !ofSession ? today : session;
+  const statusBeside = (text) => statusOf(ofToday && text?.includes(ofToday) && !(ofSession && text.includes(ofSession)) ? today : usual);
   const group = on('group') && party;
   const texts = [
-    on('session') && `${bp(session?.total || 0)} this session`,
+    ofSession,
     on('perHour') && session?.perHour && `${bp(session.perHour)} per hour`,
-    on('today') && `${bp(today?.total || 0)} today`,
+    ofToday,
     on('last') && Number.isFinite(last?.bloodpoints) && `last game ${bp(last.bloodpoints)}`,
     on('escaped') && Number.isFinite(escaped) && `${escaped} of 4 escaped last game`,
     on('escapes') && streaks?.survivor > 0 && `escape streak: ${streaks.survivor}`,
@@ -135,9 +150,12 @@ function activityOf({ phase, since, session, today, last, goal, character, event
     on('goal') && goal && `${Math.floor((goal.done / goal.target) * 100)}% of ${GOALS[goal.kind]}`,
     on('event') && event,
   ].filter(Boolean);
-  const lines = group && status ? pagesAfter(status, texts) : pages(texts);
+  // Room for the longest status, so each line fits whichever number it gets.
+  const room = group ? Math.max(...[session, today].map((total) => (statusOf(total) || '').length)) : 0;
+  const lines = pages(texts, room ? FITS - room - ' · '.length : FITS);
   const turn = lines[Math.floor(now / TURN) % lines.length];
-  const [details, state] = group ? [turn, 'In a Group'] : [status, turn];
+  const status = statusBeside(turn);
+  const [details, state] = group ? [status && turn ? after(status, turn) : status || turn, 'In a Group'] : [status, turn];
   // Without a time Discord counts from the latest change, so it would start over each time.
   const start = on('time') && since ? since : phase.since;
   const map = on('map') && phase.map;
@@ -156,4 +174,4 @@ function activityOf({ phase, since, session, today, last, goal, character, event
   };
 }
 
-module.exports = { DEFAULT_PARTS, LOGOS, PARTIES, PARTS, RESULT_PARTS, activityOf, createPhase };
+module.exports = { DEFAULT_PARTS, LOGOS, PARTIES, PARTS, RESULT_PARTS, activityOf, breakUntil, createPhase };

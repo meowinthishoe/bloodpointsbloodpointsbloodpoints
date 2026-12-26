@@ -92,6 +92,7 @@ These are off until you turn them on in **Settings**, and need scoreboard readin
 **Show it on my Discord profile** shows what you're doing while the game is open. You pick what it shows, and whether the picture is the logo of the game or of this app.
 
 - Where you are follows from the bloodpoint balance, which is on screen in the menus and the lobby but not during a match. So the menus count as the lobby, the first 90 seconds without a balance count as loading, and after that you're in a match. A screen without the balance, such as the game's settings, can look like loading or a match.
+- The number of the game goes with the bloodpoints next to it: beside "BP today" it counts today's games, otherwise those of the session. A session ends after an hour without a game. A match that began before that still belongs to it.
 - If the app starts during a match, it doesn't say where you are until it has seen the lobby or the scoreboard.
 - The time counts from when the app first saw the game open. If you untick it, the timer shows how long you've been in the lobby or in this match, because Discord always shows one.
 - Discord cuts off long lines, so what doesn't fit takes turns, 30 seconds each.

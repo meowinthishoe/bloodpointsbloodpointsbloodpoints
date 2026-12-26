@@ -255,7 +255,7 @@
 
   /** The games of the sitting that `matches[index]` is in. `matches` must be newest first. */
   function sessionAt(matches, index) {
-    const joined = (i) => matches[i - 1].time - endOf(matches[i]) < BREAK; // to the one after it
+    const joined = (i) => (matches[i - 1].began ?? matches[i - 1].time) - endOf(matches[i]) < BREAK; // to the one after it
     let from = index;
     let to = index + 1;
     while (from > 0 && joined(from)) from -= 1;

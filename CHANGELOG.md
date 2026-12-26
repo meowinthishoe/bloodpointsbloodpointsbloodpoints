@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.1
+- Fixed: your Discord profile could show the game number of the session next to the bloodpoints of the whole day, such as "Lobby, game 7 · 4,213,546 BP today" when it was your 13th game today. The number now counts today's games beside "BP today", and the session's games beside "BP this session".
+- Fixed: a match that started less than an hour after the last one, but ended later than that, could make the app start counting a new session during it.
+
 ## 1.23.0
 - Settings now says when your session will be posted to Discord, under "Post my stats to Discord after each session". After you close the game it shows the time, such as "Your session posts at about 11:52 PM".
 - Fixed: the message about a session could get lost when the computer went off just before it was posted. It now comes the next time the app starts.
