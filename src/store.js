@@ -5,7 +5,7 @@ const { share } = require('./matches');
 // A list that is added here later must start as null: a file without one of
 // these lists counts as damaged.
 const GAMES = { version: 1, historyUrl: null, lastSync: null, siteList: null, gaps: [], matches: [], seenVersion: null, readScreen: true, toldAboutTray: false,
-  sessionSummary: false, capWarning: true, overlay: false, overlayCorner: 'top-left', overlayLines: null, noteKeyOn: false, noteKey: 'F8', noteText: 'with friends', tellMilestones: true, milestones: null, builds: null, challenges: null, showWeek: true, noteEvents: null, discord: false, discordParts: null, discordLogo: 'game', webhookOn: false, ownBuilds: null, oldPerkNames: false, autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null } }; // once: { amount, since, had, by }, `had` is what you had at the start. noteEvents is null until you choose: then it goes with showWeek
+  sessionSummary: false, capWarning: true, overlay: false, overlayCorner: 'top-left', overlayLines: null, noteKeyOn: false, noteKey: 'F8', noteText: 'with friends', tellMilestones: true, milestones: null, builds: null, challenges: null, showWeek: true, noteEvents: null, discord: false, discordParts: null, discordLogo: 'game', webhookOn: false, prestigeOn: false, ownBuilds: null, oldPerkNames: false, autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null } }; // once: { amount, since, had, by }, `had` is what you had at the start. noteEvents is null until you choose: then it goes with showWeek
 // Apart from the games, because it changes every few seconds while you spend.
 const BALANCES = { version: 1, balances: [] };
 
@@ -26,8 +26,8 @@ const SPARE_TEXTS = { version: 1, lists: {} };
 
 // The webhook that sessions are posted to, apart from the games so it is never part of a
 // backup: whoever has the link can post there. `unsent` are messages that couldn't be sent
-// yet, and `sitting` is { since, until } while you play.
-const WEBHOOK = { version: 1, webhook: null, unsent: [], sitting: null };
+// yet, and `sitting` is { since, until } while you play. `prestigeWebhook` is the link for prestiges.
+const WEBHOOK = { version: 1, webhook: null, unsent: [], sitting: null, prestigeWebhook: null };
 
 const BUSY = ['EPERM', 'EBUSY', 'EACCES'];
 const TRIES = 10;

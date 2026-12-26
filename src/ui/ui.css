@@ -429,16 +429,16 @@ dialog label { display: flex; align-items: center; justify-content: space-betwee
 dialog label input { width: 230px; }
 
 .setting { gap: 28px; margin-top: 0; padding: 16px 0; cursor: pointer; }
-.setting + .setting, #overlay-info + .setting, #discord-info + .setting, #webhook-info + .setting, #note-key-info + .setting { border-top: 1px solid #2c3841; }
+.setting + .setting, #overlay-info + .setting, #discord-info + .setting, #webhook-info + .setting, #prestige-info + .setting, #note-key-info + .setting { border-top: 1px solid #2c3841; }
 .setting span { color: #b3c0c8; }
 .setting strong { display: block; color: var(--ink); font-size: 16px; font-weight: 600; }
-#overlay-info, #discord-info, #webhook-info { padding: 0 0 14px; }
-#overlay-info label, #discord-info label, #webhook-info label { justify-content: flex-start; margin: 0; }
+#overlay-info, #discord-info, #webhook-info, #prestige-info { padding: 0 0 14px; }
+#overlay-info label, #discord-info label, #webhook-info label, #prestige-info label { justify-content: flex-start; margin: 0; }
 .parts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 14px 0 0; padding: 0; border: 0; }
 .parts legend { margin-bottom: 8px; padding: 0; }
 .parts input { width: auto; }
-#discord-info p, #webhook-info p { margin: 12px 0 0; font-size: 14px; overflow-wrap: anywhere; }
-#webhook-info .actions { margin-top: 12px; }
+#discord-info p, #webhook-info p, #prestige-info p { margin: 12px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+#webhook-info .actions, #prestige-info .actions { margin-top: 12px; }
 #note-key-info { padding: 0 0 14px; }
 #note-key-info label { justify-content: flex-start; }
 #note-key-info label:first-child { margin-top: 0; }

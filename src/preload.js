@@ -39,6 +39,8 @@ contextBridge.exposeInMainWorld('tracker', {
   setDiscordLogo: (logo) => ipcRenderer.invoke('set-discord-logo', logo),
   setWebhook: (link) => ipcRenderer.invoke('set-webhook', link),
   testWebhook: () => ipcRenderer.invoke('test-webhook'),
+  setPrestigeWebhook: (link) => ipcRenderer.invoke('set-prestige-webhook', link),
+  testPrestige: () => ipcRenderer.invoke('test-prestige'),
   setNoteKey: (key, text) => ipcRenderer.invoke('set-note-key', key, text),
   sync: () => ipcRenderer.invoke('sync'),
   openSite: () => ipcRenderer.invoke('open-site'),

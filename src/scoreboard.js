@@ -200,4 +200,4 @@ function createReader({ idle = 60 * 1000 } = {}) {
   return { read: (image) => readScreen(image, recognize), stop, isRunning: () => worker !== null };
 }
 
-module.exports = { createReader };
+module.exports = { createReader, region, share };

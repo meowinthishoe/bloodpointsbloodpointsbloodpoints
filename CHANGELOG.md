@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.20.0
+- The app can take a screenshot each time you prestige a character, and post it to Discord by itself. Turn on "Post a screenshot of each prestige to Discord" in Settings and paste a webhook link. It has a link of its own, so your prestiges can go to another channel than your sessions. It works for prestige 1 to 100.
+
 ## 1.19.1
 - The Discord profile has an application of its own at Discord, and shows the Dead by Daylight logo. To go back to the icon of this app, change Picture under "Show it on my Discord profile" in Settings.
 

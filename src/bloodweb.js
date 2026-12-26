@@ -1,0 +1,187 @@
+'use strict';
+// Finds the crest with your new prestige that the game shows in the middle of
+// the bloodweb. Positions are as in scoreboard.js, and hang off the left edge.
+const { region, share } = require('./scoreboard');
+
+const CREST = { x: 565, y: 465, w: 230, h: 130 }; // where the number on the crest is
+const MIDDLE = { x: 679, y: 529 }; // of that number
+const HEADER = { x: 379, y: 74, w: 420, h: 19 }; // "BLOODWEB LEVEL 1", under the character's name
+const LABEL = { x: 932, y: 138, w: 164, h: 19 }; // "SPEND BLOODPOINTS"
+const BESIDE = { x: 932, y: 160, w: 78, h: 82 }; // nothing, left of the button under it
+const HIGHEST = 100;
+const HIGHEST_LEVEL = 50;
+
+
+// The digits of the game's font, Roboto Bold: 14 rows from top to bottom, 12 columns
+// around the middle, and how much of each cell is ink from 0 to f.
+const [ROWS, COLUMNS] = [14, 12];
+const DIGITS = [
+  '0005ceec5000 006ffffff600 01efc33cfe10 05ff5005ff50 08ff2002ff80 09ff1001ff90 09ff1001ff90 09ff1001ff90 09ff1001ff90 08ff2002ff80 05ff5005ff50 01efd33cfe10 006ffffff600 0005ceec5000',
+  '00000038e100 00027dfff100 001ffffff100 001fb6cff100 000100bff100 000000bff100 000000bff100 000000bff100 000000bff100 000000bff100 000000bff100 000000bff100 000000bff100 000000bff100',
+  '0006cfec7000 00bffffffa00 06ffb34dff30 0bff1006ff60 07870006ff50 0000000bff10 0000006ff900 000004ffc100 00003efd2000 0003efe20000 002dfe300000 01dff6222220 09ffffffffd0 09ffffffffd0',
+  '0007cfec7000 00bffffffb00 05ffb33bff40 06bb2003ff80 00000004ff70 0000234cfe10 0000afffd200 00009deff900 00000007ff60 00000000ffb0 0aed1001ffb0 07ffa33aff70 01cffffffc10 0017cfec7000',
+  '0000009ff800 000003fff800 00000cfff800 00007feff800 0002ff7ff800 000bfa4ff800 005fe14ff800 01ef604ff800 09fd436ff930 1ffffffffff2 0eeeeeefffe2 0000004ff800 0000004ff800 0000004ff800',
+  '009fffffff30 00bfffffff30 00dfb3333310 00ef80000000 01ff72420000 03ffefffc200 04ffebdffd10 00361009ff60 00000002ff90 00110001ffa0 0aff2004ff80 05ffb33cff30 00affffff900 0006ceec6000',
+  '000018cea000 0004efffa000 003ffe842000 00dfe2000000 04ff62441000 09ffafffe400 0bfffddffe10 0cff6009ff70 0cfe0001ffa0 0bff0000ffb0 08ff3003ff90 02ffc43cff40 006ffffff900 0004beec6000',
+  '0fffffffffe0 0fffffffffd0 02333335ff70 00000009ff10 0000001ff900 0000008ff300 000001efb000 000006ff5000 00000dfd0000 00005ff70000 0000cfe10000 0004ff900000 000bff300000 003ffb000000',
+  '0006ceec6000 008ffffff900 02ffd33dff20 04ff6006ff50 03ff7007ff40 00cfe55dfc00 002cffffd200 007ffeeff700 04ff9009ff40 08ff2002ff90 09ff3003ff90 05ffb33bff60 00bffffffc00 0007cefc7100',
+  '0005beeb3000 007ffffff500 02ffd44dfe10 08ff4005ff50 0aff1002ff80 0aff2001ffa0 07ff7005ffa0 01effaafff90 004efffbff70 00015636ff30 0000001dfc00 000247eff300 0009fffe4000 0009ec810000',
+];
+const INK = DIGITS.map((d) => [...d.replace(/ /g, '')].map((c) => parseInt(c, 16) / 15));
+const LIKE = 0.13; // how much a shape may differ from its digit on average
+const CLEARLY = 0.03; // and how much more from every other digit
+
+const white = (r, g, b) => Math.min(r, g, b) > 215;
+const grey = (r, g, b) => Math.min(r, g, b) > 105;
+
+/** The white shapes in a region: [{ x, y, w, h, pixels }], with x and y inside it. */
+function shapes(image, r) {
+  const todo = new Uint8Array(r.w * r.h);
+  for (let y = 0; y < r.h; y += 1) {
+    for (let x = 0; x < r.w; x += 1) {
+      const i = ((r.y + y) * image.width + r.x + x) * 4;
+      if (white(image.data[i + 2], image.data[i + 1], image.data[i])) todo[y * r.w + x] = 1;
+    }
+  }
+  const found = [];
+  for (let start = 0; start < todo.length; start += 1) {
+    if (!todo[start]) continue;
+    todo[start] = 0;
+    const pixels = [start];
+    let [left, right, top, bottom] = [r.w, 0, r.h, 0];
+    for (let n = 0; n < pixels.length; n += 1) {
+      const x = pixels[n] % r.w;
+      const y = (pixels[n] - x) / r.w;
+      left = Math.min(left, x); right = Math.max(right, x);
+      top = Math.min(top, y); bottom = Math.max(bottom, y);
+      for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
+        const next = ny * r.w + nx;
+        if (nx < 0 || ny < 0 || nx >= r.w || ny >= r.h || !todo[next]) continue;
+        todo[next] = 0;
+        pixels.push(next);
+      }
+    }
+    found.push({ x: left, y: top, w: right - left + 1, h: bottom - top + 1, pixels });
+  }
+  return found;
+}
+
+/** Which digit a shape is, or null when that isn't clear. */
+function digitOf({ x, y, w, h, pixels }, width) {
+  const cell = h / ROWS;
+  const left = x + w / 2 - (COLUMNS / 2) * cell;
+  const ink = new Set(pixels);
+  const FINE = 4; // points to look at in each direction of a cell
+  const cells = [];
+  for (let i = 0; i < ROWS * COLUMNS; i += 1) {
+    let hits = 0;
+    for (let n = 0; n < FINE * FINE; n += 1) {
+      const px = Math.floor(left + ((i % COLUMNS) + ((n % FINE) + 0.5) / FINE) * cell);
+      const py = Math.floor(y + (Math.floor(i / COLUMNS) + (Math.floor(n / FINE) + 0.5) / FINE) * cell);
+      if (px >= 0 && px < width && ink.has(py * width + px)) hits += 1;
+    }
+    cells.push(hits / (FINE * FINE));
+  }
+  const [best, next] = INK.map((d, digit) => ({ digit, off: d.reduce((sum, v, i) => sum + Math.abs(v - cells[i]), 0) / d.length }))
+    .sort((a, b) => a.off - b.off);
+  return best.off <= LIKE && next.off - best.off >= CLEARLY ? best.digit : null;
+}
+
+/**
+ * The number on the crest, null when it is unclear, or undefined when there is none.
+ * Crests come in every colour, also nearly white. So this goes by the shapes of the
+ * digits, which have a dark edge: equally high, side by side, in the middle.
+ */
+function crestNumber(image) {
+  const k = image.height / 1080;
+  const r = region(image, CREST);
+  const near = (a, b, most) => Math.abs(a - b) <= most * k;
+  const digits = shapes(image, r).filter((s) => s.h >= 48 * k && s.h <= 100 * k && s.w <= s.h * 1.1 && s.w >= s.h * 0.25
+    && near(r.y + s.y + s.h / 2, MIDDLE.y * k, 14)).sort((a, b) => a.x - b.x);
+  if (!digits.length || digits.length > 3) return undefined;
+  const [first, last] = [digits[0], digits.at(-1)];
+  if (!near((first.x + last.x + last.w) / 2 + r.x, MIDDLE.x * k, 16)) return undefined;
+  if (digits.some((d, i) => !near(d.y, first.y, 4) || !near(d.h, first.h, 5) || (i && d.x - digits[i - 1].x - digits[i - 1].w > 0.45 * d.h))) return undefined;
+  const read = digits.map((d) => digitOf(d, r.w));
+  const number = read.includes(null) || read[0] === 0 ? null : Number(read.join(''));
+  return number <= HIGHEST ? number : null;
+}
+
+/** Whether the line under the character's name ends in a 1 on its own, in any language. */
+function isLevelOne(image) {
+  const k = image.height / 1080;
+  const r = region(image, HEADER);
+  const lines = []; // the letters, as [first column, last column]
+  for (let x = 0; x < r.w; x += 1) {
+    if (share(image, { ...r, x: r.x + x, w: 1 }, grey) === 0) continue;
+    const last = lines.at(-1);
+    if (last && last[1] === x - 1) last[1] = x;
+    else lines.push([x, x]);
+  }
+  // Behind the text can be something bright too, but not this close to it.
+  const texts = [];
+  for (const line of lines) {
+    const text = texts.at(-1);
+    if (text && line[0] - text.at(-1)[1] <= 14 * k) text.push(line);
+    else texts.push([line]);
+  }
+  const widest = texts.sort((a, b) => (b.at(-1)[1] - b[0][0]) - (a.at(-1)[1] - a[0][0]))[0];
+  if (!widest || widest.length < 4) return false;
+  const [before, last] = widest.slice(-2);
+  const width = last[1] - last[0] + 1;
+  return width >= 3 * k && width <= 7.5 * k && last[0] - before[1] - 1 >= 6.5 * k;
+}
+
+/** Whether the page with the bloodweb is open. Only decides how often to look. */
+function isOpen(image) {
+  const text = share(image, region(image, LABEL), grey);
+  return text > 0.1 && text < 0.5 && share(image, region(image, BESIDE), grey) < 0.05;
+}
+
+/**
+ * Returns { open, prestige }: whether the bloodweb is open, and the crest of a new
+ * prestige as { number } while it shows, else null. The number is null when it is unclear.
+ */
+function readBloodweb(image) {
+  if (image.height < 700 || image.width < image.height * 1.5) return { open: false, prestige: null };
+  const number = crestNumber(image);
+  // A lower number could also be the level you just reached. After a prestige that is 1 again.
+  const prestige = number !== undefined && (number > HIGHEST_LEVEL || isLevelOne(image)) ? { number } : null;
+  return { open: prestige !== null || isOpen(image), prestige };
+}
+
+const SAME = 10 * 1000; // a crest that is back within this is still the same one
+
+/**
+ * Calls `onPrestige` once for each crest with { number, picture }. It takes the
+ * second look at a crest, because at the first it can still be fading in.
+ */
+function createPrestiges(onPrestige) {
+  let held = null; // seen once
+  let last = null; // the latest one that was passed on, and when it was last there
+  const same = (a, b) => a.number === null || b.number === null || a.number === b.number;
+  const pass = (found) => {
+    held = null;
+    last = found;
+    onPrestige({ number: found.number, picture: found.picture });
+  };
+  return {
+    see({ time, prestige, picture }) {
+      if (!prestige) {
+        if (held && held.number !== null) pass(held);
+        held = null;
+        return;
+      }
+      const found = { time, number: prestige.number, picture };
+      if (last && time - last.time < SAME && same(last, found)) {
+        last = { time, number: last.number ?? found.number };
+      } else if (held && same(held, found)) {
+        pass({ ...found, number: found.number ?? held.number });
+      } else {
+        held = found;
+      }
+    },
+  };
+}
+
+module.exports = { createPrestiges, readBloodweb };

@@ -14,7 +14,7 @@ Module._load = (name, ...rest) => (name === 'electron' ? {} : load(name, ...rest
 const { DEFAULT_PARTS, LOGOS, PARTS, activityOf, createPhase } = require('../src/presence');
 Module._load = load;
 const { createDiscord, pack, pipes, unpack } = require('../src/discord');
-const { createWebhook, sessionMessage, webhookOf } = require('../src/webhook');
+const { createWebhook, prestigeMessage, sessionMessage, webhookOf } = require('../src/webhook');
 const { addScreenGame, brief } = require('../src/matches');
 const { createSitting } = require('../src/session');
 const Stats = require('../src/stats');
@@ -219,4 +219,23 @@ test('a message waits while you are offline, and is dropped when the webhook is 
     webhook.remove();
     assert.equal(cache.get().webhook, null);
   } finally { fs.rmSync(dir, { recursive: true }); }
+});
+
+test('a picture goes with its message, and one that is too large is dropped', async () => {
+  let cache = { webhook: LINK, unsent: [] };
+  let status = 200;
+  const got = [];
+  const webhook = createWebhook({ cache: { get: () => cache, update: (c) => { cache = { ...cache, ...c }; } }, fetch: async (url, options) => {
+    got.push(await new Request(url, options).formData()); // as it goes over the line
+    return { ok: status === 200, status };
+  } });
+  const file = { name: 'a.png', type: 'image/png', data: Buffer.from([1, 2, 3]) };
+  await webhook.send(prestigeMessage({ number: 54, file }));
+  assert.deepEqual(JSON.parse(got[0].get('payload_json')), { username: 'Bloodpoint Tracker', allowed_mentions: { parse: [] }, content: 'Prestige 54' });
+  const sent = got[0].get('files[0]');
+  assert.deepEqual([sent.name, sent.type, [...new Uint8Array(await sent.arrayBuffer())]], ['a.png', 'image/png', [1, 2, 3]]);
+  assert.equal(prestigeMessage({ number: null, file }).content, 'New prestige');
+  status = 413;
+  await webhook.send(prestigeMessage({ number: 55, file }));
+  assert.deepEqual([cache.unsent.length, webhook.problem()], [0, 'Discord answered with error 413.']);
 });

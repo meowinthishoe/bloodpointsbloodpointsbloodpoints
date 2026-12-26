@@ -1,7 +1,9 @@
 'use strict';
 // Watches the Dead by Daylight window, and only that window, for the end-game
 // scoreboard. Pictures are read in memory and dropped; nothing is saved or sent.
+// The one exception is the picture of a new prestige, when that is turned on.
 const { desktopCapturer, nativeImage, screen } = require('electron');
+const { createPrestiges, readBloodweb } = require('./bloodweb');
 const { createReader } = require('./scoreboard');
 const { createPayout } = require('./payout');
 const { createSitting } = require('./session');
@@ -10,6 +12,8 @@ const GAME = /^dead\s*by\s*daylight\s*$/i;
 const LOOK_FOR_GAME = 15 * 1000;
 const LOOK_AT_GAME = 3000;
 const LOOK_AGAIN = 1500; // while the scoreboard is up, to confirm it before it closes
+const LOOK_AT_BLOODWEB = 400; // the crest of a new prestige shows for a moment only
+const MOST_BYTES = 8 * 1024 * 1024; // Discord takes 10 MB
 
 /** A game drawing straight to the display can come through as a black picture. */
 function isBlack({ data }) {
@@ -19,19 +23,28 @@ function isBlack({ data }) {
   return true;
 }
 
+/** A picture as a file to send: { name, type, data }. */
+function toFile(img) {
+  const png = img.toPNG();
+  return png.length <= MOST_BYTES ? { name: 'dead-by-daylight.png', type: 'image/png', data: png }
+    : { name: 'dead-by-daylight.jpg', type: 'image/jpeg', data: img.toJPEG(92) };
+}
+
 const toImage = (img) => ({ ...img.getSize(), data: img.toBitmap() });
 
 /**
  * `onStopped` is called with when you began, once the game has been closed for a
  * while. `onOpen` hears straight away that the game's window appeared or went, and
  * `onSeen` what each look at it showed. `keepSitting` is as in createSitting.
+ * While `wantsPrestiges()`, `onPrestige` gets { number, file } of each new prestige.
  */
-function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, keepSitting, isWanted }) {
+function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPrestige, keepSitting, isWanted, wantsPrestiges }) {
   const reader = createReader();
   let open = false; // the game's window was there at the last look
   const seen = {}; // For the Status window: when each thing was last seen since the app started.
   const payout = createPayout(onGame, onBalance);
   const sitting = createSitting(onStopped, keepSitting);
+  const prestiges = createPrestiges(({ number, picture }) => onPrestige({ number, file: toFile(picture) }));
   const read = async (image) => {
     try {
       return await reader.read(image);
@@ -45,6 +58,11 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, keep
     return sources.find((s) => GAME.test(s.name));
   }
 
+  const captureWhole = () => {
+    const { size, scaleFactor } = screen.getPrimaryDisplay();
+    return capture({ width: Math.round(size.width * scaleFactor), height: Math.round(size.height * scaleFactor) });
+  };
+
   async function look() {
     const wasOpen = open;
     open = false;
@@ -54,8 +72,7 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, keep
     }
     // Only list the windows while the game isn't open: a picture costs far more.
     if (!wasOpen && !await capture({ width: 0, height: 0 })) return LOOK_FOR_GAME;
-    const { size, scaleFactor } = screen.getPrimaryDisplay();
-    const source = await capture({ width: Math.round(size.width * scaleFactor), height: Math.round(size.height * scaleFactor) });
+    const source = await captureWhole();
     if (!source) return LOOK_FOR_GAME;
     open = true;
     if (!source.thumbnail.isEmpty()) {
@@ -64,6 +81,12 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, keep
       seen.game = { time, width: image.width, height: image.height };
       if (isBlack(image)) return LOOK_AT_GAME;
       seen.picture = { time };
+      let onBloodweb = false;
+      if (wantsPrestiges()) {
+        const { open: isOpen, prestige } = readBloodweb(image);
+        onBloodweb = isOpen;
+        prestiges.see({ time, prestige, picture: source.thumbnail });
+      }
       const found = await read(image);
       payout.see({ ...found, time });
       onSeen({ ...found, time });
@@ -72,6 +95,7 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, keep
       if (found.score !== null) seen.score = { time, value: found.score };
       seen.error = null;
       if (found.board) return LOOK_AGAIN;
+      if (onBloodweb) return LOOK_AT_BLOODWEB;
     }
     return LOOK_AT_GAME;
   }
@@ -97,6 +121,12 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, keep
     seen: () => seen,
     /** When you began to play, or null. */
     playingSince: () => sitting.since(),
+    /** The game as it looks now, as a file to send. Null when it isn't open, or can't be seen. */
+    takePicture: async () => {
+      const source = await captureWhole();
+      if (!source || source.thumbnail.isEmpty() || isBlack(toImage(source.thumbnail))) return null;
+      return toFile(source.thumbnail);
+    },
     /** Reads one screenshot handed over by the user. */
     readFile: (bytes) => {
       const img = nativeImage.createFromBuffer(Buffer.from(bytes));

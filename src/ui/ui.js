@@ -2145,10 +2145,54 @@ for (const b of document.querySelectorAll('[data-export]')) {
 $('export-close').addEventListener('click', () => $('export-dialog').close());
 
 /* ---------- settings ---------- */
-function webhookSays(text, isError = false) {
-  $('webhook-text').className = isError ? 'error' : '';
-  $('webhook-text').textContent = text;
+/** The part of Settings about one webhook: its link, a test, and what went wrong. `id` starts the ids of its elements. */
+function webhookPart(id, { save, test, saved: savedText }) {
+  const says = (text, isError = false) => {
+    $(`${id}-text`).className = isError ? 'error' : '';
+    $(`${id}-text`).textContent = text;
+  };
+  $(`${id}-link`).addEventListener('change', async () => {
+    const link = $(`${id}-link`).value.trim();
+    if (!link) return;
+    const ok = await save(link);
+    if (ok) $(`${id}-link`).value = '';
+    says(ok ? savedText : 'That is not a webhook link. It starts with https://discord.com/api/webhooks/', !ok);
+  });
+  $(`${id}-test`).addEventListener('click', async () => {
+    $(`${id}-test`).disabled = true;
+    says('Posting…');
+    const { problem, text } = await test();
+    $(`${id}-test`).disabled = false;
+    says(problem || text, Boolean(problem));
+  });
+  $(`${id}-remove`).addEventListener('click', async () => {
+    await save(null);
+    says('Link removed.');
+  });
+  return {
+    says,
+    render(on, { saved, problem }) {
+      $(`${id}-info`).hidden = !on;
+      $(`${id}-link`).placeholder = saved ? 'Saved. Paste a new one here' : 'Paste it here';
+      $(`${id}-test`).disabled = !saved;
+      $(`${id}-remove`).hidden = !saved;
+      if (problem) says(problem, true);
+    },
+  };
 }
+const sessionHook = webhookPart('webhook', {
+  save: tracker.setWebhook,
+  saved: 'Saved. Post your last session to try it.',
+  test: async () => ({ problem: await tracker.testWebhook(), text: 'Posted. Look in your Discord channel.' }),
+});
+const prestigeHook = webhookPart('prestige', {
+  save: tracker.setPrestigeWebhook,
+  saved: 'Saved. Post a test to try it, best with the game open.',
+  test: async () => {
+    const { problem, picture } = await tracker.testPrestige();
+    return { problem, text: picture ? 'Posted a picture of the game. Look in your Discord channel.' : 'Posted a message without a picture, because the game is not open.' };
+  },
+});
 function renderSettings(settings) {
   for (const box of document.querySelectorAll('[data-setting]')) box.checked = settings[box.dataset.setting];
   $('overlay-info').hidden = !settings.overlay;
@@ -2158,12 +2202,8 @@ function renderSettings(settings) {
   for (const box of document.querySelectorAll('[data-part]')) box.checked = settings.discordParts.includes(box.dataset.part);
   $('discord-logo').value = settings.discordLogo;
   $('discord-text').textContent = settings.discordSays;
-  const { saved, problem } = settings.webhook;
-  $('webhook-info').hidden = !settings.webhookOn;
-  $('webhook-link').placeholder = saved ? 'Saved. Paste a new one here' : 'Paste it here';
-  $('webhook-test').disabled = !saved;
-  $('webhook-remove').hidden = !saved;
-  if (problem) webhookSays(problem, true);
+  sessionHook.render(settings.webhookOn, settings.webhook);
+  prestigeHook.render(settings.prestigeOn, settings.prestigeWebhook);
   $('note-key-info').hidden = !settings.noteKeyOn;
   $('note-key').value = settings.noteKey;
   if (document.activeElement !== $('note-text')) $('note-text').value = settings.noteText;
@@ -2179,24 +2219,6 @@ $('overlay-corner').addEventListener('change', () => tracker.setOverlayCorner($(
 for (const box of document.querySelectorAll('[data-line]')) box.addEventListener('change', () => tracker.setOverlayLine(box.dataset.line, box.checked));
 for (const box of document.querySelectorAll('[data-part]')) box.addEventListener('change', () => tracker.setDiscordPart(box.dataset.part, box.checked));
 $('discord-logo').addEventListener('change', () => tracker.setDiscordLogo($('discord-logo').value));
-$('webhook-link').addEventListener('change', async () => {
-  const link = $('webhook-link').value.trim();
-  if (!link) return;
-  const ok = await tracker.setWebhook(link);
-  if (ok) $('webhook-link').value = '';
-  webhookSays(ok ? 'Saved. Post your last session to try it.' : 'That is not a webhook link. It starts with https://discord.com/api/webhooks/', !ok);
-});
-$('webhook-test').addEventListener('click', async () => {
-  $('webhook-test').disabled = true;
-  webhookSays('Posting…');
-  const problem = await tracker.testWebhook();
-  $('webhook-test').disabled = false;
-  webhookSays(problem || 'Posted. Look in your Discord channel.', Boolean(problem));
-});
-$('webhook-remove').addEventListener('click', async () => {
-  await tracker.setWebhook(null);
-  webhookSays('Link removed.');
-});
 for (const id of ['note-key', 'note-text']) $(id).addEventListener('change', () => tracker.setNoteKey($('note-key').value, $('note-text').value));
 $('backup-choose').addEventListener('click', () => tracker.chooseBackupFolder());
 $('backup-open').addEventListener('click', () => tracker.openBackupFolder());
@@ -2204,7 +2226,8 @@ for (const box of document.querySelectorAll('[data-setting]')) {
   box.addEventListener('change', () => tracker.setSetting(box.dataset.setting, box.checked));
 }
 $('show-settings').addEventListener('click', async () => {
-  webhookSays('');
+  sessionHook.says('');
+  prestigeHook.says('');
   renderSettings(await tracker.settings());
   $('settings-dialog').showModal();
 });
