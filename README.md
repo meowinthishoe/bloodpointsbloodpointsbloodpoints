@@ -106,7 +106,7 @@ These are off until you turn them on in **Settings**, and need scoreboard readin
 
 **Post a screenshot of each prestige to Discord** posts a picture of the game when a character reaches a new prestige, from 1 to 100. It has a webhook link of its own, so it can go to another channel.
 
-- The app notices the crest that shows in the middle of the bloodweb. While the bloodweb is open it looks about twice a second.
+- The app notices the crest that shows in the middle of the bloodweb. While the bloodweb is open it looks two or three times a second.
 - The picture is the whole game window, with all that is on it, such as the chat. **Post a test** posts what the game shows at that moment.
 - It isn't saved on your computer. If Discord can't be reached, the app tries again later, until you quit it.
 

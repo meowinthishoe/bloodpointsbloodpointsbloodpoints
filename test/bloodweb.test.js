@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { createPrestiges, readBloodweb } = require('../src/bloodweb');
+const { createPrestiges, createVisit, readBloodweb } = require('../src/bloodweb');
 const { decode, shape } = require('./png');
 
 const picture = (name) => decode(path.join(__dirname, 'fixtures', name));
@@ -94,4 +94,18 @@ test('each prestige gives one picture, the second one seen', () => {
   time += 60000;
   see(57, 57); // another character
   assert.deepEqual(got.map(([n]) => n), [57]);
+});
+
+test('it keeps looking often while a window hides the bloodweb', () => {
+  const popup = picture('spend-bloodpoints.png');
+  for (const [w, h] of [[1920, 1080], [2560, 1440]]) assert.deepEqual(readBloodweb(shape(popup, w, h)), { open: true, prestige: null });
+  const visit = createVisit();
+  const see = (sec, open, balance) => visit.see({ time: sec * 1000, open, balance });
+  assert.equal(see(0, false), false);
+  assert.equal(see(1, true, 5), true);
+  assert.equal(see(20, false, null), true); // "Unlocking", without a balance
+  assert.equal(see(32, false, null), false); // It takes too long, so it is something else.
+  assert.equal(see(40, true), true);
+  assert.equal(see(41, false, 5), false); // another page
+  assert.equal(see(42, false, null), false);
 });
