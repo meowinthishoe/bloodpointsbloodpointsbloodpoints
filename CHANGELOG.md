@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.20.0
+- New on your Discord profile, to tick in Settings: how many escaped last game, your escape streak, and your killer wins in a row. A killer win is 3 or 4 kills. A streak of 0 is not shown.
+- These need the stats site, because the scoreboard doesn't say who escaped. With one of them ticked, the app also syncs a minute after each game, and again five minutes later if the site didn't have the game yet.
+- You can show your party size too. The app can't see it, so pick it in Settings or by right-clicking the icon next to the clock. It resets when you stop playing.
+- Settings is easier to leave: the X at the top stays in view while you scroll, and clicking beside the window closes it too. It also opens at the top.
+
 ## 1.19.1
 - The Discord profile has an application of its own at Discord, and shows the Dead by Daylight logo. To go back to the icon of this app, change Picture under "Show it on my Discord profile" in Settings.
 
