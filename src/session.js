@@ -3,22 +3,46 @@
 
 const CLOSED = 5 * 60 * 1000; // the game has to be gone this long, so a restart or a crash doesn't count
 
-/** Follows whether the game is open. Calls `onStopped` with the time you began, once per sitting. */
-function createSitting(onStopped) {
-  let began = null;
-  let last = 0;
+const SAVE_EVERY = 60 * 1000;
+
+/**
+ * Follows whether the game is open. Calls `onStopped` with when you began and when
+ * the game was last open, once per sitting. `keep` remembers a sitting that is going
+ * on as { since, until }, so it also ends when the app or the computer went off first.
+ */
+function createSitting(onStopped, keep = { get: () => null, set: () => {} }) {
+  const left = keep.get();
+  let began = left?.since ?? null;
+  let last = left?.until ?? 0;
+  let saved = last;
+  let restored = began !== null; // nothing was seen yet since the app started
+  const save = (sitting) => {
+    saved = last;
+    keep.set(sitting);
+  };
+  const end = () => {
+    const since = began;
+    began = null;
+    save(null);
+    onStopped(since, last);
+  };
   return {
+    since: () => began,
     see(open, time) {
-      if (open) {
-        began = began ?? time;
-        last = time;
-      } else if (began !== null && time - last >= CLOSED) {
-        const since = began;
-        began = null;
-        onStopped(since);
-      }
+      // When the app was off for longer, the game that is open now is another sitting.
+      if (began !== null && (!open || restored) && time - last >= CLOSED) end();
+      restored = false;
+      if (!open) return;
+      const isNew = began === null;
+      began = began ?? time;
+      last = time;
+      if (isNew || time - saved >= SAVE_EVERY) save({ since: began, until: last });
     },
-    forget() { began = null; },
+    forget() {
+      if (began === null) return;
+      began = null;
+      save(null);
+    },
   };
 }
 
@@ -47,4 +71,4 @@ function milestoneText(list) {
   return [`Milestone: ${count(first)}${first.name ? ` as ${first.name}` : ''}`, list.slice(0, 3).map(line).join('\n')];
 }
 
-module.exports = { createSitting, milestoneText, sessionText };
+module.exports = { CLOSED, createSitting, lasted, milestoneText, sessionText };

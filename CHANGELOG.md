@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.19.0
+- Your Discord profile can show what you're doing in Dead by Daylight: in the lobby, loading or in a match, which game of the session you're on, your bloodpoints this session and how long you've been playing. Turn on "Show it on my Discord profile" in Settings, and tick what it shows. You can add BP per hour, today's bloodpoints, your last game, your goal, a picture of who you last played and the event that is on.
+- The app can post your stats to Discord after each session: how long you played, games, bloodpoints, BP per hour, best game, and escapes and kills when the stats site gave them. Turn on "Post my stats to Discord after each session" in Settings and paste a webhook link of your own.
+- The end of a session is also noticed when you turn off the computer right after playing: its message then comes the next time the app starts.
+
 ## 1.18.0
 - You can choose between the old and new names of perks, such as Decisive Strike or Will to Live: turn "Use old perk names" on or off in Settings. It changes them everywhere in the app, and you can find a perk by both. Until now you got a mix of the two. Games from before and after a perk was renamed now count together.
 - Fixed: some perks had names like "save_the_best_for_last".

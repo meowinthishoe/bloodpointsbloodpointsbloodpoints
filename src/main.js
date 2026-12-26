@@ -6,6 +6,7 @@ const { addScreenGame, brief, LONGEST_NOTE, forgetEvents, fromResponse, merge, n
 const { CAP, addBalance, mergeBalances } = require('./balance');
 const { createBackups } = require('./backup');
 const { changesSince, readChangelog } = require('./changelog');
+const { createDiscord } = require('./discord');
 const { createScreenReader } = require('./screen');
 const { toBackup, toCsv } = require('./export');
 const { parseImport } = require('./import');
@@ -13,14 +14,16 @@ const { KEYS, createMarker } = require('./marker');
 const { CORNERS, DEFAULT_LINES, LINES, createOverlay } = require('./overlay');
 const { createPerkNames } = require('./perkNames');
 const pictures = require('./pictures');
+const { DEFAULT_PARTS, PARTS, activityOf, createPhase } = require('./presence');
 const { createRecap } = require('./recap');
-const { milestoneText, sessionText } = require('./session');
+const { CLOSED, milestoneText, sessionText } = require('./session');
 const Stats = require('./stats');
 const { addToHistory, fromStatistics } = require('./siteStats');
 const { createSpareTexts } = require('./spareTexts');
-const { createStore, BALANCES, SITE_STATS, SPARE_TEXTS, WIKI } = require('./store');
+const { createStore, BALANCES, SITE_STATS, SPARE_TEXTS, WEBHOOK, WIKI } = require('./store');
 const { byPerk, createTiers, markBest } = require('./tiers');
 const { createUpdater } = require('./updater');
+const { createWebhook, sessionMessage } = require('./webhook');
 const { createWeek, withKnown } = require('./week');
 const { createWiki, withPictures, withPortraits } = require('./wiki');
 const site = require('./site');
@@ -31,6 +34,7 @@ const SYNC_TIMEOUT = 45 * 1000;
 const STATISTICS_EVERY = 6 * 60 * 60 * 1000; // the site counts them once a day
 const STATISTICS_TIMEOUT = 4 * 60 * 1000; // site.js itself stops sooner
 const UPDATE_EVERY = 24 * 60 * 60 * 1000;
+const DISCORD_EVERY = 10 * 1000; // Discord takes five changes in 20 seconds
 const HEADER = 55; // height of the page's header without its bottom line, as in ui.css
 const TIDY_AFTER = 10 * 1000; // after you leave the window
 const UNLOAD_AFTER = 60 * 1000; // a closed window stays loaded this long, so reopening it soon is instant
@@ -54,6 +58,11 @@ let screenReader;
 let overlay;
 let week; // what is on in the game
 let wikiCache; // what the wiki told, as its own store
+let discord;
+let discordSays = ''; // for the Settings window
+let webhook;
+let webhookStore; // its link, apart from the games
+const phase = createPhase(); // where in the game you are
 let marker; // the key for a note on the session
 let marked = null; // while it is on: { text, since, known }, with the ids of the games it already went over
 let tray;
@@ -437,11 +446,78 @@ function onBalance(reading) {
   sendState();
 }
 
+const discordParts = () => store.get().discordParts || DEFAULT_PARTS;
+/** What your Discord profile says now, or null when you aren't playing. */
+async function presence() {
+  if (!store.get().discord || !store.get().readScreen || !gameOpen) return null;
+  const shows = discordParts();
+  const events = shows.includes('event') ? (await week.now())?.events : null;
+  const { matches, goals } = store.get();
+  const now = Date.now();
+  const inside = Stats.inPeriod(now, 'day');
+  return activityOf({
+    phase: phase.now(now),
+    since: screenReader.playingSince(),
+    session: Stats.sessionNow(matches, now),
+    today: Stats.summarise(matches.filter((m) => inside(m.time))),
+    last: matches[0],
+    goal: Stats.goalProgress(matches, goals, now).find((g) => g.left > 0),
+    character: matches.find((m) => m.me.character?.name)?.me.character,
+    event: events?.[0]?.name,
+  }, shows);
+}
+
+const sayDiscord = (text) => {
+  if (text === discordSays) return;
+  discordSays = text;
+  send('settings', settings());
+};
+/** Shows it on your profile, or takes it off. Runs every few seconds, so it also notices that Discord was opened. */
+async function tellDiscord() {
+  try {
+    const activity = await presence();
+    const isOpen = await discord.show(activity);
+    if (!store.get().discord) sayDiscord('');
+    else if (!store.get().readScreen) sayDiscord('Turn on "Read the scoreboard after each game" first.');
+    else if (!activity) sayDiscord('Shows on your profile when you open Dead by Daylight.');
+    else if (!isOpen) sayDiscord('Discord is not open on this computer.');
+    else if (!discordSays.startsWith('Discord refused')) sayDiscord(`On your profile now: ${[activity.details, activity.state].filter(Boolean).join(' · ') || activity.name}`);
+  } catch (e) {
+    sayDiscord(e.message);
+  }
+}
+
+function setDiscordPart(part, on) {
+  if (!PARTS.includes(part)) return;
+  store.update({ discordParts: PARTS.filter((p) => (p === part ? on === true : discordParts().includes(p))) });
+  tellDiscord();
+  send('settings', settings());
+}
+
+/** The message about the games you played between two times, or null without games. */
+function messageFor(since, until) {
+  const { matches } = store.get();
+  // The last game can end up a little later: its scoreboard is read, or the site's times differ.
+  const played = Stats.sitting(matches.map(brief), since, until + CLOSED);
+  const inside = Stats.inPeriod(until, 'day');
+  return played && sessionMessage({ ...played, since, until, today: Stats.summarise(matches.filter((m) => inside(m.time))) });
+}
+
+/** Posts your latest session, to see that the link works. Resolves to what went wrong, or null. */
+async function testWebhook() {
+  const session = Stats.lastSession(store.get().matches);
+  if (!session) return 'There are no games to post yet.';
+  const [first] = session.list.slice(-1);
+  return webhook.test(messageFor(session.ms === null ? first.time : session.end - session.ms, session.end));
+}
+
 /** After you closed the game: gets the last games, then says what the session was worth. */
-async function onStopped(since) {
+async function onStopped(since, until) {
   await autoSync();
   stopMarking();
   backUp();
+  const message = store.get().webhookOn && messageFor(since, until);
+  if (message) webhook.send(message);
   if (!store.get().sessionSummary) return;
   const session = Stats.lastSession(store.get().matches);
   if (!session?.matches || session.end < since || session.end <= toldSession) return;
@@ -696,6 +772,12 @@ const SETTINGS = {
   tellMilestones: stored('tellMilestones'),
   showWeek: { ...stored('showWeek'), set: (on) => { store.update({ showWeek: on }); if (on) markEvents(); } },
   noteEvents: { get: () => notesEvents(), set: setNoteEvents },
+  discord: {
+    label: 'Show what I play on my Discord profile',
+    get: () => store.get().discord,
+    set: (on) => { store.update({ discord: on }); tellDiscord(); },
+  },
+  webhookOn: stored('webhookOn'),
   oldPerkNames: { ...stored('oldPerkNames'), set: (on) => { store.update({ oldPerkNames: on }); sendState(); } },
   overlay: {
     label: 'Show a small window on top of the game',
@@ -709,6 +791,8 @@ const settings = () => ({
   ...Object.fromEntries(Object.entries(SETTINGS).map(([name, s]) => [name, s.get()])),
   overlayCorner: store.get().overlayCorner,
   overlayLines: overlayLines(),
+  discordParts: discordParts(), discordSays,
+  webhook: { saved: Boolean(webhookStore.get().webhook), problem: webhook.problem() }, // The link itself stays here.
   noteKey: store.get().noteKey, noteText: store.get().noteText, noteKeyFailed: marker.failed(),
   backup: { folder: backupFolder(), ...backups.state() },
 });
@@ -859,6 +943,9 @@ if (!app.requestSingleInstanceLock()) {
     const changelog = readChangelog();
     if (!store.isNew) news = changesSince(changelog, store.get().seenVersion, app.getVersion());
     if (store.get().seenVersion !== app.getVersion()) store.update({ seenVersion: app.getVersion() });
+    webhookStore = createStore(path.join(app.getPath('userData'), 'webhook.json'), WEBHOOK);
+    webhook = createWebhook({ fetch: (url, options) => net.fetch(url, options), cache: webhookStore, onChange: () => send('settings', settings()) });
+    discord = createDiscord({ onProblem: (problem) => { if (problem || discordSays.startsWith('Discord refused')) sayDiscord(problem || ''); } });
     screenReader = createScreenReader({
       isWanted: () => store.get().readScreen,
       onGame: (game) => {
@@ -870,8 +957,12 @@ if (!app.requestSingleInstanceLock()) {
       },
       onBalance,
       onStopped,
+      onSeen: phase.see,
+      keepSitting: { get: () => webhookStore.get().sitting, set: (sitting) => webhookStore.update({ sitting }) },
       onOpen: (open) => {
         gameOpen = open;
+        if (!open) phase.forget();
+        tellDiscord();
         overlay.gameOpen(open);
         marker.gameOpen(open);
         sendState();
@@ -930,6 +1021,9 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('set-setting', (_e, name, on) => setSetting(name, on));
     ipcMain.handle('set-overlay-corner', (_e, corner) => setOverlayCorner(corner));
     ipcMain.handle('set-overlay-line', (_e, line, on) => setOverlayLine(line, on));
+    ipcMain.handle('set-discord-part', (_e, part, on) => setDiscordPart(part, on));
+    ipcMain.handle('set-webhook', (_e, link) => (link === null ? webhook.remove() : webhook.set(link)));
+    ipcMain.handle('test-webhook', () => testWebhook());
     ipcMain.handle('set-note-key', (_e, key, text) => setNoteKey(key, text));
     ipcMain.handle('open-site', () => openSite());
     ipcMain.handle('import-text', (_e, text) => importText(text));
@@ -949,10 +1043,12 @@ if (!app.requestSingleInstanceLock()) {
       await autoSync();
       markEvents();
       backUp();
+      webhook.retry();
     };
     backUp().then(hourly); // First as it is, to notice lost games.
     setInterval(hourly, SYNC_EVERY);
     screenReader.start();
+    setInterval(tellDiscord, DISCORD_EVERY);
     autoCheck();
     // The app can run for weeks without a restart.
     setInterval(autoCheck, UPDATE_EVERY);

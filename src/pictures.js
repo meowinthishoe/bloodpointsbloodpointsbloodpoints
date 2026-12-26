@@ -43,4 +43,4 @@ const register = () => protocol.registerSchemesAsPrivileged([{ scheme: SCHEME, p
 /** Call once it is. */
 const serve = () => protocol.handle(SCHEME, answer);
 
-module.exports = { register, serve, source };
+module.exports = { SITES, register, serve, source };

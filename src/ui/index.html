@@ -277,7 +277,7 @@
         <option value="bottom-right">Bottom right</option>
       </select>
     </label>
-    <fieldset id="overlay-lines">
+    <fieldset id="overlay-lines" class="parts">
       <legend>Shows</legend>
       <label><input type="checkbox" data-line="today"> Today</label>
       <label><input type="checkbox" data-line="session"> This session</label>
@@ -286,6 +286,36 @@
       <label><input type="checkbox" data-line="balance"> Balance</label>
       <label><input type="checkbox" data-line="last"> Last game</label>
     </fieldset>
+  </div>
+  <label class="setting">
+    <span><strong>Show it on my Discord profile</strong> What you're doing in Dead by Daylight and how it goes. It goes straight to the Discord app on this computer. Needs scoreboard reading, which notices where in the game you are.</span>
+    <input data-setting="discord" type="checkbox" role="switch">
+  </label>
+  <div id="discord-info">
+    <fieldset class="parts">
+      <legend>Shows</legend>
+      <label><input type="checkbox" data-part="phase"> In the lobby, loading or in a match</label>
+      <label><input type="checkbox" data-part="game"> Which game of the session</label>
+      <label><input type="checkbox" data-part="session"> Bloodpoints this session</label>
+      <label><input type="checkbox" data-part="time"> How long you've been playing</label>
+      <label><input type="checkbox" data-part="perHour"> BP per hour this session</label>
+      <label><input type="checkbox" data-part="today"> Bloodpoints today</label>
+      <label><input type="checkbox" data-part="last"> Bloodpoints last game</label>
+      <label><input type="checkbox" data-part="goal"> How far your goal is</label>
+      <label><input type="checkbox" data-part="character"> Picture of who you last played</label>
+      <label><input type="checkbox" data-part="event"> Event that is on</label>
+    </fieldset>
+    <p id="discord-text" role="status"></p>
+  </div>
+  <label class="setting">
+    <span><strong>Post my stats to Discord after each session</strong> A message a few minutes after you close the game: how long you played, your games, bloodpoints, best game and more. If you turn the computer off sooner, it comes the next time the app starts. Needs scoreboard reading.</span>
+    <input data-setting="webhookOn" type="checkbox" role="switch">
+  </label>
+  <div id="webhook-info">
+    <label>Webhook link <input id="webhook-link" type="password" autocomplete="off" spellcheck="false"></label>
+    <p>In Discord, on a server of your own: Edit Channel, Integrations, Webhooks, New Webhook, Copy Webhook URL. Anyone with the link can post there, so it stays on this computer and out of your backups.</p>
+    <p id="webhook-text" role="status"></p>
+    <div class="actions"><button id="webhook-test">Post my last session</button><button id="webhook-remove">Remove link</button></div>
   </div>
   <label class="setting">
     <span><strong>Note hotkey</strong> A key that puts a note on your whole session while you play, such as "with friends". Press it again to take the note off. It only works while Dead by Daylight is open. Needs scoreboard reading.</span>
