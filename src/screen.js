@@ -3,7 +3,7 @@
 // scoreboard. Pictures are read in memory and dropped; nothing is saved or sent.
 // The one exception is the picture of a new prestige, when that is turned on.
 const { desktopCapturer, nativeImage, screen } = require('electron');
-const { createPrestiges, readBloodweb } = require('./bloodweb');
+const { createPrestiges, createVisit, readBloodweb } = require('./bloodweb');
 const { createReader } = require('./scoreboard');
 const { createPayout } = require('./payout');
 const { createSitting } = require('./session');
@@ -12,7 +12,7 @@ const GAME = /^dead\s*by\s*daylight\s*$/i;
 const LOOK_FOR_GAME = 15 * 1000;
 const LOOK_AT_GAME = 3000;
 const LOOK_AGAIN = 1500; // while the scoreboard is up, to confirm it before it closes
-const LOOK_AT_BLOODWEB = 400; // the crest of a new prestige shows for a moment only
+const LOOK_AT_BLOODWEB = 300; // the crest of a new prestige shows for little more than a second
 const MOST_BYTES = 8 * 1024 * 1024; // Discord takes 10 MB
 
 /** A game drawing straight to the display can come through as a black picture. */
@@ -45,6 +45,8 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
   const payout = createPayout(onGame, onBalance);
   const sitting = createSitting(onStopped, keepSitting);
   const prestiges = createPrestiges(({ number, picture }) => onPrestige({ number, file: toFile(picture) }));
+  const visit = createVisit();
+  let lastRead = 0; // when the numbers on the screen were last read
   const read = async (image) => {
     try {
       return await reader.read(image);
@@ -81,12 +83,14 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
       seen.game = { time, width: image.width, height: image.height };
       if (isBlack(image)) return LOOK_AT_GAME;
       seen.picture = { time };
-      let onBloodweb = false;
+      let bloodweb = null;
       if (wantsPrestiges()) {
-        const { open: isOpen, prestige } = readBloodweb(image);
-        onBloodweb = isOpen;
-        prestiges.see({ time, prestige, picture: source.thumbnail });
+        bloodweb = readBloodweb(image);
+        prestiges.see({ time, prestige: bloodweb.prestige, picture: source.thumbnail });
+        // Reading the numbers takes long enough to miss the crest, so that goes at its usual pace.
+        if (visit.see({ time, open: bloodweb.open }) && (bloodweb.prestige || time - lastRead < LOOK_AT_GAME)) return LOOK_AT_BLOODWEB;
       }
+      lastRead = time;
       const found = await read(image);
       payout.see({ ...found, time });
       onSeen({ ...found, time });
@@ -95,7 +99,7 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
       if (found.score !== null) seen.score = { time, value: found.score };
       seen.error = null;
       if (found.board) return LOOK_AGAIN;
-      if (onBloodweb) return LOOK_AT_BLOODWEB;
+      if (bloodweb && visit.see({ time, open: bloodweb.open, balance: found.balance })) return LOOK_AT_BLOODWEB;
     }
     return LOOK_AT_GAME;
   }
