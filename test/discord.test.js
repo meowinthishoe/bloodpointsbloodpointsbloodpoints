@@ -247,6 +247,18 @@ test('a sitting ends once, also when the app was closed first', () => {
   assert.equal(s.since(), 1100 * MIN);
 });
 
+test('a sitting that ended is handed over to be kept, and says beforehand when it ends', () => {
+  const kept = [];
+  const s = createSitting(() => kept.push('stopped'), { get: () => null, set: (...all) => kept.push(all) });
+  assert.equal(s.endsAt(), null);
+  s.see(true, 10 * MIN); s.see(false, 11 * MIN);
+  assert.equal(s.endsAt(), 15 * MIN);
+  s.see(false, 15 * MIN);
+  assert.equal(s.endsAt(), null);
+  // In one go and before anything else, so it can't get lost in between.
+  assert.deepEqual(kept.slice(1), [[null, { since: 10 * MIN, until: 10 * MIN }], 'stopped']);
+});
+
 const played = (...minutes) => minutes.reduce((list, m) => addScreenGame(list, { time: m * MIN, score: 20000 + m, killer: m % 2 === 0, paid: null }), []).map(brief);
 const fields = (message) => Object.fromEntries(message.embeds[0].fields.map((f) => [f.name, f.value]));
 

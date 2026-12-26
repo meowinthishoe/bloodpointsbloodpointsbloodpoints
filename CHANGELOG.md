@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.0
+- Settings now says when your session will be posted to Discord, under "Post my stats to Discord after each session". After you close the game it shows the time, such as "Your session posts at about 11:52 PM".
+- Fixed: the message about a session could get lost when the computer went off just before it was posted. It now comes the next time the app starts.
+
 ## 1.22.2
 - Prestiges should be missed less often. Right after you buy levels, the app now looks as fast as it can until the crest shows, and doesn't read your balance in between.
 - Fixed: in a lobby, the names of other players could hide what the app uses to notice that the bloodweb is open. It now also goes by the arrow beside the bloodweb's button.

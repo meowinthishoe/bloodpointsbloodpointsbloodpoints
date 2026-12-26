@@ -441,6 +441,7 @@ dialog label input { width: 230px; }
 .parts legend { margin-bottom: 8px; padding: 0; }
 .parts input { width: auto; }
 #discord-info p, #webhook-info p, #prestige-info p { margin: 12px 0 0; font-size: 14px; overflow-wrap: anywhere; }
+#webhook-next:empty { display: none; }
 #discord-info label + label { margin-top: 12px; }
 #discord-info .parts label { margin-top: 0; }
 #webhook-info .actions, #prestige-info .actions { margin-top: 12px; }

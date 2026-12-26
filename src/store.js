@@ -26,8 +26,9 @@ const SPARE_TEXTS = { version: 1, lists: {} };
 
 // The webhook that sessions are posted to, apart from the games so it is never part of a
 // backup: whoever has the link can post there. `unsent` are messages that couldn't be sent
-// yet, and `sitting` is { since, until } while you play. `prestigeWebhook` is the link for prestiges.
-const WEBHOOK = { version: 1, webhook: null, unsent: [], sitting: null, prestigeWebhook: null };
+// yet, and `sitting` is { since, until } while you play. `ended` are those that are over but have no
+// message yet, or null. `prestigeWebhook` is the link for prestiges.
+const WEBHOOK = { version: 1, webhook: null, unsent: [], sitting: null, ended: null, prestigeWebhook: null };
 
 const BUSY = ['EPERM', 'EBUSY', 'EACCES'];
 const TRIES = 10;

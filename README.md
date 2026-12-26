@@ -105,6 +105,7 @@ These are off until you turn them on in **Settings**, and need scoreboard readin
 
 - To get a link, open the settings of a channel in a server of your own: **Integrations**, **Webhooks**, **New Webhook**, **Copy Webhook URL**.
 - Anyone with that link can post in the channel. The app keeps it in `%APPDATA%\bloodpoint-tracker\webhook.json`, and never puts it in a backup.
+- **Settings** shows when your session will be posted. First the app gets your last games from the stats site, so it can take a few minutes longer.
 - If you turn off the computer sooner, or are offline, the message comes later. Without a finished game there is no message.
 
 **Post a screenshot of each prestige to Discord** posts a picture of the game when a character reaches a new prestige, from 1 to 100. It has a webhook link of its own, so it can go to another channel.
