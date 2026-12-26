@@ -6,6 +6,8 @@ const { region, share } = require('./scoreboard');
 const CREST = { x: 565, y: 465, w: 230, h: 130 }; // where the number on the crest is
 const MIDDLE = { x: 679, y: 529 }; // of that number
 const HEADER = { x: 379, y: 74, w: 420, h: 19 }; // "BLOODWEB LEVEL 1", under the character's name
+const ARROW = { x: 200, y: 330, w: 18, h: 26 }; // the white arrow beside the bloodweb's button on the left, while that is the open page
+const BY_ARROW = [{ x: 186, y: 320, w: 13, h: 46 }, { x: 220, y: 320, w: 30, h: 46 }]; // nothing, on both sides of it
 const LABEL = { x: 932, y: 138, w: 164, h: 19 }; // "SPEND BLOODPOINTS"
 const BESIDE = { x: 932, y: 160, w: 78, h: 82 }; // nothing, left of the button under it
 // The window "SPEND BLOODPOINTS", which hides all that: its white title, and black below that on both sides.
@@ -146,6 +148,9 @@ function isSpending(image) {
 /** Whether the page with the bloodweb is open. Only decides how often to look. */
 function isOpen(image) {
   if (isSpending(image)) return true;
+  const arrow = share(image, region(image, ARROW), white);
+  if (arrow > 0.07 && arrow < 0.25 && BY_ARROW.every((box) => share(image, region(image, box), grey) < 0.03)) return true;
+  // In a lobby the names of others can be in front of this.
   const text = share(image, region(image, LABEL), grey);
   return text > 0.1 && text < 0.5 && share(image, region(image, BESIDE), grey) < 0.05;
 }

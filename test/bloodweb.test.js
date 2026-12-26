@@ -109,3 +109,11 @@ test('it keeps looking often while a window hides the bloodweb', () => {
   assert.equal(see(41, false, 5), false); // another page
   assert.equal(see(42, false, null), false);
 });
+
+test('the bloodweb is recognised in a lobby, behind the names of others', () => {
+  const lobby = picture('bloodweb-lobby.png');
+  for (const [w, h] of [[1920, 1080], [2560, 1440], [1600, 900]]) assert.deepEqual(readBloodweb(shape(lobby, w, h)), { open: true, prestige: null }, `at ${w}`);
+  const image = shape(lobby, 1920, 1080);
+  for (let y = 325; y < 360; y += 1) image.data.fill(60, (y * 1920 + 195) * 4, (y * 1920 + 225) * 4);
+  assert.equal(readBloodweb(image).open, false); // without the arrow it is another page
+});
