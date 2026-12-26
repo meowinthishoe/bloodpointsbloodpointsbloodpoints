@@ -67,7 +67,7 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 - **Your builds** keeps the builds you like under a name, and shows how you do with each. It counts every saved game with exactly those perks.
 - **Challenge** gives you something to try, such as "Kill all four". Take it on and it shows at the top of the window until a game does it, with how many games you tried. You can have one as survivor and one as killer. It needs the details of a game from the stats site. With **Make your own** you pick what to do, the character and the perks yourself. Then only games with that character and those perks count as a try.
 - **Goals**, **Compare**, **Spending plan**, **Your builds**, **Random build**, **Challenge** and **Recap picture** are at the bottom of the window. The picture is made on your computer and only goes where you paste or save it.
-- **This week in the game** shows the perks in the Shrine of Secrets and the events that are on. It comes from [dbd.tricky.lol](https://dbd.tricky.lol/), a fan site, which the app asks every few hours. Blood Feasts, Blood Hunts and Blood Rushes that it misses come from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/), which only gives the day, so the app counts them from 11 AM in New York, when these events usually start and end. Nothing about you is sent. Turn it off with **Show shrine and events**, and the app stops asking, unless you turned on **Note events** yourself. Events the site has no name for are left out.
+- **This week in the game** shows the perks in the Shrine of Secrets and the events that are on. It comes from [dbd.tricky.lol](https://dbd.tricky.lol/), a fan site, which the app asks every few hours. Blood Feasts, Blood Hunts and Blood Rushes that it misses come from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/), which only gives the day, so the app counts them from 11 AM in New York, when these events usually start and end. Nothing about you is sent. Turn it off with **Show shrine and events**, and the app stops asking, unless you turned on **Note events** yourself or ticked the event for your Discord profile. Events the site has no name for are left out.
 - **Note events** in **Settings** gives games you play during an event its name as a note, also those you already have. A note you take off by hand stays off. Turning the setting off takes all of them off again.
 - Open a game to give it a **note**. The search box in the Game tab finds notes too. Separate several with commas to compare each of them in Insights. The button beside it puts the note on every game of that session.
 - **Balance** shows the bloodpoints the scoreboard reader sees in the game's menus. It misses what happens while the app is closed.
@@ -84,6 +84,23 @@ Some perks got a new name in the game: Decisive Strike became Will to Live. The 
 In **Settings** you can turn on a small window over a corner of the game, with today's bloodpoints, your session, your goals and your last game. You pick the lines; BP per hour this session and your balance are there too. Clicks and keys go through it to the game. It shows while Dead by Daylight is open, also when you switch to another window. It needs scoreboard reading, and can't show over exclusive fullscreen.
 
 The **note hotkey** in **Settings** is off by default. It puts a note, such as "with friends", on every game of the session you're playing, also those still to come. Press it again to take the note off. The app only has the key while the game is open.
+
+## On Discord
+
+Both are off until you turn them on in **Settings**, and need scoreboard reading.
+
+**Show it on my Discord profile** shows what you're doing while the game is open. You pick what it shows.
+
+- Where you are follows from the bloodpoint balance, which is on screen in the menus and the lobby but not during a match. So the menus count as the lobby, the first 90 seconds without a balance count as loading, and after that you're in a match. A screen without the balance, such as the game's settings, can look like loading or a match.
+- If the app starts during a match, it doesn't say where you are until it has seen the lobby or the scoreboard.
+- The time counts from when the app first saw the game open.
+- It goes to the Discord app on this computer, which shows it to others as it does for any game. Discord loads the pictures itself.
+
+**Post my stats to Discord after each session** sends a message to a webhook of your own, about five minutes after you close the game.
+
+- To get a link, open the settings of a channel in a server of your own: **Integrations**, **Webhooks**, **New Webhook**, **Copy Webhook URL**.
+- Anyone with that link can post in the channel. The app keeps it in `%APPDATA%\bloodpoint-tracker\webhook.json`, and never puts it in a backup.
+- If you turn off the computer sooner, or are offline, the message comes later. Without a finished game there is no message.
 
 ## Importing without signing in to the app
 

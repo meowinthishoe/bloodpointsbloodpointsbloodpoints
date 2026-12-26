@@ -279,12 +279,23 @@
   function sessionNow(matches, now) {
     const session = lastSession(matches);
     if (!session || now - session.end >= BREAK) return null;
-    const first = session.list[session.list.length - 1];
-    const rest = session.list.slice(0, -1);
+    return { ...session, perHour: pace(session.list) };
+  }
+
+  /** Runs from the end of the first game to the end of the latest. Null when that isn't known. */
+  function pace(list) {
+    if (list.length < 2) return null;
+    const first = list[list.length - 1];
     const known = first.source === 'screen' || first.me.seconds !== null;
-    const sum = summarise(rest);
-    const ms = session.end - endOf(first);
-    return { ...session, perHour: known && !sum.unknown && sum.total && ms > 0 ? Math.round(sum.total / (ms / 3600000)) : null };
+    const sum = summarise(list.slice(0, -1));
+    const ms = endOf(list[0]) - endOf(first);
+    return known && !sum.unknown && sum.total && ms > 0 ? Math.round(sum.total / (ms / 3600000)) : null;
+  }
+
+  /** The games that ended between two times, for the message after you stop playing, or null when there are none. Needs what `brief` adds. */
+  function sitting(matches, since, until) {
+    const list = matches.filter((m) => !m.custom && endOf(m) >= since && endOf(m) <= until);
+    return list.length ? { ...summarise(list), ...results(list), best: bests(list).game, roles: split(list), perHour: pace(list) } : null;
   }
 
   /* ---------- on this day ---------- */
@@ -745,6 +756,6 @@
 
   return {
     NO_OFFERING, BREAK, periodStart, periodKey, inPeriod, summarise, split, groupBy, timeline, fullTimeline, bests, byCharacter, perHour,
-    allHours, allWaits, waiting, results, insights, isIn, week, buildKey, hasBuild, profile, splitNote, CHALLENGES, AIMS, ownChallenge, challengeProgress, sessionAt, lastSession, sessionNow, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, onceGoal, streaks, search, balanceDays, recap,
+    allHours, allWaits, waiting, results, insights, isIn, week, buildKey, hasBuild, profile, splitNote, CHALLENGES, AIMS, ownChallenge, challengeProgress, sessionAt, lastSession, sessionNow, sitting, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, onceGoal, streaks, search, balanceDays, recap,
   };
 });

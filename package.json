@@ -1,7 +1,7 @@
 {
   "name": "bloodpoint-tracker",
   "productName": "Bloodpoint Tracker",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "description": "Tracks the bloodpoints you earn in Dead by Daylight per game, day, week and month.",
   "author": "meowinthishoe",
   "private": true,

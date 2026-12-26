@@ -23,14 +23,15 @@ const toImage = (img) => ({ ...img.getSize(), data: img.toBitmap() });
 
 /**
  * `onStopped` is called with when you began, once the game has been closed for a
- * while. `onOpen` hears straight away that the game's window appeared or went.
+ * while. `onOpen` hears straight away that the game's window appeared or went, and
+ * `onSeen` what each look at it showed. `keepSitting` is as in createSitting.
  */
-function createScreenReader({ onGame, onBalance, onStopped, onOpen, isWanted }) {
+function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, keepSitting, isWanted }) {
   const reader = createReader();
   let open = false; // the game's window was there at the last look
   const seen = {}; // For the Status window: when each thing was last seen since the app started.
   const payout = createPayout(onGame, onBalance);
-  const sitting = createSitting(onStopped);
+  const sitting = createSitting(onStopped, keepSitting);
   const read = async (image) => {
     try {
       return await reader.read(image);
@@ -65,6 +66,7 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, isWanted }) 
       seen.picture = { time };
       const found = await read(image);
       payout.see({ ...found, time });
+      onSeen({ ...found, time });
       if (found.balance !== null) seen.balance = { time, value: found.balance };
       if (found.board) seen.board = { time };
       if (found.score !== null) seen.score = { time, value: found.score };
@@ -93,6 +95,8 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, isWanted }) 
   return {
     start: loop,
     seen: () => seen,
+    /** When you began to play, or null. */
+    playingSince: () => sitting.since(),
     /** Reads one screenshot handed over by the user. */
     readFile: (bytes) => {
       const img = nativeImage.createFromBuffer(Buffer.from(bytes));

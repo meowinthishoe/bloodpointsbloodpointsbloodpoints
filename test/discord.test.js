@@ -1,0 +1,219 @@
+'use strict';
+// Your Discord profile, and the message after a session.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const Module = require('node:module');
+
+// Outside Electron, require('electron') gives the path of its program.
+const load = Module._load;
+Module._load = (name, ...rest) => (name === 'electron' ? {} : load(name, ...rest));
+const { DEFAULT_PARTS, PARTS, activityOf, createPhase } = require('../src/presence');
+Module._load = load;
+const { createDiscord, pack, pipes, unpack } = require('../src/discord');
+const { createWebhook, sessionMessage, webhookOf } = require('../src/webhook');
+const { addScreenGame, brief } = require('../src/matches');
+const { createSitting } = require('../src/session');
+const Stats = require('../src/stats');
+const { createStore, WEBHOOK } = require('../src/store');
+
+const SEC = 1000;
+const MIN = 60 * SEC;
+const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'bpt-'));
+
+/** Waits until `test` gives something. */
+async function until(check) {
+  for (let i = 0; i < 200; i += 1) {
+    if (check()) return;
+    await new Promise((r) => { setTimeout(r, 10); });
+  }
+  throw new Error('It took too long');
+}
+
+/** A stand-in for the Discord app. `answer(socket, op, data)` hears each message. */
+async function fakeDiscord(answer) {
+  const dir = folder();
+  const address = process.platform === 'win32' ? `\\\\?\\pipe\\bpt-${process.pid}-${Math.random()}` : path.join(dir, 'ipc');
+  const got = [];
+  const sockets = [];
+  const server = net.createServer((s) => {
+    sockets.push(s);
+    s.on('error', () => {});
+    s.on('data', unpack((op, data) => { got.push([op, data]); answer(s, op, data); }));
+  });
+  await new Promise((r) => { server.listen(address, r); });
+  return { address, got, sockets, close() { sockets.forEach((s) => s.destroy()); server.close(); fs.rmSync(dir, { recursive: true, force: true }); } };
+}
+const nobody = path.join(os.tmpdir(), 'nobody-here');
+
+test('Discord gets each change once, also after it was restarted', async () => {
+  const at = await fakeDiscord((s, op) => {
+    if (op !== 0) return;
+    const ready = pack(1, { cmd: 'DISPATCH', evt: 'READY' });
+    s.write(ready.subarray(0, 5)); // in two pieces
+    setTimeout(() => s.write(ready.subarray(5)), 10);
+  });
+  try {
+    const discord = createDiscord({ paths: [nobody, at.address], pid: 5, app: '123' });
+    assert.equal(await discord.show(null), false);
+    assert.equal(at.sockets.length, 0); // Nothing to say, so it is left alone.
+    assert.deepEqual(await Promise.all([discord.show({ details: 'a' }), discord.show({ details: 'a' }), discord.show(null)]), [true, true, true]);
+    await until(() => at.got.length === 3);
+    assert.deepEqual(at.got.map(([op, d]) => [op, d.client_id || d.args]), [[0, '123'], [1, { pid: 5, activity: { details: 'a' } }], [1, { pid: 5, activity: null }]]);
+    at.sockets[0].write(pack(3, { hi: 1 }));
+    await until(() => at.got.length === 4);
+    assert.deepEqual(at.got[3], [4, { hi: 1 }]);
+    at.sockets[0].destroy();
+    await new Promise((r) => { setTimeout(r, 50); });
+    await discord.show({ details: 'a' });
+    await until(() => at.got.length === 6);
+    assert.deepEqual(at.got[5][1].args.activity, { details: 'a' });
+  } finally { at.close(); }
+});
+
+test('Discord can be closed, or refuse', async () => {
+  assert.equal(await createDiscord({ paths: [nobody] }).show({ details: 'a' }), false);
+  const no = await fakeDiscord((s) => s.write(pack(2, { code: 4000, message: 'Invalid Client ID' })));
+  const picky = await fakeDiscord((s, op) => s.write(pack(1, op === 0 ? { evt: 'READY' } : { cmd: 'SET_ACTIVITY', evt: 'ERROR', data: { message: 'bad name' } })));
+  try {
+    await assert.rejects(createDiscord({ paths: [no.address] }).show({ details: 'a' }), /Invalid Client ID/);
+    const problems = [];
+    await createDiscord({ paths: [picky.address], onProblem: (p) => problems.push(p) }).show({ details: 'a' });
+    await until(() => problems.length);
+    assert.match(problems[0], /bad name/);
+  } finally { no.close(); picky.close(); }
+  assert.equal(pipes('win32')[0], '\\\\?\\pipe\\discord-ipc-0');
+});
+
+test('where you are follows from the balance and the scoreboard', () => {
+  const phase = createPhase();
+  const at = (sec) => phase.now(sec * SEC).at;
+  const see = (sec, extra) => phase.see({ time: sec * SEC, board: false, balance: null, ...extra });
+  see(0);
+  assert.equal(at(500), null); // It saw nothing yet, such as when the app starts during a match.
+  see(600, { balance: 5 });
+  assert.deepEqual([at(603), at(615), at(689), at(690)], ['lobby', 'loading', 'loading', 'match']);
+  see(1200, { board: true });
+  assert.deepEqual([at(1201), at(1230), phase.now(1201 * SEC).began], ['board', 'board', 600 * SEC]);
+  see(1240, { balance: 6 });
+  assert.equal(at(1241), 'lobby');
+  phase.forget();
+  assert.equal(at(1241), null);
+});
+
+const shown = (extra, shows = DEFAULT_PARTS) => activityOf({ phase: { at: 'match', began: 100 }, since: 5, session: { matches: 4, total: 312000, perHour: 95000.4, end: 50 }, today: { total: 500000 }, last: { bloodpoints: 40000 }, goal: { kind: 'week', done: 2, target: 3 }, character: { name: 'The Nurse', image: 'a/nurse.png' }, event: 'BLOODHUNT!', ...extra }, shows);
+
+test('the profile says what you ticked', () => {
+  const all = shown({}, PARTS);
+  assert.equal(all.details, 'In game 5');
+  assert.equal(all.state, '312,000 BP this session · 95,000 BP per hour · 500,000 BP today · last game 40,000 BP · 66% of the weekly goal · BLOODHUNT!');
+  assert.deepEqual(all.timestamps, { start: 5 });
+  assert.equal(all.assets.large_image, 'https://assets.live.bhvraccount.com/a/nurse.png');
+  const usual = shown({});
+  assert.equal(usual.state, '312,000 BP this session');
+  assert.equal(usual.assets.small_image, undefined);
+  const none = shown({}, []);
+  assert.deepEqual([none.name, 'details' in none, 'state' in none, 'timestamps' in none], ['Dead by Daylight', false, false, false]);
+  assert.equal(shown({}, ['phase']).details, 'In a match');
+  assert.equal(shown({}, ['game']).details, 'Game 5');
+  assert.ok(shown({ event: 'x'.repeat(200) }, PARTS).state.length <= 128);
+  assert.equal(shown({ session: null, last: undefined, goal: undefined, character: undefined, event: undefined }, PARTS).state, '0 BP this session · 500,000 BP today');
+});
+
+test('it knows which game you are on, also when the one that ended is already saved', () => {
+  const details = (at, began, end) => shown({ phase: { at, began }, session: { matches: 4, total: 1, end } }).details;
+  assert.equal(details('lobby', null, 50), 'In the lobby, game 5 is next');
+  assert.equal(details('loading', null, 50), 'Loading into game 5');
+  assert.equal(details('board', 100, 50), 'Game 5 just ended'); // not saved yet
+  assert.equal(details('board', 100, 200), 'Game 4 just ended'); // saved
+  assert.equal(shown({ phase: { at: null, began: null }, session: null }).details, 'Game 1');
+});
+
+test('a sitting ends once, also when the app was closed first', () => {
+  let kept = null;
+  const keep = { get: () => kept, set: (s) => { kept = s; } };
+  const stops = [];
+  const start = () => createSitting((...times) => stops.push(times.map((t) => t / MIN)), keep);
+  let s = start();
+  s.see(true, 1 * MIN); s.see(true, 1.5 * MIN); s.see(true, 30 * MIN);
+  s = start(); // The app was restarted during the game.
+  assert.equal(s.since(), 1 * MIN);
+  s.see(true, 32 * MIN);
+  s = start(); // The computer was off until the next day.
+  s.see(false, 900 * MIN);
+  assert.deepEqual(stops, [[1, 32]]);
+  s = start(); s.see(false, 901 * MIN);
+  assert.equal(stops.length, 1);
+  s.see(true, 1000 * MIN);
+  s = start(); s.see(true, 1100 * MIN); // The app comes back while you play again.
+  assert.deepEqual(stops[1], [1000, 1000]);
+  assert.equal(s.since(), 1100 * MIN);
+});
+
+const played = (...minutes) => minutes.reduce((list, m) => addScreenGame(list, { time: m * MIN, score: 20000 + m, killer: m % 2 === 0, paid: null }), []).map(brief);
+const fields = (message) => Object.fromEntries(message.embeds[0].fields.map((f) => [f.name, f.value]));
+
+test('the message has only the games of that sitting', () => {
+  const games = played(1, 100, 121, 160, 400);
+  assert.equal(Stats.sitting(games, 200 * MIN, 300 * MIN), null);
+  const since = 80 * MIN;
+  const message = sessionMessage({ ...Stats.sitting(games, since, 170 * MIN), since, until: 165 * MIN, today: { matches: 4, total: 80382 } });
+  assert.deepEqual(fields(message), {
+    'Played for': '1h 25m', Games: '3 (1 survivor, 2 killer)', Bloodpoints: '60,381', 'BP per hour': '40,281', 'Average per game': '20,127', 'Best game': '20,160', Today: '80,382 in 4 games',
+  });
+  assert.deepEqual(message.allowed_mentions, { parse: [] });
+});
+
+test('results are in it when the stats site gave them', () => {
+  const best = { bloodpoints: 9, me: { character: { name: 'The Nurse' } } };
+  const f = fields(sessionMessage({ matches: 5, total: 9, average: 2, perHour: null, best, roles: [], escapes: { rate: 2 / 3, of: 3 }, kills: { average: 2.5, of: 2 }, today: { matches: 5, total: 9 }, since: 0, until: 1 }));
+  assert.deepEqual([f.Escaped, f['Kills per game'], f['Best game'], f['Played for'], f.Today], ['2 of 3', '2.5', '9 as The Nurse', undefined, undefined]);
+});
+
+const LINK = `https://discord.com/api/webhooks/123456789012345678/${'a-B_'.repeat(17)}`;
+test('only links to Discord webhooks are taken', () => {
+  assert.equal(webhookOf(` ${LINK.replace('discord.com/api', 'ptb.discordapp.com/api/v10')}\n`), LINK);
+  assert.equal(webhookOf(`${LINK}?thread_id=123456789012345678`), `${LINK}?thread_id=123456789012345678`);
+  for (const bad of ['', null, LINK.replace('https', 'http'), LINK.replace('discord.com', 'discord.com.evil.com'), LINK.replace('discord.com', 'evil.com/discord.com'), `${LINK}/../x`]) assert.equal(webhookOf(bad), null, String(bad));
+});
+
+test('a message waits while you are offline, and is dropped when the webhook is gone', async () => {
+  const dir = folder();
+  try {
+    const cache = createStore(path.join(dir, 'webhook.json'), WEBHOOK);
+    let status = 0;
+    const got = [];
+    const webhook = createWebhook({ cache, fetch: async (url, { body }) => {
+      if (!status) throw new Error('offline');
+      if (status === 204) got.push([url, JSON.parse(body)]);
+      return { ok: status === 204, status };
+    } });
+    assert.equal(webhook.set('nonsense'), false);
+    assert.equal(webhook.set(LINK), true);
+    await Promise.all([webhook.send({ n: 1 }), webhook.send({ n: 2 })]);
+    assert.match(webhook.problem(), /could not be reached/);
+    assert.equal(createStore(path.join(dir, 'webhook.json'), WEBHOOK).get().unsent.length, 2);
+    status = 429;
+    await webhook.retry();
+    assert.equal(cache.get().unsent.length, 2);
+    status = 204;
+    await Promise.all([webhook.retry(), webhook.retry()]);
+    assert.deepEqual(got, [[LINK, { n: 1 }], [LINK, { n: 2 }]]);
+    assert.equal(webhook.problem(), null);
+    status = 0;
+    await webhook.send({ n: 4 });
+    webhook.forget(); // It was turned off.
+    status = 204;
+    await webhook.retry();
+    assert.equal(got.length, 2);
+    status = 404;
+    await webhook.send({ n: 3 });
+    assert.match(webhook.problem(), /does not know this webhook/);
+    assert.equal(cache.get().unsent.length, 0);
+    webhook.remove();
+    assert.equal(cache.get().webhook, null);
+  } finally { fs.rmSync(dir, { recursive: true }); }
+});
