@@ -15,9 +15,9 @@ const { CORNERS, DEFAULT_LINES, LINES, createOverlay } = require('./overlay');
 const { createPerkNames } = require('./perkNames');
 const pictures = require('./pictures');
 const { mapPicture } = require('./mapName');
-const { DEFAULT_PARTS, LOGOS, PARTIES, PARTS, RESULT_PARTS, activityOf, createPhase } = require('./presence');
+const { DEFAULT_PARTS, LOGOS, PARTIES, PARTS, RESULT_PARTS, activityOf, breakUntil, createPhase } = require('./presence');
 const { createRecap } = require('./recap');
-const { CLOSED, milestoneText, sessionText } = require('./session');
+const { milestoneText, sessionText } = require('./session');
 const Stats = require('./stats');
 const { addToHistory, fromStatistics } = require('./siteStats');
 const { createSpareTexts } = require('./spareTexts');
@@ -37,6 +37,7 @@ const STATISTICS_TIMEOUT = 4 * 60 * 1000; // site.js itself stops sooner
 const UPDATE_EVERY = 24 * 60 * 60 * 1000;
 const RESULTS_AFTER = [60 * 1000, 5 * 60 * 1000]; // when to ask the stats site for the result of a game that just ended
 const DISCORD_EVERY = 5 * 1000; // it is only told when something changed
+const TELL_EVERY = 10 * 1000; // looks whether a session is over
 const HEADER = 55; // height of the page's header without its bottom line, as in ui.css
 const TIDY_AFTER = 10 * 1000; // after you leave the window
 const UNLOAD_AFTER = 60 * 1000; // a closed window stays loaded this long, so reopening it soon is instant
@@ -54,7 +55,8 @@ let balances; // its own store
 let siteStats; // and this one
 let statsProblem = null; // why there are no new statistics: 'none' when the site has none, else what went wrong
 let readingStats = false; // a sync is waiting for them
-let toldSession = 0; // when the last session a message was shown for ended
+let saysNext = ''; // what Settings said last about the next message
+let telling = false; // sessions that are over get their message
 let updater;
 let screenReader;
 let overlay;
@@ -97,13 +99,13 @@ function perkNames() {
 }
 /** What the window shows. The games and balances are left out when the window has them: there can be thousands. */
 const state = () => {
-  const { matches, gaps, lastSync, readScreen, goals, capWarning, builds, ownBuilds, challenges, oldPerkNames } = store.get();
+  const { matches, gaps, lastSync, readScreen, goals, capWarning, builds, ownBuilds, challenges, oldPerkNames, sessionBreak } = store.get();
   const { behind } = backups.state();
   const { stats, history } = siteStats.get();
   const names = perkNames();
   const renamed = names !== sent.names;
   const result = {
-    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, gameOpen, goals, builds: (builds || []).map(names.build), ownBuilds: (ownBuilds || []).map(names.build), challenges: (challenges || []).map(names.challenge), cap: CAP, capWarning, oldPerkNames, statsProblem, readingStats, siteOpen: siteIsOpen(),
+    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, gameOpen, goals, builds: (builds || []).map(names.build), ownBuilds: (ownBuilds || []).map(names.build), challenges: (challenges || []).map(names.challenge), cap: CAP, capWarning, oldPerkNames, sessionBreak, statsProblem, readingStats, siteOpen: siteIsOpen(),
     behind: behind && { count: behind.count, time: behind.time },
   };
   if (renamed || matches !== sent.matches) result.matches = matches.map((m) => names.game(brief(m)));
@@ -117,13 +119,15 @@ const sendState = () => {
   if (win) send('state', state());
   overlay?.update();
 };
+/** The session that is going on, or null. */
+const sessionNow = () => Stats.sessionNow(store.get().matches, pausedUntil());
 const overlayLines = () => store.get().overlayLines || DEFAULT_LINES;
 /** What the small window on top of the game shows. */
 const overlayData = () => {
   const { matches, goals } = store.get();
   const inside = Stats.inPeriod(Date.now(), 'day');
   const [last] = matches;
-  const session = Stats.sessionNow(matches, Date.now());
+  const session = sessionNow();
   const read = balances.get().balances.at(-1);
   return {
     lines: overlayLines(),
@@ -306,7 +310,7 @@ function onMark(on) {
     markNew();
   } else if (marked) {
     const { matches } = store.get();
-    const session = Stats.sessionNow(matches, Date.now());
+    const session = sessionNow();
     if (session) store.update({ matches: noteSession(matches, session.list[0].id, marked.text, true) });
     marked = null;
   }
@@ -486,7 +490,7 @@ async function presence() {
   return activityOf({
     phase: where,
     since: screenReader.playingSince(),
-    session: Stats.sessionNow(matches, now),
+    session: sessionNow(),
     today: Stats.summarise(matches.filter((m) => inside(m.time))),
     last: matches[0],
     goal: Stats.goalProgress(matches, goals, now).find((g) => g.left > 0),
@@ -539,21 +543,19 @@ function setDiscordLogo(logo) {
   send('settings', settings());
 }
 
-/** The message about the games you played between two times, or null without games. */
-function messageFor(since, until) {
-  const { matches } = store.get();
-  // The last game can end up a little later: its scoreboard is read, or the site's times differ.
-  const played = Stats.sitting(matches.map(brief), since, until + CLOSED);
-  const inside = Stats.inPeriod(until, 'day');
-  return played && sessionMessage({ ...played, since, until, today: Stats.summarise(matches.filter((m) => inside(m.time))) });
+/** The message about the games of a session, or null when none of them counts. */
+function messageFor(list) {
+  const details = Stats.sessionDetails(list.map(brief));
+  if (!details) return null;
+  const inside = Stats.inPeriod(details.end, 'day');
+  return sessionMessage({ ...details, today: Stats.summarise(store.get().matches.filter((m) => inside(m.time))) });
 }
 
 /** Posts your latest session, to see that the link works. Resolves to what went wrong, or null. */
 async function testWebhook() {
   const session = Stats.lastSession(store.get().matches);
-  if (!session) return 'There are no games to post yet.';
-  const [first] = session.list.slice(-1);
-  return webhook.test(messageFor(session.ms === null ? first.time : session.end - session.ms, session.end));
+  const message = session && messageFor(session.list);
+  return message ? webhook.test(message) : 'There are no games to post yet.';
 }
 
 /** Keeps the link of the other webhook. Pictures that wait are only in memory, because they are large. */
@@ -577,34 +579,83 @@ async function testPrestige() {
 }
 
 const ended = () => webhookStore.get().ended || [];
-/** What Settings says about the next message: { state, at, games }. */
+/** When the game was open while the app ran, as far as that still matters. */
+const seenOpen = () => {
+  const since = screenReader.playingSince();
+  return since === null ? ended() : [...ended(), { since, until: Date.now() }];
+};
+const pausedUntil = () => breakUntil(phase.now(Date.now()), Date.now());
+const sessionsOver = () => Stats.sessionsOver(store.get().matches, { told: webhookStore.get().told ?? 0, seen: seenOpen(), now: pausedUntil() });
+
+/** What Settings says about the next message: { state, at }. */
 function nextPost() {
-  if (ended().length) return { state: 'posting' };
+  if (telling) return { state: 'posting' };
   if (!store.get().readScreen) return { state: 'unread' };
-  const at = gameOpen ? null : screenReader.endsAt();
-  return at === null ? { state: 'waiting' } : { state: 'closed', at, games: Boolean(messageFor(screenReader.playingSince(), at - CLOSED)) };
+  const session = Stats.lastSession(store.get().matches);
+  const at = session && session.end + Stats.sessionBreak();
+  const isNext = session && session.end > (webhookStore.get().told ?? 0) && Stats.wasSeen(session.list, seenOpen());
+  return isNext && at > Date.now() && phase.now(Date.now()).at !== 'match' ? { state: 'over', at } : { state: 'waiting' };
 }
 
-/** After you closed the game: gets the last games, then says what the session was worth. */
-async function onStopped(since, until) {
+/** After you closed the game. */
+async function onStopped() {
   setParty(1);
   await autoSync();
   stopMarking();
   backUp();
-  tellSession(since, until);
 }
 
-/** Says what a session was worth, where you want that. Until then it is in `ended`, so it isn't lost when the app stops first. */
-function tellSession(since, until) {
-  const message = store.get().webhookOn && messageFor(since, until);
-  if (message) webhook.send(message);
-  webhookStore.update({ ended: ended().filter((s) => s.since !== since || s.until !== until) });
+/** The first time, sessions from before are not told anymore, unless they were still waiting for their message. */
+function startTelling() {
+  const { told, sitting } = webhookStore.get();
+  if (told !== null) return;
+  const waiting = ended()[0] || sitting;
+  webhookStore.update({ told: waiting ? waiting.since : Stats.lastSession(store.get().matches)?.end ?? 0 });
+}
+
+/** Tells what a session was worth once it is over. Runs every few seconds. */
+async function tellSessions() {
+  if (telling) return;
+  if (!sessionsOver().length) {
+    const next = JSON.stringify(nextPost());
+    if (next !== saysNext) send('settings', settings()); // So Settings has the right time while it is open.
+    saysNext = next;
+    return;
+  }
+  telling = true;
   send('settings', settings());
-  if (!store.get().sessionSummary) return;
-  const session = Stats.lastSession(store.get().matches);
-  if (!session?.matches || session.end < since || session.end <= toldSession) return;
-  toldSession = session.end;
-  tray.displayBalloon?.({ title: 'Your session', content: sessionText(session) });
+  try {
+    await autoSync(); // For the results, and a game the scoreboard missed. With that the session can turn out to go on.
+    sessionsOver().forEach(tellSession);
+  } finally {
+    telling = false;
+    send('settings', settings());
+  }
+}
+
+/** Says what a session was worth, where you want that. */
+function tellSession(list) {
+  const session = Stats.sessionDetails(list.map(brief));
+  const message = session && store.get().webhookOn && messageFor(list);
+  if (message) webhook.send(message);
+  webhookStore.update({ told: Math.max(...list.map(Stats.endOf)) });
+  if (session && store.get().sessionSummary) tray.displayBalloon?.({ title: 'Your session', content: sessionText(session) });
+}
+
+/** Forgets when the game was open once every session of then was told. Only after a sync, which can still bring its games. */
+function forgetEnded() {
+  const { told } = webhookStore.get();
+  const left = ended().filter((s) => s.until > told && Date.now() - s.until < Stats.sessionBreak() + SYNC_EVERY);
+  if (left.length !== ended().length) webhookStore.update({ ended: left });
+}
+
+function setSessionBreak(minutes) {
+  if (!Stats.SESSION_BREAKS.includes(minutes)) return;
+  store.update({ sessionBreak: minutes });
+  Stats.setSessionBreak(minutes);
+  sendState();
+  tellDiscord();
+  send('settings', settings());
 }
 
 /** Saves every game to a file the user picks. `kind` is 'backup' or 'csv'. */
@@ -872,7 +923,7 @@ const SETTINGS = {
 };
 const settings = () => ({
   ...Object.fromEntries(Object.entries(SETTINGS).map(([name, s]) => [name, s.get()])),
-  overlayCorner: store.get().overlayCorner,
+  overlayCorner: store.get().overlayCorner, sessionBreak: store.get().sessionBreak,
   overlayLines: overlayLines(),
   discordParts: discordParts(), discordLogo: store.get().discordLogo, discordSays, party,
   webhook: { saved: Boolean(webhookStore.get().webhook), problem: webhook.problem(), next: nextPost() }, // The link itself stays here.
@@ -1017,6 +1068,7 @@ if (!app.requestSingleInstanceLock()) {
     pictures.serve();
     nativeTheme.themeSource = 'dark';
     store = createStore(path.join(app.getPath('userData'), 'matches.json'));
+    Stats.setSessionBreak(store.get().sessionBreak);
     balances = createStore(path.join(app.getPath('userData'), 'balances.json'), BALANCES);
     siteStats = createStore(path.join(app.getPath('userData'), 'statistics.json'), SITE_STATS);
     // Until 1.9.3 these were without the game modes, and mostly 0.
@@ -1039,7 +1091,8 @@ if (!app.requestSingleInstanceLock()) {
       wantsPrestiges: () => store.get().prestigeOn && Boolean(webhookStore.get().prestigeWebhook),
       onPrestige: (found) => prestigeWebhook.send(prestigeMessage(found)),
       onGame: (game) => {
-        store.update({ matches: addScreenGame(store.get().matches, game) });
+        const { began } = phase.now(game.time);
+        store.update({ matches: addScreenGame(store.get().matches, { ...game, began: began < game.time ? began : null }) });
         markNew();
         checkMilestones();
         sendState();
@@ -1122,6 +1175,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('set-overlay-line', (_e, line, on) => setOverlayLine(line, on));
     ipcMain.handle('set-discord-part', (_e, part, on) => setDiscordPart(part, on));
     ipcMain.handle('set-discord-logo', (_e, logo) => setDiscordLogo(logo));
+    ipcMain.handle('set-session-break', (_e, minutes) => setSessionBreak(minutes));
     ipcMain.handle('set-party', (_e, size) => setParty(size));
     ipcMain.handle('set-webhook', (_e, link) => (link === null ? webhook.remove() : webhook.set(link)));
     ipcMain.handle('test-webhook', () => testWebhook());
@@ -1144,14 +1198,18 @@ if (!app.requestSingleInstanceLock()) {
     markEvents();
     const hourly = async () => {
       await autoSync();
+      if (!sessionsOver().length) forgetEnded();
       markEvents();
       backUp();
       webhook.retry();
       prestigeWebhook.retry();
     };
-    const untold = ended(); // The app stopped before it could say what these were worth.
-    // First as it is, to notice lost games.
-    backUp().then(hourly).then(() => untold.forEach(({ since, until }) => tellSession(since, until)));
+    startTelling();
+    // First as it is, to notice lost games. A session that was over before the app started is told after the sync.
+    backUp().then(hourly).finally(() => {
+      tellSessions();
+      setInterval(tellSessions, TELL_EVERY);
+    });
     setInterval(hourly, SYNC_EVERY);
     screenReader.start();
     setInterval(tellDiscord, DISCORD_EVERY);

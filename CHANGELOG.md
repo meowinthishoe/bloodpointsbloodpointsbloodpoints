@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.24.0
+- You choose when a session is over: 15 minutes, 30 minutes or an hour after its last game, with "A session is over after" in Settings. It starts at 30 minutes; before, it was always an hour.
+- The post to Discord and the Windows message about a session now come at that moment, also while the game is still open. Before, they came 5 minutes after you closed the game, so opening it again could split one session in two posts while your profile still counted on.
+- "Played for" in the post now runs from the start of your first match to the end of the last, so without the time you only had the game open.
+- Fixed: your Discord profile could show the game number of the session next to the bloodpoints of the whole day, such as "Lobby, game 7 · 4,213,546 BP today" when it was your 13th game today. The number now counts today's games beside "BP today", and the session's games beside "BP this session".
+- Fixed: a match that started before a session was over, but ended later than that, could make the app start counting a new session during it.
+
 ## 1.23.0
 - Settings now says when your session will be posted to Discord, under "Post my stats to Discord after each session". After you close the game it shows the time, such as "Your session posts at about 11:52 PM".
 - Fixed: the message about a session could get lost when the computer went off just before it was posted. It now comes the next time the app starts.

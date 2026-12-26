@@ -29,8 +29,6 @@ function createSitting(onStopped, keep = { get: () => null, set: () => {} }) {
   };
   return {
     since: () => began,
-    /** When this sitting is over if the game stays closed, or null without one. */
-    endsAt: () => (began === null ? null : last + CLOSED),
     see(open, time) {
       // When the app was off for longer, the game that is open now is another sitting.
       if (began !== null && (!open || restored) && time - last >= CLOSED) end();
@@ -74,4 +72,4 @@ function milestoneText(list) {
   return [`Milestone: ${count(first)}${first.name ? ` as ${first.name}` : ''}`, list.slice(0, 3).map(line).join('\n')];
 }
 
-module.exports = { CLOSED, createSitting, lasted, milestoneText, sessionText };
+module.exports = { createSitting, lasted, milestoneText, sessionText };

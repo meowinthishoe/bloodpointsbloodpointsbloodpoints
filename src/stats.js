@@ -249,13 +249,19 @@
   }
 
   /* ---------- sessions ---------- */
-  const BREAK = 60 * 60 * 1000; // a longer pause than this between games starts a new session
+  const BREAK = 60 * 60 * 1000; // a longer pause than this between games isn't waiting for the next one
+  const SESSION_BREAKS = [15, 30, 60]; // minutes to choose from
+  let pause = BREAK; // a longer one than this starts a new session
+  /** Sets after how many minutes without a game a session is over. */
+  const setSessionBreak = (minutes) => { if (SESSION_BREAKS.includes(minutes)) pause = minutes * 60 * 1000; };
+  /** The same in milliseconds. */
+  const sessionBreak = () => pause;
   /** When a game ended. One read off the screen has that as its time already. */
   const endOf = (m) => m.time + (m.source === 'screen' ? 0 : (m.me.seconds || 0) * 1000);
 
   /** The games of the sitting that `matches[index]` is in. `matches` must be newest first. */
   function sessionAt(matches, index) {
-    const joined = (i) => matches[i - 1].time - endOf(matches[i]) < BREAK; // to the one after it
+    const joined = (i) => (matches[i - 1].began ?? matches[i - 1].time) - endOf(matches[i]) < pause; // to the one after it
     let from = index;
     let to = index + 1;
     while (from > 0 && joined(from)) from -= 1;
@@ -266,10 +272,15 @@
   /** The latest sitting, or null. `ms` is null when its start or end isn't known. */
   function lastSession(matches) {
     if (!matches.length) return null;
-    const list = sessionAt(matches, 0);
+    return sessionOf(sessionAt(matches, 0));
+  }
+
+  /** The same for the games of any sitting. */
+  function sessionOf(list) {
     const [newest, first] = [list[0], list[list.length - 1]];
-    const known = first.source !== 'screen' && (newest.source === 'screen' || newest.me.seconds !== null);
-    return { list, end: endOf(newest), ms: known ? endOf(newest) - first.time : null, best: bests(list).game, ...summarise(list) };
+    const start = first.source === 'screen' ? first.began ?? null : first.time;
+    const known = start !== null && (newest.source === 'screen' || newest.me.seconds !== null);
+    return { list, end: endOf(newest), ms: known ? endOf(newest) - start : null, best: bests(list).game, ...summarise(list) };
   }
 
   /**
@@ -278,7 +289,7 @@
    */
   function sessionNow(matches, now) {
     const session = lastSession(matches);
-    if (!session || now - session.end >= BREAK) return null;
+    if (!session || now - session.end >= pause) return null;
     return { ...session, perHour: pace(session.list) };
   }
 
@@ -292,11 +303,33 @@
     return known && !sum.unknown && sum.total && ms > 0 ? Math.round(sum.total / (ms / 3600000)) : null;
   }
 
-  /** The games that ended between two times, for the message after you stop playing, or null when there are none. Needs what `brief` adds. */
-  function sitting(matches, since, until) {
-    const list = matches.filter((m) => !m.custom && endOf(m) >= since && endOf(m) <= until);
-    return list.length ? { ...summarise(list), ...results(list), best: bests(list).game, roles: split(list), perHour: pace(list) } : null;
+  /** What the message about the games of a session tells, or null when none of them counts. Needs what `brief` adds. */
+  function sessionDetails(games) {
+    const list = games.filter((m) => !m.custom);
+    if (!list.length) return null;
+    const { end, ms } = sessionOf(games);
+    return { ...summarise(list), ...results(list), best: bests(list).game, roles: split(list), perHour: pace(list), end, ms };
   }
+
+  /**
+   * The sessions that are over and not told yet, oldest first, each as its games.
+   * `told` is when the last one that was told ended. `seen` has the times the game
+   * was open while the app ran, as { since, until }: without one of its games in there
+   * a session doesn't count, such as one played elsewhere. `now` is what breakUntil gives.
+   */
+  function sessionsOver(matches, { told, seen, now }) {
+    const due = [];
+    for (let i = 0; i < matches.length;) {
+      const list = sessionAt(matches, i);
+      const end = endOf(list[0]);
+      if (end - told <= SAME_END) break;
+      if (now - end >= pause && wasSeen(list, seen)) due.unshift(list);
+      i += list.length;
+    }
+    return due;
+  }
+  const SAME_END = 2 * 60 * 1000; // the stats site and the scoreboard can differ this much about when a game ended
+  const wasSeen = (list, seen) => list.some((m) => seen.some((s) => endOf(m) >= s.since && endOf(m) <= s.until + SAME_END));
 
   /* ---------- on this day ---------- */
   /** Days you played exactly 1, 3 or 6 months ago or a number of years, latest first: { months, start, best, list, … }. */
@@ -765,6 +798,6 @@
 
   return {
     NO_OFFERING, BREAK, periodStart, periodKey, inPeriod, summarise, split, groupBy, timeline, fullTimeline, bests, byCharacter, perHour,
-    allHours, allWaits, waiting, results, insights, isIn, week, buildKey, hasBuild, profile, splitNote, CHALLENGES, AIMS, ownChallenge, challengeProgress, sessionAt, lastSession, sessionNow, sitting, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, onceGoal, streaks, winStreaks, search, balanceDays, recap,
+    allHours, allWaits, waiting, results, insights, isIn, week, buildKey, hasBuild, profile, splitNote, CHALLENGES, AIMS, ownChallenge, challengeProgress, sessionAt, lastSession, sessionNow, sessionDetails, sessionsOver, wasSeen, SESSION_BREAKS, setSessionBreak, sessionBreak, endOf, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, onceGoal, streaks, winStreaks, search, balanceDays, recap,
   };
 });

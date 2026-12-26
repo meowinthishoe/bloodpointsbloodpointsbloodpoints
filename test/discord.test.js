@@ -11,7 +11,7 @@ const Module = require('node:module');
 // Outside Electron, require('electron') gives the path of its program.
 const load = Module._load;
 Module._load = (name, ...rest) => (name === 'electron' ? {} : load(name, ...rest));
-const { DEFAULT_PARTS, LOGOS, PARTS, activityOf, createPhase } = require('../src/presence');
+const { DEFAULT_PARTS, LOGOS, PARTS, activityOf, breakUntil, createPhase } = require('../src/presence');
 Module._load = load;
 const { createDiscord, pack, pipes, unpack } = require('../src/discord');
 const { createWebhook, prestigeMessage, sessionMessage, webhookOf } = require('../src/webhook');
@@ -104,7 +104,7 @@ test('where you are follows from the balance and the scoreboard', () => {
   assert.equal(at(1241), null);
 });
 
-const shown = (extra, shows = DEFAULT_PARTS, now = 0) => activityOf({ phase: { at: 'match', began: 100 }, since: 5, session: { matches: 4, total: 312000, perHour: 95000.4, end: 50 }, today: { total: 500000 }, last: { bloodpoints: 40000 }, goal: { kind: 'week', done: 2, target: 3 }, character: { name: 'The Nurse', image: 'a/nurse.png' }, event: 'BLOODHUNT!', ...extra }, shows, 'game', now);
+const shown = (extra, shows = DEFAULT_PARTS, now = 0) => activityOf({ phase: { at: 'match', began: 100 }, since: 5, session: { matches: 4, total: 312000, perHour: 95000.4, end: 50 }, today: { matches: 9, total: 500000 }, last: { bloodpoints: 40000 }, goal: { kind: 'week', done: 2, target: 3 }, character: { name: 'The Nurse', image: 'a/nurse.png' }, event: 'BLOODHUNT!', ...extra }, shows, 'game', now);
 /** Each line that takes a turn. */
 const turns = (extra, shows) => {
   const list = [];
@@ -162,10 +162,10 @@ test("with the group and the map it looks like the game's own status", () => {
   assert.deepEqual([own.assets.large_image, own.assets.large_text], ['https://assets.live.bhvraccount.com/a/coal.png', 'Coal Tower']);
   assert.equal(shown({ phase, party: 2 }, ['phase', 'group', 'session']).details, 'In a match · 312,000 BP this session');
   // Where you are stays on every line, also with a lot of bloodpoints.
-  const long = { party: 1, session: { matches: 11, total: 1441500, end: 0 }, today: { total: 7700000 } };
+  const long = { party: 1, session: { matches: 11, total: 1441500, end: 0 }, today: { matches: 29, total: 7700000 } };
   for (const [at, says] of [['lobby', 'Lobby, game 12'], ['loading', 'Loading game 12'], ['match', 'In game 12'], ['board', 'Game 12 ended']]) {
     const lines = [0, 30, 60].map((sec) => shown({ ...long, phase: { at, since: 7, began: 1 } }, ['phase', 'game', 'group', 'session', 'today'], sec * SEC).details);
-    assert.deepEqual(lines, [`${says} · 1,441,500 BP this session`, `${says} · 7,700,000 BP today`, `${says} · 1,441,500 BP this session`]);
+    assert.deepEqual(lines, [`${says} · 1,441,500 BP this session`, `${says.replace('12', '30')} · 7,700,000 BP today`, `${says} · 1,441,500 BP this session`]);
     assert.ok(lines[0].length <= 44);
   }
   assert.equal(shown({ party: 1, event: 'An event with quite a long name of its own' }, ['phase', 'group', 'event']).details, 'An event with quite a long name of its own');
@@ -226,6 +226,40 @@ test('it knows which game you are on, also when the one that ended is already sa
   assert.equal(shown({ phase: { at: null, began: null }, session: null }).details, 'Game 1');
 });
 
+test('the number of the game goes with the bloodpoints next to it', () => {
+  const six = { phase: { at: 'lobby', began: null }, session: { matches: 6, total: 2112935, end: 50 }, today: { matches: 12, total: 4213546 } };
+  const line = (shows, now = 0, extra = {}) => { const { details, state } = shown({ ...six, ...extra }, ['phase', 'game', ...shows], now); return [details, state]; };
+  assert.deepEqual(line(['group', 'today'], 0, { party: 1 }), ['Lobby, game 13 · 4,213,546 BP today', 'In a Group']);
+  assert.deepEqual(line(['group', 'session', 'today'], 0, { party: 1 }), ['Lobby, game 7 · 2,112,935 BP this session', 'In a Group']);
+  assert.deepEqual(line(['group', 'session', 'today'], 30 * SEC, { party: 1 }), ['Lobby, game 13 · 4,213,546 BP today', 'In a Group']);
+  assert.deepEqual(line(['today']), ['Lobby, game 13', '4,213,546 BP today']);
+  assert.deepEqual(line(['session', 'today']), ['Lobby, game 7', '2,112,935 BP this session']);
+  assert.deepEqual(line(['session', 'today'], 30 * SEC), ['Lobby, game 13', '4,213,546 BP today']);
+  assert.deepEqual(line([]), ['Lobby, game 7', undefined]);
+  // After a long break there is no session, but there are games today.
+  assert.deepEqual(line(['today'], 0, { session: null }), ['Lobby, game 13', '4,213,546 BP today']);
+  assert.equal(line(['today'], 0, { phase: { at: 'board', began: 10 } })[0], 'Game 12 ended'); // saved already
+});
+
+test('a match that began within an hour stays in the session, however long it takes', () => {
+  const [first] = addScreenGame([], { time: 0, score: 5, killer: false, paid: null });
+  const phase = createPhase();
+  const session = (min) => Stats.sessionNow([first], breakUntil(phase.now(min * MIN), min * MIN));
+  phase.see({ time: 50 * MIN, board: false, balance: 5 });
+  assert.equal(session(51).matches, 1); // loading
+  assert.equal(session(65).matches, 1); // in the match
+  phase.see({ time: 66 * MIN, board: true, balance: null });
+  assert.equal(session(66).matches, 1);
+  const { began } = phase.now(66 * MIN);
+  const read = { time: 66 * MIN, score: 6, killer: false, paid: null };
+  assert.equal(Stats.lastSession(addScreenGame([first], { ...read, began })).matches, 2);
+  assert.equal(Stats.lastSession(addScreenGame([first], { ...read, began: null })).matches, 1);
+  assert.equal(brief(addScreenGame([], { ...read, began })[0]).began, 50 * MIN); // The window counts the same.
+  phase.see({ time: 67 * MIN, board: false, balance: 6 });
+  assert.equal(session(67).matches, 1); // The game that ended is being saved.
+  assert.equal(session(70), null); // Without it, the hour is over.
+});
+
 test('a sitting ends once, also when the app was closed first', () => {
   let kept = null;
   const keep = { get: () => kept, set: (s) => { kept = s; } };
@@ -247,14 +281,13 @@ test('a sitting ends once, also when the app was closed first', () => {
   assert.equal(s.since(), 1100 * MIN);
 });
 
-test('a sitting that ended is handed over to be kept, and says beforehand when it ends', () => {
+test('a sitting that ended is handed over to be kept', () => {
   const kept = [];
   const s = createSitting(() => kept.push('stopped'), { get: () => null, set: (...all) => kept.push(all) });
-  assert.equal(s.endsAt(), null);
   s.see(true, 10 * MIN); s.see(false, 11 * MIN);
-  assert.equal(s.endsAt(), 15 * MIN);
+  assert.equal(s.since(), 10 * MIN);
   s.see(false, 15 * MIN);
-  assert.equal(s.endsAt(), null);
+  assert.equal(s.since(), null);
   // In one go and before anything else, so it can't get lost in between.
   assert.deepEqual(kept.slice(1), [[null, { since: 10 * MIN, until: 10 * MIN }], 'stopped']);
 });
@@ -262,20 +295,37 @@ test('a sitting that ended is handed over to be kept, and says beforehand when i
 const played = (...minutes) => minutes.reduce((list, m) => addScreenGame(list, { time: m * MIN, score: 20000 + m, killer: m % 2 === 0, paid: null }), []).map(brief);
 const fields = (message) => Object.fromEntries(message.embeds[0].fields.map((f) => [f.name, f.value]));
 
-test('the message has only the games of that sitting', () => {
+test('the message is about the games of one session', () => {
   const games = played(1, 100, 121, 160, 400);
-  assert.equal(Stats.sitting(games, 200 * MIN, 300 * MIN), null);
-  const since = 80 * MIN;
-  const message = sessionMessage({ ...Stats.sitting(games, since, 170 * MIN), since, until: 165 * MIN, today: { matches: 4, total: 80382 } });
-  assert.deepEqual(fields(message), {
+  assert.equal(Stats.sessionDetails([]), null);
+  const list = Stats.sessionAt(games, 2);
+  const message = (ms) => sessionMessage({ ...Stats.sessionDetails(list), ms, today: { matches: 4, total: 80382 } });
+  assert.deepEqual(fields(message(85 * MIN)), {
     'Played for': '1h 25m', Games: '3 (1 survivor, 2 killer)', Bloodpoints: '60,381', 'BP per hour': '40,281', 'Average per game': '20,127', 'Best game': '20,160', Today: '80,382 in 4 games',
   });
-  assert.deepEqual(message.allowed_mentions, { parse: [] });
+  assert.equal(fields(message(null))['Played for'], undefined);
+  assert.equal(message(null).embeds[0].timestamp, new Date(160 * MIN).toISOString());
+  assert.deepEqual(message(null).allowed_mentions, { parse: [] });
+});
+
+test('a session is told once, when it is over', () => {
+  Stats.setSessionBreak(30);
+  try {
+    const games = played(1, 100, 121, 200);
+    const over = (now, extra) => Stats.sessionsOver(games, { told: 0, seen: [{ since: 0, until: 300 * MIN }], now: now * MIN, ...extra }).map((list) => list.map((m) => m.time / MIN));
+    assert.deepEqual(over(229), [[121, 100]]); // The game at 1 is as old as what was told.
+    assert.deepEqual(over(230), [[121, 100], [200]]); // oldest first
+    assert.deepEqual(over(230, { told: 121 * MIN }), [[200]]);
+    assert.deepEqual(over(230, { told: 199 * MIN }), []); // The site gave the same game another end.
+    assert.deepEqual(over(230, { told: 200 * MIN }), []);
+    assert.deepEqual(over(230, { seen: [{ since: 190 * MIN, until: 199 * MIN }] }), [[200]]); // The others were played while the app was off.
+    assert.deepEqual(over(230, { seen: [] }), []);
+  } finally { Stats.setSessionBreak(60); }
 });
 
 test('results are in it when the stats site gave them', () => {
   const best = { bloodpoints: 9, me: { character: { name: 'The Nurse' } } };
-  const f = fields(sessionMessage({ matches: 5, total: 9, average: 2, perHour: null, best, roles: [], escapes: { rate: 2 / 3, of: 3 }, kills: { average: 2.5, of: 2 }, today: { matches: 5, total: 9 }, since: 0, until: 1 }));
+  const f = fields(sessionMessage({ matches: 5, total: 9, average: 2, perHour: null, best, roles: [], escapes: { rate: 2 / 3, of: 3 }, kills: { average: 2.5, of: 2 }, today: { matches: 5, total: 9 }, end: 1, ms: 1 }));
   assert.deepEqual([f.Escaped, f['Kills per game'], f['Best game'], f['Played for'], f.Today], ['2 of 3', '2.5', '9 as The Nurse', undefined, undefined]);
 });
 

@@ -204,12 +204,13 @@ function merge(saved, gaps, incoming) {
   return { matches: matches.sort((a, b) => b.time - a.time), gaps: nextGaps, added: Math.max(0, added - pairs) };
 }
 
-/** A game read off the screen. `paid` is null when bonuses couldn't be measured. */
-function fromScreen({ time, score, killer, paid }) {
+/** A game read off the screen. `paid` is null when bonuses couldn't be measured, and `began` when it isn't known. */
+function fromScreen({ time, score, killer, paid, began = null }) {
   const bloodpoints = paid ?? score;
   return {
     id: `s${time}`,
     time, // when the scoreboard was seen, not when the match started
+    ...(began !== null && { began }), // about when that was
     source: 'screen',
     bonuses: paid !== null,
     score,
@@ -350,7 +351,7 @@ function noteSession(matches, id, text, remove = false) {
  */
 function noteLatest(matches, text, since, known = new Set()) {
   const session = Stats.lastSession(matches);
-  if (!session || since - session.end >= Stats.BREAK) return matches;
+  if (!session || since - session.end >= Stats.sessionBreak()) return matches;
   return session.list.reduce((list, { id }) => (known.has(id) ? list : noteOne(list, id, text)), matches);
 }
 
@@ -415,9 +416,9 @@ function restore(saved, gaps, backup) {
 
 /** What the window needs to list and count a game. The rest is asked for when a game is opened. */
 function brief(m) {
-  const { id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, me } = m;
+  const { id, time, began, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, me } = m;
   return {
-    id, time, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, kills: kills(m), escaped: escaped(m), faced: faced(m), against: against(m), lobby: lobby(m), play: play(m),
+    id, time, began, map, mapImage, custom, bloodpoints, source, bonuses, approx, note, kills: kills(m), escaped: escaped(m), faced: faced(m), against: against(m), lobby: lobby(m), play: play(m),
     me: {
       role: me.role, character: me.character, status: me.status, seconds: me.seconds, scores: me.scores,
       perks: me.perks, offering: me.offering, power: me.power, addOns: me.addOns, outcome: outcome(me),

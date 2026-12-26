@@ -256,7 +256,15 @@
     <input id="set-startWithWindows" data-setting="startWithWindows" type="checkbox" role="switch">
   </label>
   <label class="setting">
-    <span><strong>Sum up each session</strong> A Windows message a few minutes after you close the game, with your games, bloodpoints and best game. Needs scoreboard reading, which notices that the game closed.</span>
+    <span><strong>A session is over after</strong> This long without a game. It counts for the session on your Discord profile, the posts to Discord, the small window on top of the game and "Last session". A match that starts before then still belongs to the session.</span>
+    <select id="session-break">
+      <option value="15">15 minutes</option>
+      <option value="30">30 minutes</option>
+      <option value="60">An hour</option>
+    </select>
+  </label>
+  <label class="setting">
+    <span><strong>Sum up each session</strong> A Windows message when a session is over, with your games, bloodpoints and best game. Needs scoreboard reading.</span>
     <input data-setting="sessionSummary" type="checkbox" role="switch">
   </label>
   <label class="setting">
@@ -313,7 +321,7 @@
     <fieldset class="parts">
       <legend>Shows</legend>
       <label><input type="checkbox" data-part="phase"> In the lobby, loading or in a match</label>
-      <label><input type="checkbox" data-part="game"> Which game of the session</label>
+      <label><input type="checkbox" data-part="game"> Which game you're on, of the session or of today</label>
       <label><input type="checkbox" data-part="group"> Group size, like "In a Group (1 of 4)"</label>
       <label><input type="checkbox" data-part="map"> Picture of the map you're on</label>
       <label><input type="checkbox" data-part="session"> Bloodpoints this session</label>
@@ -333,7 +341,7 @@
     <p id="discord-text" role="status"></p>
   </div>
   <label class="setting">
-    <span><strong>Post my stats to Discord after each session</strong> A message a few minutes after you close the game: how long you played, your games, bloodpoints, best game and more. If you turn the computer off sooner, it comes the next time the app starts. Needs scoreboard reading.</span>
+    <span><strong>Post my stats to Discord after each session</strong> A message when a session is over, also while the game is still open: how long you played, your games, bloodpoints, best game and more. If you turn the computer off sooner, it comes the next time the app starts. Needs scoreboard reading.</span>
     <input data-setting="webhookOn" type="checkbox" role="switch">
   </label>
   <div id="webhook-info">
