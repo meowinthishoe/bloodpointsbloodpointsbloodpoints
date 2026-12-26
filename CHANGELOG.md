@@ -8,6 +8,9 @@
 - It changes sooner when you go from the lobby to a match or the scoreboard.
 - Fixed: without "How long you've been playing", the timer on your profile started over all the time. It now shows how long you've been in the lobby or the match.
 
+## 1.21.1
+- Fixed: a prestige could be missed when you bought its levels with "Spend bloodpoints". While that window was open, the app looked too seldom to catch the crest, which shows for little more than a second.
+
 ## 1.21.0
 - The app can take a screenshot each time you prestige a character, and post it to Discord by itself. Turn on "Post a screenshot of each prestige to Discord" in Settings and paste a webhook link. It has a link of its own, so your prestiges can go to another channel than your sessions. It works for prestige 1 to 100.
 

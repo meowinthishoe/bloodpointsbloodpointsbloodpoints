@@ -8,6 +8,8 @@ const MIDDLE = { x: 679, y: 529 }; // of that number
 const HEADER = { x: 379, y: 74, w: 420, h: 19 }; // "BLOODWEB LEVEL 1", under the character's name
 const LABEL = { x: 932, y: 138, w: 164, h: 19 }; // "SPEND BLOODPOINTS"
 const BESIDE = { x: 932, y: 160, w: 78, h: 82 }; // nothing, left of the button under it
+// The window "SPEND BLOODPOINTS", which hides all that: its white title, and black below that on both sides.
+const POPUP = { title: { x: 760, y: 228, w: 400, h: 38 }, black: [{ x: 100, y: 560, w: 500, h: 220 }, { x: 1500, y: 480, w: 400, h: 300 }] };
 const HIGHEST = 100;
 const HIGHEST_LEVEL = 50;
 
@@ -32,6 +34,7 @@ const LIKE = 0.13; // how much a shape may differ from its digit on average
 const CLEARLY = 0.03; // and how much more from every other digit
 
 const white = (r, g, b) => Math.min(r, g, b) > 215;
+const black = (r, g, b) => Math.max(r, g, b) < 16;
 const grey = (r, g, b) => Math.min(r, g, b) > 105;
 
 /** The white shapes in a region: [{ x, y, w, h, pixels }], with x and y inside it. */
@@ -132,8 +135,17 @@ function isLevelOne(image) {
   return width >= 3 * k && width <= 7.5 * k && last[0] - before[1] - 1 >= 6.5 * k;
 }
 
+/** Whether the window is open in which you pick how many levels to buy. */
+function isSpending(image) {
+  // On a wider screen it is in the middle.
+  const part = (box) => { const r = region(image, box); return { ...r, x: r.x + Math.round((image.width - image.height * (16 / 9)) / 2) }; };
+  const title = share(image, part(POPUP.title), white);
+  return title > 0.05 && title < 0.6 && POPUP.black.every((box) => share(image, part(box), black) > 0.9);
+}
+
 /** Whether the page with the bloodweb is open. Only decides how often to look. */
 function isOpen(image) {
+  if (isSpending(image)) return true;
   const text = share(image, region(image, LABEL), grey);
   return text > 0.1 && text < 0.5 && share(image, region(image, BESIDE), grey) < 0.05;
 }
@@ -148,6 +160,24 @@ function readBloodweb(image) {
   // A lower number could also be the level you just reached. After a prestige that is 1 again.
   const prestige = number !== undefined && (number > HIGHEST_LEVEL || isLevelOne(image)) ? { number } : null;
   return { open: prestige !== null || isOpen(image), prestige };
+}
+
+const STAYS = 30 * 1000;
+
+/**
+ * Tells whether you are still at the bloodweb. Windows on top of it, such as the one
+ * while the game unlocks what you bought, hide it just before the crest shows.
+ */
+function createVisit() {
+  let last = null; // when it was last open
+  return {
+    /** `balance` is the one on the screen, if it was read. It shows on every other page, but not under a window. */
+    see({ time, open, balance = null }) {
+      if (open) last = time;
+      else if (balance !== null) last = null;
+      return last !== null && time - last < STAYS;
+    },
+  };
 }
 
 const SAME = 10 * 1000; // a crest that is back within this is still the same one
@@ -184,4 +214,4 @@ function createPrestiges(onPrestige) {
   };
 }
 
-module.exports = { createPrestiges, readBloodweb };
+module.exports = { createPrestiges, createVisit, readBloodweb };
