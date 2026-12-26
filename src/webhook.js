@@ -100,6 +100,8 @@ function createWebhook({ fetch, cache, onChange = () => {} }) {
       onChange();
       return true;
     },
+    /** Drops what is still waiting to be sent. */
+    forget() { cache.update({ unsent: [] }); },
     remove() {
       cache.update({ webhook: null, unsent: [] });
       problem = null;

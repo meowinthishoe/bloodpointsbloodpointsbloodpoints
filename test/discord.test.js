@@ -203,6 +203,12 @@ test('a message waits while you are offline, and is dropped when the webhook is 
     await Promise.all([webhook.retry(), webhook.retry()]);
     assert.deepEqual(got, [[LINK, { n: 1 }], [LINK, { n: 2 }]]);
     assert.equal(webhook.problem(), null);
+    status = 0;
+    await webhook.send({ n: 4 });
+    webhook.forget(); // It was turned off.
+    status = 204;
+    await webhook.retry();
+    assert.equal(got.length, 2);
     status = 404;
     await webhook.send({ n: 3 });
     assert.match(webhook.problem(), /does not know this webhook/);

@@ -777,7 +777,7 @@ const SETTINGS = {
     get: () => store.get().discord,
     set: (on) => { store.update({ discord: on }); tellDiscord(); },
   },
-  webhookOn: stored('webhookOn'),
+  webhookOn: { ...stored('webhookOn'), set: (on) => { store.update({ webhookOn: on }); if (!on) webhook.forget(); } },
   oldPerkNames: { ...stored('oldPerkNames'), set: (on) => { store.update({ oldPerkNames: on }); sendState(); } },
   overlay: {
     label: 'Show a small window on top of the game',
