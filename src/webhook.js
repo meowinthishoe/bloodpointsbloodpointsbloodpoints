@@ -15,8 +15,8 @@ function webhookOf(text) {
 const whole = new Intl.NumberFormat('en-US');
 const one = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 
-/** The message about a session, as Stats.sitting gives it. What isn't known is left out. */
-function sessionMessage({ matches, total, average, perHour, best, escapes, kills, roles, today, since, until }) {
+/** The message about a session, as Stats.sessionDetails gives it, and what you did that day. What isn't known is left out. */
+function sessionMessage({ matches, total, average, perHour, best, escapes, kills, roles, today, end, ms }) {
   const field = (name, value) => value && { name, value, inline: true };
   const number = (n) => (Number.isFinite(n) ? whole.format(Math.round(n)) : null);
   const bestWho = best?.me.character?.name;
@@ -27,7 +27,7 @@ function sessionMessage({ matches, total, average, perHour, best, escapes, kills
       title: 'Your Dead by Daylight session',
       color: 0xb3122b,
       fields: [
-        field('Played for', until - since >= 60 * 1000 && lasted(until - since)),
+        field('Played for', ms >= 60 * 1000 && lasted(ms)),
         field('Games', whole.format(matches) + (roles.length > 1 ? ` (${roles.map((r) => `${r.matches} ${r.role}`).join(', ')})` : '')),
         field('Bloodpoints', number(total)),
         field('BP per hour', number(perHour)),
@@ -37,7 +37,7 @@ function sessionMessage({ matches, total, average, perHour, best, escapes, kills
         field('Kills per game', kills.of > 0 && one.format(kills.average)),
         field('Today', today.matches > matches && `${number(today.total) || '?'} in ${whole.format(today.matches)} games`),
       ].filter(Boolean),
-      timestamp: new Date(until).toISOString(),
+      timestamp: new Date(end).toISOString(),
     }],
   };
 }

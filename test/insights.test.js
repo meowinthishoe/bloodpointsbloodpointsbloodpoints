@@ -59,6 +59,20 @@ test('a session ends at an hour\'s break and lasts from its first start to its l
   assert.equal(Stats.lastSession([]), null);
   // The scoreboard only tells when a game ended.
   assert.equal(Stats.lastSession([game({ source: 'screen', seconds: null })]).ms, null);
+  assert.equal(Stats.lastSession([game({ time: 20 * MIN, source: 'screen', seconds: null, began: 5 * MIN })]).ms, 15 * MIN);
+});
+
+test('you can choose after how long a session is over', () => {
+  const list = [game({ time: 60 * MIN }), game({ time: 30 * MIN }), game({ time: 0 })]; // Each takes 10 minutes, so 20 between them.
+  const sizes = (minutes) => { Stats.setSessionBreak(minutes); return Stats.lastSession(list).matches; };
+  try {
+    assert.deepEqual([15, 30, 60].map(sizes), [1, 3, 3]);
+    Stats.setSessionBreak(5); // not one of the choices
+    assert.equal(Stats.sessionBreak(), 60 * MIN);
+    Stats.setSessionBreak(30);
+    assert.equal(Stats.sessionNow(list, 99 * MIN).matches, 3);
+    assert.equal(Stats.sessionNow(list, 100 * MIN), null);
+  } finally { Stats.setSessionBreak(60); }
 });
 
 test('goals count what was earned and how many games are left', () => {

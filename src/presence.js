@@ -24,6 +24,7 @@ const TURN = 30 * 1000; // how long each part of a longer line shows
 
 const GLANCE = 8 * 1000; // the balance can be unreadable for a look or two, such as under a pop-up
 const MAP_WITHIN = 3 * 60 * 1000; // the name of the map shows by then, counted from the lobby
+const SAVING = 2 * 60 * 1000; // a game that ended is saved by then
 const LOADING = 90 * 1000; // as long as payout.js needs to call it a match
 
 /**
@@ -72,10 +73,12 @@ function createPhase() {
 
 /**
  * The time to measure a break by: when the match you are in began, or else now. So a
- * long match doesn't end the session it belongs to. `phase` is as createPhase gives it.
+ * long match doesn't end the session it belongs to. That goes on for a bit in the lobby,
+ * because the game is only saved there. `phase` is as createPhase gives it.
  */
 function breakUntil(phase, now) {
   if (phase.at === 'loading') return phase.since;
+  if (phase.at === 'lobby' && now - phase.since < SAVING) return phase.began ?? now;
   return (phase.at === 'match' || phase.at === 'board') ? phase.began ?? now : now;
 }
 

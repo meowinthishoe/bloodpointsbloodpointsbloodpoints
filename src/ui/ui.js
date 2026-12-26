@@ -1318,9 +1318,9 @@ function render() {
     hours = Stats.allHours(state.matches, state.gaps);
     waits = Stats.allWaits(state.matches, state.gaps);
   }
-  if (['matches', 'goals', 'challenges', 'behind', 'gaps', 'siteStats'].some((k) => totals[k] !== state[k]) || totals.today !== today) {
-    const { matches, goals, challenges, behind, gaps, siteStats } = state;
-    totals = { matches, goals, challenges, behind, gaps, siteStats, today };
+  if (['matches', 'goals', 'challenges', 'behind', 'gaps', 'siteStats', 'sessionBreak'].some((k) => totals[k] !== state[k]) || totals.today !== today) {
+    const { matches, goals, challenges, behind, gaps, siteStats, sessionBreak } = state;
+    totals = { matches, goals, challenges, behind, gaps, siteStats, sessionBreak, today };
     renderGoals();
     $('used-notes').replaceChildren(...[...new Set(matches.map((m) => m.note).filter(Boolean))].slice(0, 50).map((value) => el('option', { value })));
     renderHero(Date.now());
@@ -2193,16 +2193,16 @@ const prestigeHook = webhookPart('prestige', {
     return { problem, text: picture ? 'Posted a picture of the game. Look in your Discord channel.' : 'Posted a message without a picture, because the game is not open.' };
   },
 });
-/** When the next session is posted, for what `nextPost` in main.js gives. */
-function nextPostText({ state, at, games }) {
+/** When the next session is posted, for what `nextPost` in main.js gives. `pause` is after how many minutes a session is over. */
+function nextPostText({ state, at }, pause) {
   if (state === 'posting') return 'Getting your last games, then posting your session. This can take a few minutes.';
   if (state === 'unread') return 'Turn on "Read the scoreboard after each game" first.';
-  if (state === 'waiting') return 'Your session posts by itself, about 5 minutes after you close the game.';
-  return games ? `Your session posts at about ${time(at)}, unless you open the game again before then.`
-    : `No finished game seen this session. The app looks once more at about ${time(at)}, and posts if it finds one.`;
+  if (state === 'waiting') return `Your session posts by itself, ${pause === 60 ? 'an hour' : `${pause} minutes`} after its last game.`;
+  return `Your session posts at about ${time(at)}, unless you start another match before then.`;
 }
 function renderSettings(settings) {
   for (const box of document.querySelectorAll('[data-setting]')) box.checked = settings[box.dataset.setting];
+  $('session-break').value = settings.sessionBreak;
   $('overlay-info').hidden = !settings.overlay;
   $('overlay-corner').value = settings.overlayCorner;
   for (const box of document.querySelectorAll('[data-line]')) box.checked = settings.overlayLines.includes(box.dataset.line);
@@ -2212,7 +2212,7 @@ function renderSettings(settings) {
   $('discord-party').value = settings.party;
   $('discord-text').textContent = settings.discordSays;
   sessionHook.render(settings.webhookOn, settings.webhook);
-  $('webhook-next').textContent = settings.webhook.saved ? nextPostText(settings.webhook.next) : '';
+  $('webhook-next').textContent = settings.webhook.saved ? nextPostText(settings.webhook.next, settings.sessionBreak) : '';
   prestigeHook.render(settings.prestigeOn, settings.prestigeWebhook);
   $('note-key-info').hidden = !settings.noteKeyOn;
   $('note-key').value = settings.noteKey;
@@ -2228,6 +2228,7 @@ function renderSettings(settings) {
 $('overlay-corner').addEventListener('change', () => tracker.setOverlayCorner($('overlay-corner').value));
 for (const box of document.querySelectorAll('[data-line]')) box.addEventListener('change', () => tracker.setOverlayLine(box.dataset.line, box.checked));
 for (const box of document.querySelectorAll('[data-part]')) box.addEventListener('change', () => tracker.setDiscordPart(box.dataset.part, box.checked));
+$('session-break').addEventListener('change', () => tracker.setSessionBreak(Number($('session-break').value)));
 $('discord-party').addEventListener('change', () => tracker.setParty(Number($('discord-party').value)));
 $('discord-logo').addEventListener('change', () => tracker.setDiscordLogo($('discord-logo').value));
 for (const id of ['note-key', 'note-text']) $(id).addEventListener('change', () => tracker.setNoteKey($('note-key').value, $('note-text').value));
@@ -2345,13 +2346,14 @@ function forgetNames() {
 
 // The games only come along when they changed.
 async function receive({ matches, ...rest }) {
+  Stats.setSessionBreak(rest.sessionBreak);
   if (!state && !(matches && rest.balances)) return; // The first full answer is still on its way.
   const old = state;
   // An unchanged object arrives as a new copy each time. Keep the old one, so nothing is redrawn for it.
   for (const k of ['goals', 'behind', 'gaps', 'builds', 'ownBuilds', 'challenges']) if (old && JSON.stringify(old[k]) === JSON.stringify(rest[k])) rest[k] = old[k];
   state = { ...old, ...rest, matches: matches || old.matches };
   if (old && old.oldPerkNames !== state.oldPerkNames) forgetNames();
-  const redraw = ['goals', 'behind', 'gaps', 'balances', 'siteStats', 'statHistory', 'builds', 'ownBuilds', 'challenges', 'statsProblem', 'readingStats', 'siteOpen', 'linked'].some((k) => old?.[k] !== state[k]);
+  const redraw = ['goals', 'behind', 'gaps', 'balances', 'siteStats', 'statHistory', 'builds', 'ownBuilds', 'challenges', 'statsProblem', 'readingStats', 'siteOpen', 'linked', 'sessionBreak'].some((k) => old?.[k] !== state[k]);
   if (!matches && !redraw) { renderSync(); return; }
   await Promise.all([...open.keys()].map(load));
   render();

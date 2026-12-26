@@ -434,6 +434,7 @@ dialog label input { width: 230px; }
 .setting { gap: 28px; margin-top: 0; padding: 16px 0; cursor: pointer; }
 .setting + .setting, #overlay-info + .setting, #discord-info + .setting, #webhook-info + .setting, #prestige-info + .setting, #note-key-info + .setting { border-top: 1px solid #2c3841; }
 .setting span { color: #b3c0c8; }
+.setting select { flex: none; }
 .setting strong { display: block; color: var(--ink); font-size: 16px; font-weight: 600; }
 #overlay-info, #discord-info, #webhook-info, #prestige-info { padding: 0 0 14px; }
 #overlay-info label, #discord-info label, #webhook-info label, #prestige-info label { justify-content: flex-start; margin: 0; }

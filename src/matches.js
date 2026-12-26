@@ -351,7 +351,7 @@ function noteSession(matches, id, text, remove = false) {
  */
 function noteLatest(matches, text, since, known = new Set()) {
   const session = Stats.lastSession(matches);
-  if (!session || since - session.end >= Stats.BREAK) return matches;
+  if (!session || since - session.end >= Stats.sessionBreak()) return matches;
   return session.list.reduce((list, { id }) => (known.has(id) ? list : noteOne(list, id, text)), matches);
 }
 

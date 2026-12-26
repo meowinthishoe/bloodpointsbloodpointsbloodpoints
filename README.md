@@ -71,7 +71,7 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 - **Note events** in **Settings** gives games you play during an event its name as a note, also those you already have. A note you take off by hand stays off. Turning the setting off takes all of them off again.
 - Open a game to give it a **note**. The search box in the Game tab finds notes too. Separate several with commas to compare each of them in Insights. The button beside it puts the note on every game of that session.
 - **Balance** shows the bloodpoints the scoreboard reader sees in the game's menus. It misses what happens while the app is closed.
-- A session ends when you take a break of an hour. **Last session** at the top shows the latest one. You can turn on a message about it in **Settings**: it comes five minutes after you close the game, and needs scoreboard reading.
+- A session is over 30 minutes after its last game. In **Settings** you can make that 15 minutes or an hour, for everything in the app that is about sessions. A match that starts before then still belongs to the session. **Last session** at the top shows the latest one. You can turn on a message about it in **Settings**, which needs scoreboard reading.
 
 ## What perks and add-ons do
 
@@ -92,7 +92,7 @@ These are off until you turn them on in **Settings**, and need scoreboard readin
 **Show it on my Discord profile** shows what you're doing while the game is open. You pick what it shows, and whether the picture is the logo of the game or of this app.
 
 - Where you are follows from the bloodpoint balance, which is on screen in the menus and the lobby but not during a match. So the menus count as the lobby, the first 90 seconds without a balance count as loading, and after that you're in a match. A screen without the balance, such as the game's settings, can look like loading or a match.
-- The number of the game goes with the bloodpoints next to it: beside "BP today" it counts today's games, otherwise those of the session. A session ends after an hour without a game. A match that began before that still belongs to it.
+- The number of the game goes with the bloodpoints next to it: beside "BP today" it counts today's games, otherwise those of the session. When the session is over, it starts at game 1 again.
 - If the app starts during a match, it doesn't say where you are until it has seen the lobby or the scoreboard.
 - The time counts from when the app first saw the game open. If you untick it, the timer shows how long you've been in the lobby or in this match, because Discord always shows one.
 - Discord cuts off long lines, so what doesn't fit takes turns, 30 seconds each.
@@ -102,12 +102,13 @@ These are off until you turn them on in **Settings**, and need scoreboard readin
 - The map is read from its name at the bottom left when a match starts, so the game has to be in English. The app only looks for it while this and the Discord profile are both on, for up to three minutes after the lobby. If the app misses it, there is no map that match. Pictures of maps come from your games on the stats site. A map you haven't played shows the logo instead.
 - It goes to the Discord app on this computer, which shows it to others as it does for any game. Discord loads the pictures itself.
 
-**Post my stats to Discord after each session** sends a message to a webhook of your own, about five minutes after you close the game.
+**Post my stats to Discord after each session** sends a message to a webhook of your own when a session is over: 15 minutes, 30 minutes or an hour after its last game, as you chose with **A session is over after**. It doesn't matter whether the game is still open.
 
 - To get a link, open the settings of a channel in a server of your own: **Integrations**, **Webhooks**, **New Webhook**, **Copy Webhook URL**.
 - Anyone with that link can post in the channel. The app keeps it in `%APPDATA%\bloodpoint-tracker\webhook.json`, and never puts it in a backup.
 - **Settings** shows when your session will be posted. First the app gets your last games from the stats site, so it can take a few minutes longer.
-- If you turn off the computer sooner, or are offline, the message comes later. Without a finished game there is no message.
+- If you turn off the computer sooner, or are offline, the message comes later. A session you played while the app was off gets no message.
+- "Played for" runs from the start of the first match to the end of the last. It is left out when the app didn't see that match start and the stats site doesn't have it yet.
 
 **Post a screenshot of each prestige to Discord** posts a picture of the game when a character reaches a new prestige, from 1 to 100. It has a webhook link of its own, so it can go to another channel.
 

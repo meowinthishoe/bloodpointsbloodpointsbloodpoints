@@ -256,7 +256,8 @@ test('a match that began within an hour stays in the session, however long it ta
   assert.equal(Stats.lastSession(addScreenGame([first], { ...read, began: null })).matches, 1);
   assert.equal(brief(addScreenGame([], { ...read, began })[0]).began, 50 * MIN); // The window counts the same.
   phase.see({ time: 67 * MIN, board: false, balance: 6 });
-  assert.equal(session(67), null); // In the lobby the hour is over.
+  assert.equal(session(67).matches, 1); // The game that ended is being saved.
+  assert.equal(session(70), null); // Without it, the hour is over.
 });
 
 test('a sitting ends once, also when the app was closed first', () => {
@@ -280,14 +281,13 @@ test('a sitting ends once, also when the app was closed first', () => {
   assert.equal(s.since(), 1100 * MIN);
 });
 
-test('a sitting that ended is handed over to be kept, and says beforehand when it ends', () => {
+test('a sitting that ended is handed over to be kept', () => {
   const kept = [];
   const s = createSitting(() => kept.push('stopped'), { get: () => null, set: (...all) => kept.push(all) });
-  assert.equal(s.endsAt(), null);
   s.see(true, 10 * MIN); s.see(false, 11 * MIN);
-  assert.equal(s.endsAt(), 15 * MIN);
+  assert.equal(s.since(), 10 * MIN);
   s.see(false, 15 * MIN);
-  assert.equal(s.endsAt(), null);
+  assert.equal(s.since(), null);
   // In one go and before anything else, so it can't get lost in between.
   assert.deepEqual(kept.slice(1), [[null, { since: 10 * MIN, until: 10 * MIN }], 'stopped']);
 });
@@ -295,20 +295,37 @@ test('a sitting that ended is handed over to be kept, and says beforehand when i
 const played = (...minutes) => minutes.reduce((list, m) => addScreenGame(list, { time: m * MIN, score: 20000 + m, killer: m % 2 === 0, paid: null }), []).map(brief);
 const fields = (message) => Object.fromEntries(message.embeds[0].fields.map((f) => [f.name, f.value]));
 
-test('the message has only the games of that sitting', () => {
+test('the message is about the games of one session', () => {
   const games = played(1, 100, 121, 160, 400);
-  assert.equal(Stats.sitting(games, 200 * MIN, 300 * MIN), null);
-  const since = 80 * MIN;
-  const message = sessionMessage({ ...Stats.sitting(games, since, 170 * MIN), since, until: 165 * MIN, today: { matches: 4, total: 80382 } });
-  assert.deepEqual(fields(message), {
+  assert.equal(Stats.sessionDetails([]), null);
+  const list = Stats.sessionAt(games, 2);
+  const message = (ms) => sessionMessage({ ...Stats.sessionDetails(list), ms, today: { matches: 4, total: 80382 } });
+  assert.deepEqual(fields(message(85 * MIN)), {
     'Played for': '1h 25m', Games: '3 (1 survivor, 2 killer)', Bloodpoints: '60,381', 'BP per hour': '40,281', 'Average per game': '20,127', 'Best game': '20,160', Today: '80,382 in 4 games',
   });
-  assert.deepEqual(message.allowed_mentions, { parse: [] });
+  assert.equal(fields(message(null))['Played for'], undefined);
+  assert.equal(message(null).embeds[0].timestamp, new Date(160 * MIN).toISOString());
+  assert.deepEqual(message(null).allowed_mentions, { parse: [] });
+});
+
+test('a session is told once, when it is over', () => {
+  Stats.setSessionBreak(30);
+  try {
+    const games = played(1, 100, 121, 200);
+    const over = (now, extra) => Stats.sessionsOver(games, { told: 0, seen: [{ since: 0, until: 300 * MIN }], now: now * MIN, ...extra }).map((list) => list.map((m) => m.time / MIN));
+    assert.deepEqual(over(229), [[121, 100]]); // The game at 1 is as old as what was told.
+    assert.deepEqual(over(230), [[121, 100], [200]]); // oldest first
+    assert.deepEqual(over(230, { told: 121 * MIN }), [[200]]);
+    assert.deepEqual(over(230, { told: 199 * MIN }), []); // The site gave the same game another end.
+    assert.deepEqual(over(230, { told: 200 * MIN }), []);
+    assert.deepEqual(over(230, { seen: [{ since: 190 * MIN, until: 199 * MIN }] }), [[200]]); // The others were played while the app was off.
+    assert.deepEqual(over(230, { seen: [] }), []);
+  } finally { Stats.setSessionBreak(60); }
 });
 
 test('results are in it when the stats site gave them', () => {
   const best = { bloodpoints: 9, me: { character: { name: 'The Nurse' } } };
-  const f = fields(sessionMessage({ matches: 5, total: 9, average: 2, perHour: null, best, roles: [], escapes: { rate: 2 / 3, of: 3 }, kills: { average: 2.5, of: 2 }, today: { matches: 5, total: 9 }, since: 0, until: 1 }));
+  const f = fields(sessionMessage({ matches: 5, total: 9, average: 2, perHour: null, best, roles: [], escapes: { rate: 2 / 3, of: 3 }, kills: { average: 2.5, of: 2 }, today: { matches: 5, total: 9 }, end: 1, ms: 1 }));
   assert.deepEqual([f.Escaped, f['Kills per game'], f['Best game'], f['Played for'], f.Today], ['2 of 3', '2.5', '9 as The Nurse', undefined, undefined]);
 });
 
