@@ -85,6 +85,19 @@ test('goals count what was earned and how many games are left', () => {
   assert.equal(Stats.goalProgress([], { day: 5 }, now)[0].games, null);
 });
 
+test('games as killer can be found and grouped by their kills', () => {
+  const killer = (kills, rest) => game({ role: 'killer', name: 'The Legion', kills, ...rest });
+  const list = [killer(4), killer(3), killer(4, { name: 'The Nurse' }), killer(0), killer(null, { note: '4K' }), killer(2, { note: '4K4' }), game()];
+  const found = (text) => list.map(Stats.search({ text })).flatMap((yes, i) => (yes ? [i] : []));
+  assert.deepEqual(found('4K'), [0, 2, 4]); // The note only counts where the kills aren't known.
+  assert.deepEqual(found('4k legion'), [0, 4]);
+  assert.deepEqual([found('3k'), found('0k')], [[1], [3]]);
+  assert.deepEqual(found('4k4'), [5]);
+  const rows = Stats.insights(list, 'kills', new Map());
+  assert.deepEqual(rows.map((r) => [r.name, r.matches]).sort(), [['0K', 1], ['2K', 1], ['3K', 1], ['4K', 2]]);
+  assert.deepEqual(list.map(Stats.isIn('kills', '4K')), [true, false, true, false, false, false, false]);
+});
+
 test('search needs every word and respects role, amount and dates', () => {
   const m = game({ role: 'killer', name: 'The Nurse', bp: 50000, time: at(2026, 10, 30, 23, 59), note: 'Fête 2x', perks: ['Hex: Ruin'] });
   const finds = (q) => Stats.search(q)(m);

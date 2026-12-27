@@ -163,6 +163,7 @@
     against: (m) => m.against || [],
     build: (m) => [m.me.perks.length === 4 ? { name: buildKey(m.me.perks.map((p) => p.name || '')), perks: m.me.perks, image: null } : null],
     pair: (m) => pairs(m.me.perks.filter((p) => p.name)),
+    kills: (m) => [Number.isFinite(m.kills) ? { name: `${m.kills}K`, image: null } : null],
     note: (m) => tags(m.note),
     weekday: (m) => [{ name: String(weekday(m.time)), image: null }],
     block: (m) => [{ name: String(block(m.time)), image: null }],
@@ -658,7 +659,10 @@
   /* ---------- search ---------- */
   const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’‘]/g, "'").toLowerCase();
 
-  /** A test for the filters above the game list, or null when none is set. Every word of `text` has to be somewhere in the game. */
+  /**
+   * A test for the filters above the game list, or null when none is set. Every word of `text`
+   * has to be somewhere in the game. "3K" is the games as killer with exactly three kills.
+   */
   function search({ text = '', role = '', play = '', min = null, from = '', to = '' }) {
     const words = plain(text).split(/\s+/).filter(Boolean);
     if (!words.length && !role && !play && min === null && !from && !to) return null;
@@ -673,7 +677,8 @@
       if (!words.length) return true;
       const all = plain([m.me.character?.name, m.map, m.me.role, m.me.status?.name, m.faced?.name, m.me.offering?.name,
         ...m.me.perks.flatMap((p) => [p.name, p.also]), m.note].filter(Boolean).join('\n'));
-      return words.every((w) => all.includes(w));
+      // A game whose kills aren't known can still have them in its note.
+      return words.every((w) => (/^[0-4]k$/.test(w) && Number.isFinite(m.kills) ? m.kills === Number(w[0]) : all.includes(w)));
     };
   }
 
