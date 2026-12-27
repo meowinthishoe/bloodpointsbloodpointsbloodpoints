@@ -28,6 +28,7 @@ const { createWebhook, prestigeMessage, prestigeText, sessionMessage } = require
 const { anonymous, createLog } = require('./log');
 const { createWeek, withKnown } = require('./week');
 const { createWiki, withPictures, withPortraits } = require('./wiki');
+const { withLog } = require('./actions');
 const { sendReport } = require('./report');
 const site = require('./site');
 
@@ -68,7 +69,8 @@ let discord;
 let discordSays = ''; // for the Settings window
 let party = 1; // how many you say you play with, until you stop playing
 let asking = null; // a timer, for the result of the last game
-let log; // what happened at the bloodweb, for a report
+let log; // what happened, for a report
+let noted = null; // where in the game you were, as it was last put there
 let webhook;
 let prestigeWebhook; // the one for pictures of a new prestige
 let webhookStore; // the links of both, apart from the games
@@ -143,6 +145,7 @@ const overlayData = () => {
   };
 };
 const setSync = (next) => {
+  if (next.status !== sync.status) log.add(`Sync: ${next.status}${next.message ? `, ${next.message}` : ''}`);
   sync = next;
   sendState();
 };
@@ -651,7 +654,7 @@ async function tellSessions() {
 function tellSession(list) {
   const session = Stats.sessionDetails(list.map(brief));
   const message = session && store.get().webhookOn && messageFor(list);
-  if (message) webhook.send(message);
+  if (message) webhook.send(message).then(() => log.add(webhook.problem() ? `Session not posted: ${webhook.problem()}` : 'Posted a session'));
   webhookStore.update({ told: Math.max(...list.map(Stats.endOf)) });
   if (session && store.get().sessionSummary) tray.displayBalloon?.({ title: 'Your session', content: sessionText(session) });
 }
@@ -911,6 +914,7 @@ async function installUpdate() {
 
 /** Mentions a new version once, when it is found while the window is closed. */
 function onUpdate(u) {
+  if (u.status === 'error') log.add('Updating failed');
   send('update', u);
   if (u.status !== 'available' || u.next === toldUpdate) return;
   toldUpdate = u.next;
@@ -1151,6 +1155,7 @@ if (!app.requestSingleInstanceLock()) {
       wantsName: () => store.get().prestigeName,
       characterNames: () => characterNames(wiki),
       onGame: (game) => {
+        log.add('Saved a game from the scoreboard');
         const { began } = phase.now(game.time);
         store.update({ matches: addScreenGame(store.get().matches, { ...game, began: began < game.time ? began : null }) });
         markNew();
@@ -1167,10 +1172,14 @@ if (!app.requestSingleInstanceLock()) {
       onSeen: (look) => {
         const before = phase.now(look.time).at;
         phase.see(look);
-        if (phase.now(look.time).at !== before) tellDiscord();
+        const { at } = phase.now(look.time);
+        if (at !== before) tellDiscord();
+        if (at !== noted) log.add(`In the game: ${{ lobby: 'lobby or menus', loading: 'loading', match: 'match', board: 'scoreboard' }[at] || 'unknown'}`);
+        noted = at;
       },
       keepSitting: { get: () => webhookStore.get().sitting, set: (sitting, over) => webhookStore.update({ sitting, ...(over && { ended: [...ended(), over] }) }) },
       onOpen: (open) => {
+        log.add(open ? 'The game opened' : 'The game closed');
         gameOpen = open;
         if (!open) phase.forget();
         tellDiscord();
@@ -1190,18 +1199,19 @@ if (!app.requestSingleInstanceLock()) {
     const tierList = createTiers(online);
     week = createWeek(online);
     updater = createUpdater(onUpdate);
-    ipcMain.handle('state', () => { sent = {}; return state(); });
-    ipcMain.handle('match', (_e, id) => { const m = store.get().matches.find((g) => g.id === id); return m ? perkNames().game(m) : null; });
-    ipcMain.handle('describe', (_e, kind, name) => wiki.describe(kind, name));
+    const handle = withLog((channel, answer) => ipcMain.handle(channel, answer), (text) => log.add(text));
+    handle('state', () => { sent = {}; return state(); });
+    handle('match', (_e, id) => { const m = store.get().matches.find((g) => g.id === id); return m ? perkNames().game(m) : null; });
+    handle('describe', (_e, kind, name) => wiki.describe(kind, name));
     const allPerks = async () => {
       const list = await wiki.perks();
       const names = perkNames();
       if (sent.names && sent.names !== names) sendState(); // The wiki's list is new, so names may be too.
       return withPictures(names.list(list), knownPerks());
     };
-    ipcMain.handle('perks', allPerks);
-    ipcMain.handle('tiers', async () => { const list = await tierList(); return list && byPerk(list, await allPerks()); });
-    ipcMain.handle('this-week', async () => {
+    handle('perks', allPerks);
+    handle('tiers', async () => { const list = await tierList(); return list && byPerk(list, await allPerks()); });
+    handle('this-week', async () => {
       if (!store.get().showWeek) return { on: false };
       const found = await week.now();
       if (!found) return { on: true, failed: true };
@@ -1209,51 +1219,51 @@ if (!app.requestSingleInstanceLock()) {
       const [all, names] = [await allPerks(), perkNames()];
       return { on: true, events: found.events, shrine: found.shrine && { ...found.shrine, perks: names.perks(withKnown(found.shrine.perks, all)) } };
     });
-    ipcMain.handle('gear', () => allGear(wiki));
-    ipcMain.handle('use-build', (_e, build) => useBuild(build));
-    ipcMain.handle('forget-build', (_e, time) => forgetBuild(time));
-    ipcMain.handle('save-build', (_e, build) => saveBuild(build));
-    ipcMain.handle('remove-build', (_e, id) => removeBuild(id));
-    ipcMain.handle('take-challenge', (_e, wanted) => takeChallenge(wanted));
-    ipcMain.handle('drop-challenge', (_e, time) => dropChallenge(time));
-    ipcMain.handle('note-session', (_e, id, text, remove) => noteWholeSession(id, text, remove));
-    ipcMain.handle('set-note', (_e, id, text) => noteGame(id, text));
-    ipcMain.handle('remove-game', (_e, id) => dropGame(id));
-    ipcMain.handle('set-goals', (_e, goals) => setGoals(goals));
-    ipcMain.handle('restore-backup', () => restoreBackup());
-    ipcMain.handle('choose-backup-folder', () => chooseBackupFolder());
-    ipcMain.handle('open-backup-folder', () => shell.openPath(backupFolder()));
-    ipcMain.handle('recap-draw', (_e, data) => recap.draw(data));
-    ipcMain.handle('recap-copy', () => recap.copy());
-    ipcMain.handle('recap-save', () => recap.save());
-    ipcMain.handle('export', (_e, kind) => exportGames(kind));
-    ipcMain.handle('sync', () => (sync.status === 'signedout' ? openSite() : syncNow()));
-    ipcMain.handle('status', () => status());
-    ipcMain.handle('copy-report', (_e, what) => clipboard.writeText(report(String(what).trim())));
-    ipcMain.handle('send-report', (_e, what) => postReport(what));
-    ipcMain.handle('settings', () => settings());
-    ipcMain.handle('set-setting', (_e, name, on) => setSetting(name, on));
-    ipcMain.handle('set-overlay-corner', (_e, corner) => setOverlayCorner(corner));
-    ipcMain.handle('set-overlay-line', (_e, line, on) => setOverlayLine(line, on));
-    ipcMain.handle('set-discord-part', (_e, part, on) => setDiscordPart(part, on));
-    ipcMain.handle('set-discord-logo', (_e, logo) => setDiscordLogo(logo));
-    ipcMain.handle('set-session-break', (_e, minutes) => setSessionBreak(minutes));
-    ipcMain.handle('set-party', (_e, size) => setParty(size));
-    ipcMain.handle('set-webhook', (_e, link) => (link === null ? webhook.remove() : webhook.set(link)));
-    ipcMain.handle('test-webhook', () => testWebhook());
-    ipcMain.handle('set-prestige-webhook', (_e, link) => (link === null ? prestigeWebhook.remove() : prestigeWebhook.set(link)));
-    ipcMain.handle('test-prestige', () => testPrestige());
-    ipcMain.handle('set-note-key', (_e, key, text) => setNoteKey(key, text));
-    ipcMain.handle('open-site', () => openSite());
-    ipcMain.handle('import-text', (_e, text) => importText(text));
-    ipcMain.handle('read-screenshot', (_e, bytes) => readScreenshot(bytes));
-    ipcMain.handle('add-game', (_e, game) => addGame(game));
-    ipcMain.handle('news', () => { const unseen = news; news = []; return unseen; });
-    ipcMain.handle('changelog', () => changelog);
-    ipcMain.handle('update-state', () => updater.get());
-    ipcMain.handle('update-check', () => updater.check());
-    ipcMain.handle('update-download', () => updater.download());
-    ipcMain.handle('update-install', () => installUpdate());
+    handle('gear', () => allGear(wiki));
+    handle('use-build', (_e, build) => useBuild(build));
+    handle('forget-build', (_e, time) => forgetBuild(time));
+    handle('save-build', (_e, build) => saveBuild(build));
+    handle('remove-build', (_e, id) => removeBuild(id));
+    handle('take-challenge', (_e, wanted) => takeChallenge(wanted));
+    handle('drop-challenge', (_e, time) => dropChallenge(time));
+    handle('note-session', (_e, id, text, remove) => noteWholeSession(id, text, remove));
+    handle('set-note', (_e, id, text) => noteGame(id, text));
+    handle('remove-game', (_e, id) => dropGame(id));
+    handle('set-goals', (_e, goals) => setGoals(goals));
+    handle('restore-backup', () => restoreBackup());
+    handle('choose-backup-folder', () => chooseBackupFolder());
+    handle('open-backup-folder', () => shell.openPath(backupFolder()));
+    handle('recap-draw', (_e, data) => recap.draw(data));
+    handle('recap-copy', () => recap.copy());
+    handle('recap-save', () => recap.save());
+    handle('export', (_e, kind) => exportGames(kind));
+    handle('sync', () => (sync.status === 'signedout' ? openSite() : syncNow()));
+    handle('status', () => status());
+    handle('copy-report', (_e, what) => clipboard.writeText(report(String(what).trim())));
+    handle('send-report', (_e, what) => postReport(what));
+    handle('settings', () => settings());
+    handle('set-setting', (_e, name, on) => setSetting(name, on));
+    handle('set-overlay-corner', (_e, corner) => setOverlayCorner(corner));
+    handle('set-overlay-line', (_e, line, on) => setOverlayLine(line, on));
+    handle('set-discord-part', (_e, part, on) => setDiscordPart(part, on));
+    handle('set-discord-logo', (_e, logo) => setDiscordLogo(logo));
+    handle('set-session-break', (_e, minutes) => setSessionBreak(minutes));
+    handle('set-party', (_e, size) => setParty(size));
+    handle('set-webhook', (_e, link) => (link === null ? webhook.remove() : webhook.set(link)));
+    handle('test-webhook', () => testWebhook());
+    handle('set-prestige-webhook', (_e, link) => (link === null ? prestigeWebhook.remove() : prestigeWebhook.set(link)));
+    handle('test-prestige', () => testPrestige());
+    handle('set-note-key', (_e, key, text) => setNoteKey(key, text));
+    handle('open-site', () => openSite());
+    handle('import-text', (_e, text) => importText(text));
+    handle('read-screenshot', (_e, bytes) => readScreenshot(bytes));
+    handle('add-game', (_e, game) => addGame(game));
+    handle('news', () => { const unseen = news; news = []; return unseen; });
+    handle('changelog', () => changelog);
+    handle('update-state', () => updater.get());
+    handle('update-check', () => updater.check());
+    handle('update-download', () => updater.download());
+    handle('update-install', () => installUpdate());
     createTray();
     checkMilestones();
     if (!process.argv.includes('--hidden')) createMain();

@@ -1,6 +1,6 @@
 'use strict';
-// Notes of what the app saw at the bloodweb and of what went wrong, to find out why a
-// prestige was missed. They stay on this computer until you copy or send them yourself,
+// Notes of what you did in the app, what it saw at the bloodweb and what went wrong, to
+// find out why. They stay on this computer until you copy or send them yourself,
 // and have no pictures, names, links or games.
 const fs = require('node:fs');
 

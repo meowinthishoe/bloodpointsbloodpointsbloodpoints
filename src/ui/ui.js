@@ -2314,7 +2314,7 @@ async function renderStatus() {
   }
   if (error) screen.push(`Something went wrong: ${error}`);
   $('report-send').hidden = !s.sendsReports;
-  $('report-about').textContent = s.sendsReports ? 'It has what you type, the version of the app and Windows, your screen size, and what the app saw at the bloodweb. No pictures, names or links.'
+  $('report-about').textContent = s.sendsReports ? 'It has what you type, the version of the app and Windows, your screen size, and what you did in the app and it saw in the last 20 minutes. No pictures, names or links.'
     : 'Sending is off. Turn on "Send bug reports" in Settings, or copy the report and pass it on yourself.';
   $('status').replaceChildren(
     el('section', {}, el('h3', {}, 'Stats site'), ...site.map((t) => el('p', {}, t))),

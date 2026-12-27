@@ -2,6 +2,7 @@
 
 ## 1.27.0
 - You can send a bug report from Status at the bottom of the window: type what went wrong and press "Send report". This is off until you turn on "Send bug reports" in Settings. While it is off you can still copy the report.
+- The report says what happened in the last 20 minutes: what you did in the app, whether you were in the lobby or a match, and what the app saw at the bloodweb. When that is too much for one message, it is the last 10 or 5.
 
 ## 1.26.0
 - Prestiges should be missed far less often. When Windows gave the app no picture of the game for a moment, it waited 3 to 15 seconds, while the crest shows for little more than one. At the bloodweb it now tries again right away.

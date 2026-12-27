@@ -187,7 +187,7 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
           if (purchase.see({ time, spending: !prestige && levels.spending !== null, prestige })) return LOOK_AFTER_BUYING;
           // Reading text takes long enough to miss the crest, so that goes at its usual pace, and nothing waits for it.
           if (!reading && !prestige && time - lastRead >= (mayBegin(time) ? LOOK_FOR_MAP : LOOK_AT_GAME)) {
-            reading = readNumbers(image, time, bloodweb).catch((e) => { seen.error = e.message; }).finally(() => { reading = null; });
+            reading = readNumbers(image, time, bloodweb).catch((e) => { if (seen.error !== e.message) note(`Reading failed: ${e.message}`); seen.error = e.message; }).finally(() => { reading = null; });
           }
           return LOOK_AT_BLOODWEB;
         }
