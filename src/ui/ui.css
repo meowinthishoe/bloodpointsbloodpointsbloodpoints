@@ -422,7 +422,12 @@ kbd { padding: 0 5px; font: inherit; font-size: 14px; color: var(--ink); backgro
 #export-text { margin-top: 14px; color: var(--ink); }
 #export-text.error { color: var(--killer-hi); }
 #status { display: grid; gap: 12px; margin-top: 12px; user-select: text; }
-#report-text { margin: 12px 0 0; font-size: 14px; }
+#report { margin-top: 12px; padding: 14px 16px 16px; background: #10161a; border-radius: 8px; }
+#report-what { box-sizing: border-box; width: 100%; margin-top: 10px; padding: 8px 10px; resize: vertical; }
+#report p { margin: 8px 0 0; font-size: 14px; }
+#report-text:empty { display: none; }
+#report-text.error { color: var(--killer-hi); }
+#report .actions { margin-top: 12px; }
 #news { max-height: 55vh; margin-top: 10px; overflow-y: auto; scrollbar-color: #45535d transparent; user-select: text; }
 #news h3 { margin-top: 16px; }
 #news h3:first-child { margin-top: 0; }

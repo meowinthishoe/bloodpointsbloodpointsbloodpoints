@@ -129,7 +129,7 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
   function lookSoon(why, otherwise) {
     tries += 1;
     if (!wantsPrestiges() || tries > MOST_TRIES || !visit.see({ time: Date.now(), open: false })) return otherwise;
-    note(`No picture at the bloodweb: ${why}`);
+    if (tries === 1) note(`No picture at the bloodweb: ${why}`);
     return LOOK_AFTER_FAILURE;
   }
 
@@ -169,6 +169,7 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
       const time = Date.now();
       seen.game = { time, width: image.width, height: image.height };
       if (isBlack(image)) return lookSoon('it was black', LOOK_AT_GAME);
+      if (tries > 1) note(`A picture again after ${tries} tries without`);
       tries = 0;
       seen.picture = { time };
       let bloodweb = null;
@@ -186,7 +187,7 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
           if (purchase.see({ time, spending: !prestige && levels.spending !== null, prestige })) return LOOK_AFTER_BUYING;
           // Reading text takes long enough to miss the crest, so that goes at its usual pace, and nothing waits for it.
           if (!reading && !prestige && time - lastRead >= (mayBegin(time) ? LOOK_FOR_MAP : LOOK_AT_GAME)) {
-            reading = readNumbers(image, time, bloodweb).catch((e) => { seen.error = e.message; }).finally(() => { reading = null; });
+            reading = readNumbers(image, time, bloodweb).catch((e) => { if (seen.error !== e.message) note(`Reading failed: ${e.message}`); seen.error = e.message; }).finally(() => { reading = null; });
           }
           return LOOK_AT_BLOODWEB;
         }
