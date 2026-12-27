@@ -129,7 +129,7 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
   function lookSoon(why, otherwise) {
     tries += 1;
     if (!wantsPrestiges() || tries > MOST_TRIES || !visit.see({ time: Date.now(), open: false })) return otherwise;
-    note(`No picture at the bloodweb: ${why}`);
+    if (tries === 1) note(`No picture at the bloodweb: ${why}`);
     return LOOK_AFTER_FAILURE;
   }
 
@@ -169,6 +169,7 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
       const time = Date.now();
       seen.game = { time, width: image.width, height: image.height };
       if (isBlack(image)) return lookSoon('it was black', LOOK_AT_GAME);
+      if (tries > 1) note(`A picture again after ${tries} tries without`);
       tries = 0;
       seen.picture = { time };
       let bloodweb = null;

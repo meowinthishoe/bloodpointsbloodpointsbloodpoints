@@ -387,6 +387,10 @@
     <input data-setting="oldPerkNames" type="checkbox" role="switch">
   </label>
   <label class="setting">
+    <span><strong>Send bug reports</strong> Lets you send a report from Status at the bottom of the window. It goes to the maker of the app, with what you type, the version of the app and Windows, your screen size, and what the app saw at the bloodweb. No pictures, names, links or games. Nothing is sent until you press Send report.</span>
+    <input data-setting="sendReports" type="checkbox" role="switch">
+  </label>
+  <label class="setting">
     <span><strong>Back up automatically</strong> Saves a copy of all your games, notes and balances every day you play.</span>
     <input data-setting="autoBackup" type="checkbox" role="switch">
   </label>
@@ -564,8 +568,14 @@
 <dialog id="status-dialog" aria-labelledby="status-title">
   <h2 id="status-title">Status</h2>
   <div id="status"></div>
-  <p id="report-text" class="dim" role="status">Did the app miss a prestige? Copy the report soon after it, and send it along. It says what the app saw at the bloodweb, without pictures, names or links.</p>
-  <div class="actions"><button id="report">Report a problem</button><span class="grow"></span><button id="status-close" autofocus class="primary">Close</button></div>
+  <section id="report">
+    <h3>Report a problem</h3>
+    <textarea id="report-what" maxlength="300" rows="2" aria-label="What went wrong" placeholder="What went wrong? Such as: it missed my prestige 65"></textarea>
+    <p id="report-about" class="dim"></p>
+    <p id="report-text" role="status"></p>
+    <div class="actions"><button id="report-send">Send report</button><button id="report-copy">Copy report</button></div>
+  </section>
+  <div class="actions"><span class="grow"></span><button id="status-close" autofocus class="primary">Close</button></div>
 </dialog>
 <dialog id="export-dialog" aria-labelledby="export-title">
   <h2 id="export-title">Export your games</h2>

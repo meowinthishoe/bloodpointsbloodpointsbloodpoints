@@ -2313,23 +2313,37 @@ async function renderStatus() {
     if (prestige) screen.push(`A new prestige was last seen ${when(prestige.time)}${prestige.value === null ? '' : `: ${prestige.value}`}.`);
   }
   if (error) screen.push(`Something went wrong: ${error}`);
+  $('report-send').hidden = !s.sendsReports;
+  $('report-about').textContent = s.sendsReports ? 'It has what you type, the version of the app and Windows, your screen size, and what the app saw at the bloodweb. No pictures, names or links.'
+    : 'Sending is off. Turn on "Send bug reports" in Settings, or copy the report and pass it on yourself.';
   $('status').replaceChildren(
     el('section', {}, el('h3', {}, 'Stats site'), ...site.map((t) => el('p', {}, t))),
     el('section', {}, el('h3', {}, 'Scoreboard reading'), ...screen.map((t) => el('p', {}, t))));
 }
 let statusTimer;
 $('show-status').addEventListener('click', async () => {
+  saysReport('');
   await renderStatus();
   $('status-dialog').showModal();
   statusTimer = setInterval(renderStatus, 2000);
 });
 $('status-dialog').addEventListener('close', () => clearInterval(statusTimer));
 $('status-close').addEventListener('click', () => $('status-dialog').close());
-$('report').addEventListener('click', async () => {
-  await tracker.copyReport();
-  $('report').textContent = 'Copied';
-  $('report-text').textContent = 'The report is copied. Paste it in a message to whoever looks into it.';
-  setTimeout(() => { $('report').textContent = 'Report a problem'; }, 2000);
+const saysReport = (text, isError = false) => {
+  $('report-text').className = isError ? 'error' : '';
+  $('report-text').textContent = text;
+};
+$('report-copy').addEventListener('click', async () => {
+  await tracker.copyReport($('report-what').value);
+  saysReport('Copied. Paste it in a message to whoever looks into it.');
+});
+$('report-send').addEventListener('click', async () => {
+  $('report-send').disabled = true;
+  saysReport('Sending…');
+  const problem = await tracker.sendReport($('report-what').value);
+  $('report-send').disabled = false;
+  if (!problem) $('report-what').value = '';
+  saysReport(problem || 'Sent. Thank you!', Boolean(problem));
 });
 
 $('news-close').addEventListener('click', () => $('news-dialog').close());

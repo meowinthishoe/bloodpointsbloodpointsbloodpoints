@@ -25,9 +25,10 @@ const { createStore, BALANCES, SITE_STATS, SPARE_TEXTS, WEBHOOK, WIKI } = requir
 const { byPerk, createTiers, markBest } = require('./tiers');
 const { createUpdater } = require('./updater');
 const { createWebhook, prestigeMessage, prestigeText, sessionMessage } = require('./webhook');
-const { createLog } = require('./log');
+const { anonymous, createLog } = require('./log');
 const { createWeek, withKnown } = require('./week');
 const { createWiki, withPictures, withPortraits } = require('./wiki');
+const { sendReport } = require('./report');
 const site = require('./site');
 
 const SYNC_EVERY = 60 * 60 * 1000;
@@ -727,26 +728,42 @@ function onSignedOut() {
 /** What the Status window shows. */
 const status = () => ({
   sync, lastSync: store.get().lastSync, siteList: store.get().siteList, statsRead: siteStats.get().read, statsProblem,
-  readScreen: store.get().readScreen, seen: screenReader.seen(), now: Date.now(),
+  readScreen: store.get().readScreen, sendsReports: store.get().sendReports, seen: screenReader.seen(), now: Date.now(),
 });
 
-/** What to send to whoever looks into a problem. It has no links, names or games. */
-function report() {
+/** What to copy for whoever looks into a problem. It has no links, names or games. */
+function report(what) {
   const { game, bloodweb, prestige, error } = screenReader.seen();
   const time = (it) => (it ? new Date(it.time).toLocaleString('en-US') : 'never');
   const { size, scaleFactor } = screen.getPrimaryDisplay();
   const s = store.get();
   const shows = prestigeShows();
   return [
+    ...(what ? [what, ''] : []),
     `Bloodpoint Tracker ${app.getVersion()}, ${process.platform} ${process.getSystemVersion()}, ${new Date().toLocaleString('en-US')}`,
     `Screen ${size.width} x ${size.height} at ${scaleFactor * 100}%. ${screen.getAllDisplays().length} in all.`,
     `Scoreboard reading ${s.readScreen ? 'on' : 'off'}, prestiges ${s.prestigeOn ? 'on' : 'off'}, link ${webhookStore.get().prestigeWebhook ? 'saved' : 'missing'}, name ${shows.showName ? 'on' : 'off'}, level ${shows.showLevel ? 'on' : 'off'}`,
     `Game last seen ${time(game)}${game ? `, ${game.width} x ${game.height}` : ''}`,
     `Bloodweb last seen ${time(bloodweb)}${bloodweb?.looks > 1 ? `, ${bloodweb.looks} looks, ${Math.round(bloodweb.total / (bloodweb.looks - 1))} ms apart, at most ${bloodweb.longest}` : ''}`,
     `Prestige last seen ${time(prestige)}`,
-    `Problems: ${[error, prestigeWebhook.problem()].filter(Boolean).join(' / ') || 'none'}`,
+    `Problems: ${[error && anonymous(error), prestigeWebhook.problem()].filter(Boolean).join(' / ') || 'none'}`,
     '', log.text() || 'Nothing in the log yet.',
   ].join('\n');
+}
+
+/** Sends the report, only when that is turned on. Resolves to what went wrong, or null. */
+async function postReport(what) {
+  const s = store.get();
+  if (!s.sendReports) return 'Turn on "Send bug reports" in Settings first.';
+  const { game, bloodweb, error } = screenReader.seen();
+  const about = [
+    `reading ${s.readScreen ? 'on' : 'off'}`, `prestiges ${s.prestigeOn ? 'on' : 'off'}${webhookStore.get().prestigeWebhook ? '' : ' without a link'}`,
+    game ? `game ${game.width}x${game.height}` : 'game not seen',
+    bloodweb?.looks > 1 && `looks ${Math.round(bloodweb.total / (bloodweb.looks - 1))} ms apart, at most ${bloodweb.longest}`,
+    error && anonymous(error),
+  ].filter(Boolean).join(', ');
+  const os = `${process.platform === 'win32' ? 'Windows' : process.platform} ${process.getSystemVersion()}`;
+  return sendReport({ fetch: (url, options) => net.fetch(url, options), what: String(what), version: app.getVersion(), os, about, log: log.text() });
 }
 
 const siteIsOpen = () => Boolean(siteWin && !siteWin.isDestroyed());
@@ -946,6 +963,7 @@ const SETTINGS = {
   prestigeOn: { ...stored('prestigeOn'), set: (on) => { store.update({ prestigeOn: on }); if (!on) prestigeWebhook.forget(); } },
   prestigeName: stored('prestigeName'),
   prestigeLevel: stored('prestigeLevel'),
+  sendReports: stored('sendReports'),
   oldPerkNames: { ...stored('oldPerkNames'), set: (on) => { store.update({ oldPerkNames: on }); sendState(); } },
   overlay: {
     label: 'Show a small window on top of the game',
@@ -1211,7 +1229,8 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('export', (_e, kind) => exportGames(kind));
     ipcMain.handle('sync', () => (sync.status === 'signedout' ? openSite() : syncNow()));
     ipcMain.handle('status', () => status());
-    ipcMain.handle('copy-report', () => clipboard.writeText(report()));
+    ipcMain.handle('copy-report', (_e, what) => clipboard.writeText(report(String(what).trim())));
+    ipcMain.handle('send-report', (_e, what) => postReport(what));
     ipcMain.handle('settings', () => settings());
     ipcMain.handle('set-setting', (_e, name, on) => setSetting(name, on));
     ipcMain.handle('set-overlay-corner', (_e, corner) => setOverlayCorner(corner));
