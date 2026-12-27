@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.26.0
+- Prestiges should be missed far less often. When Windows gave the app no picture of the game for a moment, it waited 3 to 15 seconds, while the crest shows for little more than one. At the bloodweb it now tries again right away.
+- When the crest is missed all the same after "Spend bloodpoints", the app now notices the new prestige beside the character's name once you press OK, and posts that page.
+- "Report a problem" in Status copies what the app saw at the bloodweb, to find out why something was missed. It has no pictures, names or links, and stays on your computer until you paste it somewhere.
+
 ## 1.25.0
 - The screenshot of a new prestige now comes with the name of the character, such as "Vee Boonyasak is now Prestige 63". In Settings you can turn the character name and the prestige level on and off, each on its own.
 - Fixed: Bill Overbeck and Jeff Johansen were missing from Random build when you had no games with them.

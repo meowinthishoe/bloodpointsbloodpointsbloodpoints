@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { createPrestiges, createPurchase, createVisit, isSpending, readBloodweb } = require('../src/bloodweb');
+const { createMissed, createPrestiges, createPurchase, createVisit, isSpending, readBloodweb, readLevels } = require('../src/bloodweb');
 const { decode, shape } = require('./png');
 
 const picture = (name) => decode(path.join(__dirname, 'fixtures', name));
@@ -125,4 +125,45 @@ test('it hurries from when you bought levels until the crest shows', () => {
   const see = (sec, spending, prestige = null) => purchase.see({ time: sec * 1000, spending, prestige });
   assert.deepEqual([see(0, false), see(1, true), see(60, true), see(61, false), see(74, false), see(76, false)], [false, false, false, true, true, false]);
   assert.deepEqual([see(80, true), see(81, false), see(82, false, { number: 58 }), see(83, false)], [false, true, false, false]);
+});
+
+test('reads which prestige you have and buy, and that you got it', () => {
+  const nothing = { spending: null, unlocked: false, now: null };
+  for (const [w, h] of [[1920, 1080], [2560, 1440], [3840, 2160]]) {
+    assert.deepEqual(readLevels(shape(picture('spend-64-to-65.png'), w, h)), { ...nothing, spending: { from: 64, to: 65 } }, `at ${w}`);
+    assert.deepEqual(readLevels(shape(picture('bloodweb-unlocks.png'), w, h)), { ...nothing, unlocked: true }, `at ${w}`);
+  }
+  assert.deepEqual(readLevels(shape(picture('spend-bloodpoints.png'), 1920, 1080)).spending, { from: null, to: null });
+  for (const name of ['scoreboard.png', 'bloodweb-lobby.png']) assert.deepEqual(readLevels(shape(picture(name), 1920, 1080)), nothing);
+  // The crest beside the name: the one of the window, made smaller, on a page of the bloodweb.
+  const page = shape(picture('bloodweb-lobby.png'), 1920, 1080);
+  const crest = picture('spend-64-to-65.png');
+  for (let y = 0; y < 26; y += 1) for (let x = 0; x < 40; x += 1) page.data.set(crest.at(Math.floor(1064 + (x - 20) * 1.35), Math.floor(655 + (y - 13) * 1.35)), ((y + 58) * 1920 + x + 305) * 4);
+  assert.equal(readLevels(page).now, 65);
+});
+
+test('a prestige is noticed after its crest was missed', () => {
+  const got = [];
+  const missed = createMissed(({ number }) => got.push(number));
+  const nothing = { spending: null, unlocked: false, now: null };
+  const buy = (from, to) => missed.see({ ...nothing, spending: { from, to } });
+  const unlock = () => missed.see({ ...nothing, unlocked: true });
+  const page = (...numbers) => numbers.forEach((now) => missed.see({ ...nothing, now }));
+  const all = () => got.splice(0);
+  buy(64, 64); buy(64, 65); buy(64, null); page(null); unlock(); page(null, 65);
+  assert.deepEqual(all(), []); // seen once
+  page(65, 65, 65);
+  assert.deepEqual(all(), [65]);
+  buy(64, 65); page(64, 64, 65, 65); // You cancelled, and looked at someone else.
+  assert.deepEqual(all(), []);
+  buy(64, 64); unlock(); page(64, 64, 65, 65); // only levels
+  assert.deepEqual(all(), []);
+  buy(64, 65); unlock(); page(70, 70); // someone else
+  assert.deepEqual(all(), []);
+  buy(64, 65); missed.forget(); unlock(); page(65, 65); // The crest was seen.
+  assert.deepEqual(all(), []);
+  buy(64, 65); unlock(); buy(65, 66); unlock(); page(66, 66); // twice in a row
+  assert.deepEqual(all(), [66]);
+  buy(null, null); unlock(); page(65, 65);
+  assert.deepEqual(all(), []);
 });

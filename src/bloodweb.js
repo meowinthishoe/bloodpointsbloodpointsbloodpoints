@@ -12,6 +12,14 @@ const LABEL = { x: 932, y: 138, w: 164, h: 19 }; // "SPEND BLOODPOINTS"
 const BESIDE = { x: 932, y: 160, w: 78, h: 82 }; // nothing, left of the button under it
 // The window "SPEND BLOODPOINTS", which hides all that: its white title, and black below that on both sides.
 const POPUP = { title: { x: 760, y: 228, w: 400, h: 38 }, black: [{ x: 100, y: 560, w: 500, h: 220 }, { x: 1500, y: 480, w: 400, h: 300 }] };
+const UNLOCKS_OK = { x: 1466, y: 826, w: 38, h: 24 }; // "OK" in the window "BLOODWEB UNLOCKS", which has its title in the same place
+const BY_OK = [{ x: 1300, y: 872, w: 220, h: 60 }, { x: 1530, y: 800, w: 100, h: 130 }]; // nothing, below and beside it
+// The smaller crests with a number: the middle of it, and how high its digits are about.
+const SMALL = {
+  header: { x: 325, y: 71, h: 20 }, // beside the character's name
+  from: { x: 854, y: 655, h: 27 }, // in "SPEND BLOODPOINTS": what you have
+  to: { x: 1064, y: 655, h: 27 }, // and what you get
+};
 const HIGHEST = 100;
 const HIGHEST_LEVEL = 50;
 
@@ -99,17 +107,31 @@ function digitOf({ x, y, w, h, pixels }, width) {
  */
 function crestNumber(image) {
   const k = image.height / 1080;
-  const r = region(image, CREST);
+  return numberAt(image, region(image, CREST), { x: MIDDLE.x * k, y: MIDDLE.y * k }, k);
+}
+
+/** The same for a number around `middle` in the region `r`. `k` is how large everything is, where 1 is the big crest at 1080 lines. */
+function numberAt(image, r, middle, k) {
   const near = (a, b, most) => Math.abs(a - b) <= most * k;
   const digits = shapes(image, r).filter((s) => s.h >= 48 * k && s.h <= 100 * k && s.w <= s.h * 1.1 && s.w >= s.h * 0.25
-    && near(r.y + s.y + s.h / 2, MIDDLE.y * k, 14)).sort((a, b) => a.x - b.x);
+    && near(r.y + s.y + s.h / 2, middle.y, 14)).sort((a, b) => a.x - b.x);
   if (!digits.length || digits.length > 3) return undefined;
   const [first, last] = [digits[0], digits.at(-1)];
-  if (!near((first.x + last.x + last.w) / 2 + r.x, MIDDLE.x * k, 16)) return undefined;
+  if (!near((first.x + last.x + last.w) / 2 + r.x, middle.x, 16)) return undefined;
   if (digits.some((d, i) => !near(d.y, first.y, 4) || !near(d.h, first.h, 5) || (i && d.x - digits[i - 1].x - digits[i - 1].w > 0.45 * d.h))) return undefined;
   const read = digits.map((d) => digitOf(d, r.w));
   const number = read.includes(null) || read[0] === 0 ? null : Number(read.join(''));
   return number <= HIGHEST ? number : null;
+}
+
+const BIG = 64; // how high the digits on the big crest are
+/** The number on a small crest, or null. On a wider screen a window is in the middle. */
+function smallNumber(image, { x, y, h }, inWindow = false) {
+  const lines = image.height / 1080;
+  const aside = inWindow ? (image.width - image.height * (16 / 9)) / 2 : 0;
+  const k = h / BIG;
+  const box = region(image, { x: x - (CREST.w / 2) * k, y: y - (CREST.h / 2) * k, w: CREST.w * k, h: CREST.h * k });
+  return numberAt(image, { ...box, x: box.x + Math.round(aside) }, { x: x * lines + aside, y: y * lines }, k * lines) ?? null;
 }
 
 /** Whether the line under the character's name ends in a 1 on its own, in any language. */
@@ -137,12 +159,24 @@ function isLevelOne(image) {
   return width >= 3 * k && width <= 7.5 * k && last[0] - before[1] - 1 >= 6.5 * k;
 }
 
+/** A part of a window. On a wider screen that is in the middle. */
+function inWindow(image, box) {
+  const r = region(image, box);
+  return { ...r, x: r.x + Math.round((image.width - image.height * (16 / 9)) / 2) };
+}
+
+function hasTitle(image) {
+  const title = share(image, inWindow(image, POPUP.title), white);
+  return title > 0.05 && title < 0.6;
+}
+
 /** Whether the window is open in which you pick how many levels to buy. */
-function isSpending(image) {
-  // On a wider screen it is in the middle.
-  const part = (box) => { const r = region(image, box); return { ...r, x: r.x + Math.round((image.width - image.height * (16 / 9)) / 2) }; };
-  const title = share(image, part(POPUP.title), white);
-  return title > 0.05 && title < 0.6 && POPUP.black.every((box) => share(image, part(box), black) > 0.9);
+const isSpending = (image) => hasTitle(image) && POPUP.black.every((box) => share(image, inWindow(image, box), black) > 0.9);
+
+/** Whether the window is open with what the levels you bought gave you. */
+function isUnlocked(image) {
+  const ok = share(image, inWindow(image, UNLOCKS_OK), grey);
+  return ok > 0.1 && ok < 0.7 && hasTitle(image) && !isSpending(image) && BY_OK.every((box) => share(image, inWindow(image, box), grey) < 0.03);
 }
 
 /** Whether the page with the bloodweb is open. Only decides how often to look. */
@@ -165,6 +199,17 @@ function readBloodweb(image) {
   // A lower number could also be the level you just reached. After a prestige that is 1 again.
   const prestige = number !== undefined && (number > HIGHEST_LEVEL || isLevelOne(image)) ? { number } : null;
   return { open: prestige !== null || isOpen(image), prestige };
+}
+
+/**
+ * What tells a prestige apart from its big crest: { spending, unlocked, now }. `spending`
+ * is { from, to } while you pick how many levels to buy, else null. `now` is the prestige
+ * beside the character's name. Numbers that don't show or are unclear are null.
+ */
+function readLevels(image) {
+  if (isSpending(image)) return { spending: { from: smallNumber(image, SMALL.from, true), to: smallNumber(image, SMALL.to, true) }, unlocked: false, now: null };
+  if (isUnlocked(image)) return { spending: null, unlocked: true, now: null };
+  return { spending: null, unlocked: false, now: isOpen(image) ? smallNumber(image, SMALL.header) : null };
 }
 
 const STAYS = 30 * 1000;
@@ -233,4 +278,38 @@ function createPrestiges(onPrestige) {
   };
 }
 
-module.exports = { createPrestiges, createPurchase, createVisit, isSpending, readBloodweb };
+/**
+ * Notices a prestige of which the big crest was missed, after "SPEND BLOODPOINTS": it said
+ * which prestige you would get, you got your things, and then that number is beside the
+ * name. Calls `onMissed` with { number, picture }, unless `forget` was called because the
+ * crest was seen after all.
+ */
+function createMissed(onMissed) {
+  let plan = null; // { from, to, bought }
+  let held = null; // the number beside the name, seen once: the page can still be fading in
+  const forget = () => { plan = null; held = null; };
+  return {
+    forget,
+    see({ spending, unlocked, now, picture }) {
+      if (spending) {
+        held = null;
+        if (plan && (plan.bought || (spending.from !== null && spending.from !== plan.from))) plan = null;
+        if (spending.from !== null && !plan) plan = { from: spending.from, to: spending.from, bought: false };
+        if (plan && spending.to !== null) plan.to = Math.max(plan.to, spending.to);
+      } else if (unlocked) {
+        if (plan) plan.bought = true;
+      } else if (plan && now !== null) {
+        if (now !== held) {
+          held = now;
+          return;
+        }
+        const isNew = plan.bought && now > plan.from && now <= plan.to;
+        const done = plan.bought;
+        if (done) forget();
+        if (isNew) onMissed({ number: now, picture });
+      }
+    },
+  };
+}
+
+module.exports = { createMissed, createPrestiges, createPurchase, createVisit, isSpending, readBloodweb, readLevels };

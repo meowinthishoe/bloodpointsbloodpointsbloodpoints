@@ -422,6 +422,7 @@ kbd { padding: 0 5px; font: inherit; font-size: 14px; color: var(--ink); backgro
 #export-text { margin-top: 14px; color: var(--ink); }
 #export-text.error { color: var(--killer-hi); }
 #status { display: grid; gap: 12px; margin-top: 12px; user-select: text; }
+#report-text { margin: 12px 0 0; font-size: 14px; }
 #news { max-height: 55vh; margin-top: 10px; overflow-y: auto; scrollbar-color: #45535d transparent; user-select: text; }
 #news h3 { margin-top: 16px; }
 #news h3:first-child { margin-top: 0; }
