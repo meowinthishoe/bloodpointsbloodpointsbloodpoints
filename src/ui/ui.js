@@ -16,7 +16,7 @@ const saved = (key, allowed) => (allowed.includes(localStorage[key]) ? localStor
 let state = null;
 let view = saved('view', ['day', 'match', 'week', 'month', 'all', 'stats', 'insights', 'balance']);
 let metric = saved('metric', ['bloodpoints', 'games', 'escapes', 'kills']); // what the day, week and month charts show
-let group = saved('group', ['character', 'map', 'offering', 'perk', 'pair', 'build', 'power', 'addOn', 'note', 'faced', 'against', 'time']); // what the Insights tab compares
+let group = saved('group', ['character', 'map', 'offering', 'perk', 'pair', 'build', 'power', 'addOn', 'kills', 'note', 'faced', 'against', 'time']); // what the Insights tab compares
 let sort = { by: 'perHour', down: true }; // in the Insights tab
 let side = saved('side', ['survivor', 'killer']); // whose numbers the Stats tab shows
 let span = saved('span', ['all', 'month']); // and over how long
@@ -511,14 +511,14 @@ const COLUMNS = {
   perHour: ['BP per hour', (r) => r.perHour, full, (r) => `Known for ${games(r.timed)}`],
   wait: ['Between games', (r) => r.wait.usual, (v) => (v === null ? '–' : duration(v / 1000)), (r) => `Known for ${games(r.wait.of)}`],
 };
-const GROUP_NAMES = { character: 'Character', map: 'Map', offering: 'Offering', perk: 'Perk', pair: 'Perk pair', build: 'Build', power: 'Item or power', addOn: 'Add-on', note: 'Note', faced: 'Killer', against: 'Perk', time: 'When' };
+const GROUP_NAMES = { character: 'Character', map: 'Map', offering: 'Offering', perk: 'Perk', pair: 'Perk pair', build: 'Build', power: 'Item or power', addOn: 'Add-on', kills: 'Kills', note: 'Note', faced: 'Killer', against: 'Perk', time: 'When' };
 
 const KINDS = { offering: 'offering', perk: 'perk', against: 'perk', power: 'item', addOn: 'item add-on' }; // those the wiki describes
 
 /** The picture in front of a row, in the shape it has everywhere else. */
 function rowPicture(r) {
   if (group === 'map') return el('span', { className: 'thumb' }, picture(r.item.image, 'medium'));
-  if (group === 'note' || group === 'time') return null;
+  if (group === 'note' || group === 'time' || group === 'kills') return null;
   if (group === 'build' || group === 'pair') return el('span', { className: 'build' }, ...r.item.perks.map(icon('perk')));
   const kind = KINDS[group];
   if (kind) return r.item.image ? icon(kind)(r.item) : el('span', { className: `icon ${kind}` });
@@ -608,7 +608,7 @@ function renderInsights() {
   const rows = sections.flatMap((s) => s.rows);
   $('week-card').hidden = group !== 'time' || !list.length;
   if (group === 'time') { renderWeek(list, test); renderWaits(list); }
-  const shown = Object.entries(COLUMNS).filter(([name, [, value]]) => name === 'average' || (name !== 'wait' || group === 'time') && rows.some((r) => value(r) !== null));
+  const shown = Object.entries(COLUMNS).filter(([name, [, value]]) => name === 'average' || (name !== 'wait' || group === 'time') && name !== group && rows.some((r) => value(r) !== null));
   const by = shown.some(([name]) => name === sort.by) ? sort.by : 'average';
   const [, value] = COLUMNS[by];
   for (const s of sections) sortRows(s.rows, value, sort.down, (a, b) => b.matches - a.matches);
@@ -649,6 +649,7 @@ function renderInsights() {
     faced: 'Click a killer to see how you do against it, and with what.',
     pair: `Two perks you had in the same game, whatever the other two were. Only pairs with ${FEW} games or more, and at most ${MOST}: sort by another column to see others.`,
     build: 'Games with four perks. The order doesn\'t matter.',
+    kills: 'Your games as killer by how many survivors died: 4K is all four. Only games with the usual four survivors and a clear result for each. Click a row to see its games.',
     note: 'Open a game to give it a note. Notes with a comma count as several, so "2x event, with friends" is in both rows.',
     against: 'As survivor these are the killer\'s perks, as killer those of all survivors. A perk that several survivors brought counts once per game.',
     time: 'Games count at the time they started, in your computer\'s time zone. Between games is the scoreboard, menus, queue and lobby together: the usual time from the end of one game to the start of the next, without breaks of an hour or more.',

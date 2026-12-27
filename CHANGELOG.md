@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.28.0
+- Search your games as killer by kills: type 4K, 3K, 2K, 1K or 0K in the search box of the Game tab. It goes together with other words, such as "4k legion".
+- New "Kills" in Insights: how often you got each number of kills, and what those games paid. Click a row to see the games.
+
 ## 1.27.0
 - You can send a bug report from Status at the bottom of the window: type what went wrong and press "Send report". This is off until you turn on "Send bug reports" in Settings. While it is off you can still copy the report.
 - The report says what happened in the last 20 minutes: what you did in the app, whether you were in the lobby or a match, and what the app saw at the bloodweb. When that is too much for one message, it is the last 10 or 5.
