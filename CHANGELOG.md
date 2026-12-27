@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.29.0
+- Every game with bloodpoints now has a BP per hour. The first game after a break showed "–"; it now shows an estimate with a "~", such as "~1,600,000": how long the game took plus your usual wait as survivor or killer. Insights still uses only games where the time is known.
+- Games read from the scoreboard now have a BP per hour too, before the stats site has them.
+
 ## 1.28.0
 - Search your games as killer by kills: type 4K, 3K, 2K, 1K or 0K in the search box of the Game tab. It goes together with other words, such as "4k legion".
 - New "Kills" in Insights: how often you got each number of kills, and what those games paid. Click a row to see the games.

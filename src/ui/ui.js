@@ -25,6 +25,7 @@ let statList = saved('statList', ['characters', 'perks']);
 let statSort = {}; // the column each of its lists is sorted by. Without one, by the first
 let trend = localStorage.trend || 'rate'; // what its line shows
 let hours = new Map(); // id -> the hours a game counts for in BP per hour
+let paces = new Map(); // id -> its BP per hour, as { perHour, about }
 let waits = new Map(); // id -> how long you waited for it, in milliseconds
 const drafts = new Map(); // id -> a note that is still being typed
 let filter = null; // { name, test }: only the games that pass in Game view
@@ -452,6 +453,7 @@ function thin(labels) {
 
 /* ---------- tables ---------- */
 const head = (...cells) => el('thead', {}, el('tr', {}, ...cells.map(([t, cls = '']) => el('th', { className: cls, scope: 'col' }, t))));
+const ABOUT_PACE = 'An estimate: how long this game took plus your usual wait, because the time since the game before it isn\'t known or was an hour or more.';
 const num = (value, cls = '') => el('td', { className: `num ${cls}` }, value);
 
 /** Shows the games that pass. What was still in the search form would leave some of them out. */
@@ -1202,18 +1204,16 @@ function renderMatches() {
     text: $('find-text').value, role: $('find-role').value, play: $('find-play').value, min: $('find-min').value === '' ? null : Number($('find-min').value),
     from: $('find-from').value, to: $('find-to').value,
   });
-  const list = state.matches
-    .map((m, i) => ({ m, i }))
-    .filter(({ m }) => (!filter || filter.test(m)) && (!find || find(m)));
+  const list = state.matches.filter((m) => (!filter || filter.test(m)) && (!find || find(m)));
   $('find-clear').hidden = !find;
-  const sum = Stats.summarise(list.map(({ m }) => m));
+  const sum = Stats.summarise(list);
   $('found').textContent = !find && !filter ? '' : list.length ? [games(sum.matches), bp(sum.total), perGame(sum)].filter(Boolean).join(', ') : 'No games match.';
   const shown = onPage(list);
   $('chart-card').hidden = !list.length;
   const range = page ? `games ${pageRange(list.length)}` : `latest ${shown.length}`;
   $('chart-title').textContent = `Bloodpoints per game, ${filter
     ? filter.name + (list.length > PAGE ? ` (${range})` : '') : range}`;
-  const points = [...shown].reverse().map(({ m }) => m);
+  const points = [...shown].reverse();
   // The first game of each day carries the date.
   const labels = thin(points.map((m, i) => (i && Stats.periodKey(m.time, 'day') === Stats.periodKey(points[i - 1].time, 'day')
     ? null : date(m.time, { month: 'short', day: 'numeric' }))));
@@ -1230,10 +1230,10 @@ function renderMatches() {
     },
   })), new Set(points.map((m) => m.me.role || 'unknown')));
 
-  const days = new Map(Stats.groupBy(list.map(({ m }) => m), 'day').map((d) => [d.key, d]));
+  const days = new Map(Stats.groupBy(list, 'day').map((d) => [d.key, d]));
   let day = days.size > 1 ? null : [...days.keys()][0]; // A single day is already in the title.
-  const rows = shown.flatMap(({ m, i }) => {
-    const pace = Stats.perHour(state.matches, i, state.gaps);
+  const rows = shown.flatMap((m) => {
+    const pace = paces.get(m.id);
     const isOpen = open.has(m.id);
     const dayKey = Stats.periodKey(m.time, 'day');
     const starts = dayKey !== day && days.get(dayKey);
@@ -1255,7 +1255,7 @@ function renderMatches() {
               onclick: (e) => { e.stopPropagation(); showGames(m.note, (x) => x.note === m.note); },
             }, m.note)) : null)),
         el('td', {}, meters(m.me.scores)),
-        num(duration(m.me.seconds)), num(pace === null ? '–' : full(pace)), num(full(m.bloodpoints), 'points')),
+        num(duration(m.me.seconds)), num(!pace ? '–' : pace.about ? el('span', { title: ABOUT_PACE }, `~${full(pace.perHour)}`) : full(pace.perHour)), num(full(m.bloodpoints), 'points')),
       isOpen ? detailRow(open.get(m.id)) : null,
     ].filter(Boolean);
   });
@@ -1318,6 +1318,7 @@ function render() {
   if (totals.matches !== state.matches || totals.gaps !== state.gaps) {
     hours = Stats.allHours(state.matches, state.gaps);
     waits = Stats.allWaits(state.matches, state.gaps);
+    paces = Stats.allPaces(state.matches, hours, waits);
   }
   if (['matches', 'goals', 'challenges', 'behind', 'gaps', 'siteStats', 'sessionBreak'].some((k) => totals[k] !== state[k]) || totals.today !== today) {
     const { matches, goals, challenges, behind, gaps, siteStats, sessionBreak } = state;

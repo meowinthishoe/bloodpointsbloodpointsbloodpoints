@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const Stats = require('../src/stats');
 
-const { periodKey, summarise, groupBy, timeline, perHour } = Stats;
+const { periodKey, summarise, groupBy, timeline } = Stats;
 
 const at = (...a) => new Date(...a).getTime();
 
@@ -46,10 +46,44 @@ test('tables skip empty periods, the timeline keeps them without a total', () =>
 test('per hour runs from match end to match end, under an hour only', () => {
   const m = (min, seconds, bloodpoints) => ({ time: min * 60000, bloodpoints, me: { seconds } });
   const list = [m(200, 600, 5), m(30, 600, 30000), m(0, 600, 1)];
-  assert.equal(perHour(list, 1), 60000);
-  assert.equal(perHour(list, 0), null);
-  assert.equal(perHour(list, 2), null);
-  assert.equal(perHour(list, 1, [{ from: 0, to: 30 * 60000 }]), null);
+  list.forEach((x, i) => { x.id = i; });
+  assert.deepEqual([...Stats.allHours(list, [])], [[1, 0.5]]);
+  assert.deepEqual([...Stats.allHours(list, [{ from: 0, to: 30 * 60000 }])], []);
+});
+
+const MIN = 60000;
+const pacesOf = (list, gaps = []) => {
+  const paces = Stats.allPaces(list, Stats.allHours(list, gaps), Stats.allWaits(list, gaps));
+  return list.map((m) => { const p = paces.get(m.id); return p ? [p.perHour, p.about] : null; });
+};
+const played = (id, min, extra = {}, me = {}) => ({ id, time: min * MIN, bloodpoints: 30000, ...extra, me: { role: 'survivor', seconds: 600, ...me } });
+
+test('a game after a break gets the usual wait for its role in BP per hour', () => {
+  const list = [
+    played('back', 300), // after a long break: its 10 minutes and the usual 5
+    played('killer', 45, {}, { role: 'killer' }), // waited 20 minutes, which says nothing about survivor
+    played('b', 15), played('first', 0),
+  ];
+  assert.deepEqual(pacesOf(list), [[120000, true], [60000, false], [120000, false], [120000, true]]);
+  assert.deepEqual(pacesOf(list, [{ from: 0, to: 15 * MIN }])[2][1], true); // games may be missing in between
+});
+
+test('every game with bloodpoints has a BP per hour when any length is known', () => {
+  const list = [
+    played('custom', 700, { custom: true }), played('unknown', 600, { bloodpoints: null }),
+    played('no length', 500, {}, { seconds: null }), played('pasted', 400, { approx: true }),
+    played('began', 310, { source: 'screen', began: 300 * MIN }, { seconds: null, role: null }),
+    played('screen', 200, { source: 'screen' }, { seconds: null, role: null }),
+  ];
+  assert.deepEqual(pacesOf(list), [null, null, ...Array(4).fill([180000, true])]);
+  assert.deepEqual(pacesOf([played('x', 0, {}, { seconds: null })]), [null]);
+});
+
+test('a game read off the screen ended when it was read', () => {
+  const screen = (id, min) => played(id, min, { source: 'screen' }, { seconds: null });
+  const list = [played('site', 65), screen('b', 60), screen('a', 30)];
+  assert.deepEqual(pacesOf(list).slice(0, 2), [[120000, false], [60000, false]]);
+  assert.deepEqual([...Stats.allWaits(list, [])], [['site', 5 * MIN]]);
 });
 
 test('the whole history picks a readable bucket and starts at the first game', () => {

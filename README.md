@@ -14,13 +14,13 @@ The app checks for updates when it starts, each time you open its window, once a
 
 ## Where the numbers come from
 
-Every number comes from what [stats.deadbydaylight.com](https://stats.deadbydaylight.com/) sends for your account: your match history, and for the Stats tab its statistics. Nothing is estimated. These totals include offerings and event bonuses. The one exception is games read from your screen, described below.
+Every number comes from what [stats.deadbydaylight.com](https://stats.deadbydaylight.com/) sends for your account: your match history, and for the Stats tab its statistics. Nothing is estimated, apart from a BP per hour with a "~". These totals include offerings and event bonuses. The one exception is games read from your screen, described below.
 
 - The site only lists your most recent matches (30 at the time of writing). The app saves each one, so your history grows from the first sync onwards. Older matches can't be recovered.
 - If you play more matches between syncs than the site lists, the app warns you that some may be missing. Press **Hide** when you've seen it.
 - A match with no bloodpoints value shows "–" and is left out of totals. Custom matches are listed but not counted.
 - Matches count towards the day they started, in your computer's time zone. Weeks start on Monday.
-- BP per hour runs from the end of the previous match to the end of this one, and only shows when that is under an hour.
+- BP per hour runs from the end of the previous match to the end of this one. When that isn't known or is an hour or more, such as for your first game of the day, it is an estimate with a "~": how long the match took plus your usual wait as survivor or killer. Insights leaves those games out of BP per hour.
 
 ## Reading the scoreboard
 
