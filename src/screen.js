@@ -3,7 +3,7 @@
 // scoreboard. Pictures are read in memory and dropped; nothing is saved or sent.
 // The one exception is the picture of a new prestige, when that is turned on.
 const { desktopCapturer, nativeImage, screen } = require('electron');
-const { createPrestiges, createPurchase, createVisit, isSpending, readBloodweb } = require('./bloodweb');
+const { createMissed, createPrestiges, createPurchase, createVisit, readBloodweb, readLevels } = require('./bloodweb');
 const { createNameReader } = require('./characterName');
 const { createMapReader } = require('./mapName');
 const { createReader } = require('./scoreboard');
@@ -18,6 +18,9 @@ const LOOK_FOR_MAP = 1500; // while a match may begin: the name of the map shows
 const MAP_AFTER = 10 * 1000; // no match shows its map this soon after the bloodweb, but the crest of a new prestige may come
 const LOOK_AT_BLOODWEB = 300; // the crest of a new prestige shows for little more than a second
 const LOOK_AFTER_BUYING = 30; // until that crest shows, for a few seconds at most
+const LOOK_AFTER_FAILURE = 100; // when a look at the bloodweb gave no picture: the crest may be showing
+const MOST_TRIES = 20; // such looks in a row
+const SLOW = 700; // ms between two looks at the bloodweb that are worth a note
 const SAME_VISIT = 10 * 1000; // looks at the bloodweb closer together than this belong together
 const MOST_BYTES = 8 * 1024 * 1024; // Discord takes 10 MB
 
@@ -44,9 +47,10 @@ const toImage = (img) => ({ ...img.getSize(), data: img.toBitmap() });
  * `onSeen` what each look at it showed. `keepSitting` is as in createSitting.
  * While `wantsMap(time)` a look also has the `map` when its name shows, where
  * `mapNames` gives those you played. While `wantsPrestiges()`, `onPrestige` gets { number, name, file } of each new prestige.
+ * Its picture is of the page after it when the crest itself was missed. `note` gets lines for the log.
  * The `name` of the character is only read while `wantsName()`, and is one of those `characterNames` resolves to, or null.
  */
-function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPrestige, keepSitting, isWanted, wantsPrestiges, wantsName, characterNames, wantsMap, mapNames }) {
+function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPrestige, keepSitting, isWanted, wantsPrestiges, wantsName, characterNames, wantsMap, mapNames, note = () => {} }) {
   const reader = createReader();
   const maps = createMapReader({ more: mapNames });
   let open = false; // the game's window was there at the last look
@@ -55,9 +59,19 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
   const sitting = createSitting(onStopped, keepSitting);
   const characters = createNameReader({ names: characterNames });
   // Nothing waits for the name, so the next crest isn't missed. Without it there is still the picture.
-  const prestiges = createPrestiges(async ({ number, picture }) => {
-    const name = wantsName() ? await characters.read(toImage(picture)).catch(() => null) : null;
+  const passOn = async ({ number, picture }) => {
+    const name = wantsName() ? await characters.read(toImage(picture)).catch((e) => { note(`The name could not be read: ${e.message}`); return null; }) : null;
+    note(`Posting prestige ${number ?? 'unclear'}, name ${!wantsName() ? 'turned off' : name ? 'read' : 'unclear'}`);
     onPrestige({ number, name, file: toFile(picture) });
+  };
+  const missed = createMissed((found) => {
+    note(`The crest of prestige ${found.number} was missed, but the page shows it`);
+    seen.prestige = { time: Date.now(), value: found.number };
+    passOn(found);
+  });
+  const prestiges = createPrestiges((found) => {
+    missed.forget();
+    passOn(found);
   });
   const visit = createVisit();
   const purchase = createPurchase();
@@ -101,14 +115,35 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
     return LOOK_AT_GAME;
   }
 
-  /** Keeps how far apart the looks at the bloodweb are, for the Status window. */
-  function measure(time) {
+  let shown = ''; // what the last look at the bloodweb had, as in the log
+  /** Notes what is at the bloodweb, when that is something else than at the last look. */
+  function describe({ prestige }, { spending, unlocked, now }) {
+    const text = prestige ? `crest ${prestige.number ?? 'unclear'}` : spending ? `buying levels, ${spending.from ?? '?'} to ${spending.to ?? '?'}`
+      : unlocked ? 'unlocks' : now !== null ? `page of prestige ${now}` : 'nothing known';
+    if (text !== shown) note(`Bloodweb: ${text}`);
+    shown = text;
+  }
+
+  let tries = 0; // looks without a usable picture, in a row
+  /** When to look again after one. `otherwise` is for when you aren't at the bloodweb. */
+  function lookSoon(why, otherwise) {
+    tries += 1;
+    if (!wantsPrestiges() || tries > MOST_TRIES || !visit.see({ time: Date.now(), open: false })) return otherwise;
+    note(`No picture at the bloodweb: ${why}`);
+    return LOOK_AFTER_FAILURE;
+  }
+
+  /** Keeps how far apart the looks at the bloodweb are, for the Status window. `took` is how long the last picture took. */
+  function measure(time, took) {
     const last = seen.bloodweb;
     if (!last || time - last.time > SAME_VISIT) {
       seen.bloodweb = { time, looks: 1, total: 0, longest: 0 };
+      note('Bloodweb: opened');
+      shown = '';
       return;
     }
     const gap = time - last.time;
+    if (gap > SLOW) note(`${gap} ms between two looks, ${took} of them for the picture`);
     seen.bloodweb = { time, looks: last.looks + 1, total: last.total + gap, longest: Math.max(last.longest, gap) };
   }
 
@@ -121,25 +156,34 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
     }
     // Only list the windows while the game isn't open: a picture costs far more.
     if (!wasOpen && !await capture({ width: 0, height: 0 })) return LOOK_FOR_GAME;
+    const asked = Date.now();
     const source = await captureWhole();
-    if (!source) return LOOK_FOR_GAME;
+    if (!source) {
+      const wait = lookSoon('the window was not found', LOOK_FOR_GAME);
+      open = wasOpen && wait !== LOOK_FOR_GAME;
+      return wait;
+    }
     open = true;
     if (!source.thumbnail.isEmpty()) {
       const image = toImage(source.thumbnail);
       const time = Date.now();
       seen.game = { time, width: image.width, height: image.height };
-      if (isBlack(image)) return LOOK_AT_GAME;
+      if (isBlack(image)) return lookSoon('it was black', LOOK_AT_GAME);
+      tries = 0;
       seen.picture = { time };
       let bloodweb = null;
       if (wantsPrestiges()) {
         bloodweb = readBloodweb(image);
+        const levels = readLevels(image);
         prestiges.see({ time, prestige: bloodweb.prestige, picture: source.thumbnail });
+        if (!bloodweb.prestige) missed.see({ ...levels, picture: source.thumbnail });
         if (bloodweb.open) mapFrom = time + MAP_AFTER;
         const { prestige } = bloodweb;
         if (prestige) seen.prestige = { time, value: prestige.number };
         if (visit.see({ time, open: bloodweb.open })) {
-          measure(time);
-          if (purchase.see({ time, spending: !prestige && isSpending(image), prestige })) return LOOK_AFTER_BUYING;
+          measure(time, time - asked);
+          describe(bloodweb, levels);
+          if (purchase.see({ time, spending: !prestige && levels.spending !== null, prestige })) return LOOK_AFTER_BUYING;
           // Reading text takes long enough to miss the crest, so that goes at its usual pace, and nothing waits for it.
           if (!reading && !prestige && time - lastRead >= (mayBegin(time) ? LOOK_FOR_MAP : LOOK_AT_GAME)) {
             reading = readNumbers(image, time, bloodweb).catch((e) => { seen.error = e.message; }).finally(() => { reading = null; });
@@ -150,16 +194,19 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
       await reading; // so an older picture never comes after this one
       return readNumbers(image, time, bloodweb);
     }
-    return LOOK_AT_GAME;
+    return lookSoon('it was empty', LOOK_AT_GAME);
   }
 
   let told = false;
   const loop = async () => {
     let failed = false; // then nothing is known about the window
     const wait = await look().catch((e) => {
+      if (seen.error !== e.message) note(`A look failed: ${e.message}`);
       seen.error = e.message;
       failed = true;
-      return LOOK_FOR_GAME;
+      const wait = lookSoon('it failed', LOOK_FOR_GAME);
+      open = told && wait !== LOOK_FOR_GAME;
+      return wait;
     });
     if (!failed && open !== told) {
       told = open;

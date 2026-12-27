@@ -113,6 +113,8 @@ These are off until you turn them on in **Settings**, and need scoreboard readin
 **Post a screenshot of each prestige to Discord** posts a picture of the game when a character reaches a new prestige, from 1 to 100. It has a webhook link of its own, so it can go to another channel.
 
 - The app notices the crest that shows in the middle of the bloodweb. While the bloodweb is open it looks two or three times a second.
+- If it misses the crest after **Spend bloodpoints**, it posts the page that shows once you press OK, with the new prestige beside the name.
+- If a prestige is missed, open **Status** at the bottom of the window soon after it and press **Report a problem**. That copies what the app saw at the bloodweb and when, without pictures, names or links. It is kept in `%APPDATA%\bloodpoint-tracker\log.txt`, and goes nowhere unless you paste it.
 - The picture is the whole game window, with all that is on it, such as the chat. **Post a test** posts what the game shows at that moment.
 - With the picture it says who it was, such as "Vee Boonyasak is now Prestige 63". **Character name** and **Prestige level** turn off either part.
 - The name is read above "BLOODWEB LEVEL 1", where a splash of blood can cover its first letters. The app then takes the character that fits best, so once in a while it can be wrong, and it leaves the name out when it can't tell. It knows the names from your games and from the list of characters on the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/).

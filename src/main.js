@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, shell, Tray } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, screen, shell, Tray } = require('electron');
 const { addScreenGame, brief, LONGEST_NOTE, forgetEvents, fromResponse, merge, noteEvents, noteLatest, noteSession, removeGame, restore, setNote } = require('./matches');
 const { CAP, addBalance, mergeBalances } = require('./balance');
 const { createBackups } = require('./backup');
@@ -25,6 +25,7 @@ const { createStore, BALANCES, SITE_STATS, SPARE_TEXTS, WEBHOOK, WIKI } = requir
 const { byPerk, createTiers, markBest } = require('./tiers');
 const { createUpdater } = require('./updater');
 const { createWebhook, prestigeMessage, prestigeText, sessionMessage } = require('./webhook');
+const { createLog } = require('./log');
 const { createWeek, withKnown } = require('./week');
 const { createWiki, withPictures, withPortraits } = require('./wiki');
 const site = require('./site');
@@ -66,6 +67,7 @@ let discord;
 let discordSays = ''; // for the Settings window
 let party = 1; // how many you say you play with, until you stop playing
 let asking = null; // a timer, for the result of the last game
+let log; // what happened at the bloodweb, for a report
 let webhook;
 let prestigeWebhook; // the one for pictures of a new prestige
 let webhookStore; // the links of both, apart from the games
@@ -728,6 +730,25 @@ const status = () => ({
   readScreen: store.get().readScreen, seen: screenReader.seen(), now: Date.now(),
 });
 
+/** What to send to whoever looks into a problem. It has no links, names or games. */
+function report() {
+  const { game, bloodweb, prestige, error } = screenReader.seen();
+  const time = (it) => (it ? new Date(it.time).toLocaleString('en-US') : 'never');
+  const { size, scaleFactor } = screen.getPrimaryDisplay();
+  const s = store.get();
+  const shows = prestigeShows();
+  return [
+    `Bloodpoint Tracker ${app.getVersion()}, ${process.platform} ${process.getSystemVersion()}, ${new Date().toLocaleString('en-US')}`,
+    `Screen ${size.width} x ${size.height} at ${scaleFactor * 100}%. ${screen.getAllDisplays().length} in all.`,
+    `Scoreboard reading ${s.readScreen ? 'on' : 'off'}, prestiges ${s.prestigeOn ? 'on' : 'off'}, link ${webhookStore.get().prestigeWebhook ? 'saved' : 'missing'}, name ${shows.showName ? 'on' : 'off'}, level ${shows.showLevel ? 'on' : 'off'}`,
+    `Game last seen ${time(game)}${game ? `, ${game.width} x ${game.height}` : ''}`,
+    `Bloodweb last seen ${time(bloodweb)}${bloodweb?.looks > 1 ? `, ${bloodweb.looks} looks, ${Math.round(bloodweb.total / (bloodweb.looks - 1))} ms apart, at most ${bloodweb.longest}` : ''}`,
+    `Prestige last seen ${time(prestige)}`,
+    `Problems: ${[error, prestigeWebhook.problem()].filter(Boolean).join(' / ') || 'none'}`,
+    '', log.text() || 'Nothing in the log yet.',
+  ].join('\n');
+}
+
 const siteIsOpen = () => Boolean(siteWin && !siteWin.isDestroyed());
 
 async function openSite() {
@@ -1095,6 +1116,8 @@ if (!app.requestSingleInstanceLock()) {
     const changelog = readChangelog();
     if (!store.isNew) news = changesSince(changelog, store.get().seenVersion, app.getVersion());
     if (store.get().seenVersion !== app.getVersion()) store.update({ seenVersion: app.getVersion() });
+    log = createLog(path.join(app.getPath('userData'), 'log.txt'));
+    log.add(`Started version ${app.getVersion()}`);
     webhookStore = createStore(path.join(app.getPath('userData'), 'webhook.json'), WEBHOOK);
     webhook = createWebhook({ fetch: (url, options) => net.fetch(url, options), cache: webhookStore, onChange: () => send('settings', settings()) });
     prestigeWebhook = createWebhook({ fetch: (url, options) => net.fetch(url, options), cache: prestigeCache(), onChange: () => send('settings', settings()) });
@@ -1102,7 +1125,11 @@ if (!app.requestSingleInstanceLock()) {
     screenReader = createScreenReader({
       isWanted: () => store.get().readScreen,
       wantsPrestiges: () => store.get().prestigeOn && Boolean(webhookStore.get().prestigeWebhook),
-      onPrestige: (found) => prestigeWebhook.send(prestigeMessage(found, prestigeShows())),
+      onPrestige: async (found) => {
+        await prestigeWebhook.send(prestigeMessage(found, prestigeShows()));
+        log.add(prestigeWebhook.problem() ? `Not posted: ${prestigeWebhook.problem()}` : 'Posted');
+      },
+      note: (text) => log.add(text),
       wantsName: () => store.get().prestigeName,
       characterNames: () => characterNames(wiki),
       onGame: (game) => {
@@ -1184,6 +1211,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('export', (_e, kind) => exportGames(kind));
     ipcMain.handle('sync', () => (sync.status === 'signedout' ? openSite() : syncNow()));
     ipcMain.handle('status', () => status());
+    ipcMain.handle('copy-report', () => clipboard.writeText(report()));
     ipcMain.handle('settings', () => settings());
     ipcMain.handle('set-setting', (_e, name, on) => setSetting(name, on));
     ipcMain.handle('set-overlay-corner', (_e, corner) => setOverlayCorner(corner));

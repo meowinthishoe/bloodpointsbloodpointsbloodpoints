@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('tracker', {
   saveRecap: () => ipcRenderer.invoke('recap-save'),
   exportGames: (kind) => ipcRenderer.invoke('export', kind),
   status: () => ipcRenderer.invoke('status'),
+  copyReport: () => ipcRenderer.invoke('copy-report'),
   settings: () => ipcRenderer.invoke('settings'),
   onSettings: on('settings'),
   setSetting: (name, value) => ipcRenderer.invoke('set-setting', name, value),

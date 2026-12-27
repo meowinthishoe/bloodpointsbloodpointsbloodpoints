@@ -2325,6 +2325,12 @@ $('show-status').addEventListener('click', async () => {
 });
 $('status-dialog').addEventListener('close', () => clearInterval(statusTimer));
 $('status-close').addEventListener('click', () => $('status-dialog').close());
+$('report').addEventListener('click', async () => {
+  await tracker.copyReport();
+  $('report').textContent = 'Copied';
+  $('report-text').textContent = 'The report is copied. Paste it in a message to whoever looks into it.';
+  setTimeout(() => { $('report').textContent = 'Report a problem'; }, 2000);
+});
 
 $('news-close').addEventListener('click', () => $('news-dialog').close());
 $('show-changelog').addEventListener('click', async () => showNews(await tracker.changelog(), 'What\'s new'));
