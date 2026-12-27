@@ -83,32 +83,26 @@
     });
   }
 
-  /**
-   * Bloodpoints per hour as the userscript works it out: from the end of the
-   * previous match to the end of this one, only when that is under an hour.
-   * `matches` must be newest first. Null when it can't be worked out.
-   */
-  function perHour(matches, index, gaps = []) {
-    const hours = hoursFor(matches, index, gaps);
-    return hours === null ? null : Math.round(matches[index].bloodpoints / hours);
-  }
-
   /** The game before `matches[index]`, or null when the time between the two isn't known. */
   function before(matches, index, gaps) {
     const m = matches[index];
     const prev = matches[index + 1];
     if (!prev || m.custom) return null;
-    if (m.me.seconds === null || prev.me.seconds === null) return null;
+    if (!endKnown(m) || !endKnown(prev)) return null;
     if (m.approx || prev.approx) return null; // Start times only known to the minute.
     return gaps.some((g) => g.from < m.time && g.to > prev.time) ? null : prev;
   }
 
-  /** The hours `perHour` divides by, or null. */
+  /**
+   * The hours a game counts for, as the userscript works it out: from the end of
+   * the previous match to the end of this one, only when that is under an hour.
+   * `matches` must be newest first. Null when it can't be worked out.
+   */
   function hoursFor(matches, index, gaps = []) {
     const m = matches[index];
     const prev = before(matches, index, gaps);
     if (!prev || !Number.isFinite(m.bloodpoints)) return null;
-    const hours = (m.time - prev.time + (m.me.seconds - prev.me.seconds) * 1000) / 3600000;
+    const hours = (endOf(m) - endOf(prev)) / 3600000;
     return hours > 0 && hours < 1 ? hours : null;
   }
 
@@ -123,6 +117,46 @@
   }
 
   /**
+   * Bloodpoints per hour of each game, by id: { perHour, about }. A game without
+   * known hours, such as the first after a break, counts for its own length and
+   * the usual wait before a game in that role. `about` is true for those. `hours`
+   * is from allHours and `waits` from allWaits.
+   */
+  function allPaces(matches, hours, waits) {
+    const usual = new Map(); // role -> { wait, length } in milliseconds
+    const usualFor = (role) => {
+      if (!usual.has(role)) {
+        const same = matches.filter((m) => !m.custom && m.me.role === role);
+        const middle = (value) => median(same.map(value).filter(Number.isFinite)) ?? median(matches.filter((m) => !m.custom).map(value).filter(Number.isFinite));
+        usual.set(role, { wait: middle((m) => waits.get(m.id)) ?? 0, length: middle(lengthOf) });
+      }
+      return usual.get(role);
+    };
+    const paces = new Map();
+    for (const m of matches) {
+      if (m.custom || !Number.isFinite(m.bloodpoints)) continue;
+      const about = !hours.has(m.id);
+      const { wait, length } = about ? usualFor(m.me.role) : {};
+      const spent = about ? ((lengthOf(m) ?? length) + wait) / 3600000 : hours.get(m.id);
+      if (spent > 0) paces.set(m.id, { perHour: Math.round(m.bloodpoints / spent), about });
+    }
+    return paces;
+  }
+
+  /** How long a game took in milliseconds, or null. */
+  function lengthOf(m) {
+    if (m.me.seconds !== null) return m.me.seconds * 1000;
+    return m.source === 'screen' && Number.isFinite(m.began) ? m.time - m.began : null;
+  }
+
+  /** The middle one, or null for an empty list. */
+  function median(values) {
+    const sorted = [...values].sort((a, b) => a - b);
+    const half = sorted.length / 2;
+    return sorted.length ? (sorted[Math.ceil(half) - 1] + sorted[Math.floor(half)]) / 2 : null;
+  }
+
+  /**
    * How long you waited for each game, by id: the milliseconds from the end of
    * the one before it to its start, so the scoreboard, menus, queue and lobby.
    * An hour or more is a break, not waiting.
@@ -130,7 +164,7 @@
   function allWaits(matches, gaps) {
     const waits = new Map();
     matches.forEach((m, i) => {
-      const prev = before(matches, i, gaps);
+      const prev = m.me.seconds === null ? null : before(matches, i, gaps); // without it, `time` isn't the start
       const wait = prev && m.time - endOf(prev);
       if (prev && wait >= 0 && wait < BREAK) waits.set(m.id, wait);
     });
@@ -205,13 +239,11 @@
    */
   function waiting(list, waits) {
     const known = list.filter((m) => waits.has(m.id));
-    const sorted = known.map((m) => waits.get(m.id)).sort((a, b) => a - b);
-    const half = sorted.length / 2;
-    const waited = sorted.reduce((a, b) => a + b, 0);
+    const waited = known.reduce((sum, m) => sum + waits.get(m.id), 0);
     const played = known.reduce((sum, m) => sum + m.me.seconds * 1000, 0);
     return {
-      usual: sorted.length ? (sorted[Math.ceil(half) - 1] + sorted[Math.floor(half)]) / 2 : null,
-      share: waited + played ? waited / (waited + played) : null, of: sorted.length,
+      usual: median(known.map((m) => waits.get(m.id))),
+      share: waited + played ? waited / (waited + played) : null, of: known.length,
     };
   }
 
@@ -259,6 +291,7 @@
   const sessionBreak = () => pause;
   /** When a game ended. One read off the screen has that as its time already. */
   const endOf = (m) => m.time + (m.source === 'screen' ? 0 : (m.me.seconds || 0) * 1000);
+  const endKnown = (m) => m.source === 'screen' || m.me.seconds !== null;
 
   /** The games of the sitting that `matches[index]` is in. `matches` must be newest first. */
   function sessionAt(matches, index) {
@@ -280,7 +313,7 @@
   function sessionOf(list) {
     const [newest, first] = [list[0], list[list.length - 1]];
     const start = first.source === 'screen' ? first.began ?? null : first.time;
-    const known = start !== null && (newest.source === 'screen' || newest.me.seconds !== null);
+    const known = start !== null && endKnown(newest);
     return { list, end: endOf(newest), ms: known ? endOf(newest) - start : null, best: bests(list).game, ...summarise(list) };
   }
 
@@ -298,10 +331,9 @@
   function pace(list) {
     if (list.length < 2) return null;
     const first = list[list.length - 1];
-    const known = first.source === 'screen' || first.me.seconds !== null;
     const sum = summarise(list.slice(0, -1));
     const ms = endOf(list[0]) - endOf(first);
-    return known && !sum.unknown && sum.total && ms > 0 ? Math.round(sum.total / (ms / 3600000)) : null;
+    return endKnown(first) && !sum.unknown && sum.total && ms > 0 ? Math.round(sum.total / (ms / 3600000)) : null;
   }
 
   /** What the message about the games of a session tells, or null when none of them counts. Needs what `brief` adds. */
@@ -802,7 +834,7 @@
   }
 
   return {
-    NO_OFFERING, BREAK, periodStart, periodKey, inPeriod, summarise, split, groupBy, timeline, fullTimeline, bests, byCharacter, perHour,
-    allHours, allWaits, waiting, results, insights, isIn, week, buildKey, hasBuild, profile, splitNote, CHALLENGES, AIMS, ownChallenge, challengeProgress, sessionAt, lastSession, sessionNow, sessionDetails, sessionsOver, wasSeen, SESSION_BREAKS, setSessionBreak, sessionBreak, endOf, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, onceGoal, streaks, winStreaks, search, balanceDays, recap,
+    NO_OFFERING, BREAK, periodStart, periodKey, inPeriod, summarise, split, groupBy, timeline, fullTimeline, bests, byCharacter,
+    allHours, allPaces, allWaits, waiting, results, insights, isIn, week, buildKey, hasBuild, profile, splitNote, CHALLENGES, AIMS, ownChallenge, challengeProgress, sessionAt, lastSession, sessionNow, sessionDetails, sessionsOver, wasSeen, SESSION_BREAKS, setSessionBreak, sessionBreak, endOf, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, onceGoal, streaks, winStreaks, search, balanceDays, recap,
   };
 });
