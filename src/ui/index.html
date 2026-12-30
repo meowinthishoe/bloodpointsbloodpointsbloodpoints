@@ -65,7 +65,7 @@
           <span id="rift-left" class="dim"></span>
         </div>
         <div id="rift-body">
-          <div id="rift-tier-box"><label for="rift-tier">Your tier</label><button id="rift-less" title="One tier less" aria-label="One tier less">−</button><input id="rift-tier" type="number" min="0" max="100" step="1" placeholder="–"><button id="rift-more" title="One tier more" aria-label="One tier more">+</button></div>
+          <div id="rift-tier-box"><label for="rift-tier">Your tier</label><button id="rift-less" title="One tier less" aria-label="One tier less">−</button><input id="rift-tier" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="–"><button id="rift-more" title="One tier more" aria-label="One tier more">+</button></div>
           <div id="rift-main" class="rift-part"></div>
           <div id="rift-deep" class="rift-part"></div>
         </div>
@@ -406,6 +406,10 @@
   <label class="setting">
     <span><strong>Track my Rift Pass</strong> Shows your tier, how far you are in the main pass (tier 70) and the deep pass (tier 100), and how long until it ends. The dates come from the Dead by Daylight Wiki.</span>
     <input data-setting="showRift" type="checkbox" role="switch">
+  </label>
+  <label class="setting">
+    <span><strong>Read my Rift Pass tier off the game</strong> Open the Rift Pass in the game for a few seconds, and your tier is updated. You can still type it. Needs "Track my Rift Pass" and scoreboard reading.</span>
+    <input data-setting="readRift" type="checkbox" role="switch">
   </label>
   <label class="setting">
     <span><strong>Note events</strong> Games you play during an event in the game get its name as a note, also those you already have. So you can find and compare them. Turn it off to take these notes off again. The events come from dbd.tricky.lol, a fan site, and the wiki.</span>

@@ -176,10 +176,17 @@ function riftNow(a) {
   return { pass: pass && { name: pass.name, until: pass.until }, isKnown, mine: mine && mine.time >= since ? mine : null };
 }
 
-function setRiftTier(tier) {
+function setRiftTier(tier, by = 'hand') {
   if (!isTier(tier)) return;
-  store.update({ rift: { tier, time: Date.now(), by: 'hand' } });
+  store.update({ rift: { tier, time: Date.now(), by } });
   sendState();
+}
+
+/** The Rift Pass screen showed this tier. It shows it for as long as you are there, so only something new is saved. */
+function onRift(tier) {
+  if (riftNow(active())?.mine?.tier === tier) return;
+  log.add('Read a Rift Pass tier off the game');
+  setRiftTier(tier, 'screen');
 }
 
 /** Asks which Rift Pass is open, when that is due. */
@@ -1149,6 +1156,7 @@ const SETTINGS = {
   tellMilestones: stored('tellMilestones'),
   showWeek: { ...stored('showWeek'), set: (on) => { store.update({ showWeek: on }); if (on) markEvents(); } },
   showRift: { ...stored('showRift'), set: (on) => { store.update({ showRift: on }); sendState(); checkRift(); } },
+  readRift: stored('readRift'),
   noteEvents: { get: () => notesEvents(), set: setNoteEvents },
   discord: {
     label: 'Show what I play on my Discord profile',
@@ -1371,6 +1379,8 @@ if (!app.requestSingleInstanceLock()) {
       },
       wantsMap: (time) => store.get().discord && discordParts().includes('map') && phase.awaitsMap(time),
       mapNames: () => [...new Set(store.get().matches.map((m) => m.map).filter(Boolean))],
+      wantsRift: () => store.get().showRift && store.get().readRift,
+      onRift,
       onBalance,
       onStopped,
       onSeen: (look) => {

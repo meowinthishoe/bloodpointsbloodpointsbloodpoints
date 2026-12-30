@@ -49,12 +49,13 @@ test('the wiki is asked once a day, and an older answer beats none', async () =>
 });
 
 test('progress counts the main pass to 70 and the deep pass to 100', () => {
-  const at = (tier, days = 10) => Stats.riftProgress(tier, END, END - days * DAY);
+  // The game shows the tier you are working on, which is one more than you have.
+  const at = (have, days = 10) => Stats.riftProgress(have + 1, END, END - days * DAY);
   assert.deepEqual(at(45), { main: { done: 45, of: 70, left: 25, perDay: 2.5 }, deep: { done: 0, of: 30, left: 55, perDay: 5.5 }, left: 10 * DAY });
   assert.deepEqual(at(85).main, { done: 70, of: 70, left: 0, perDay: 0 });
   assert.deepEqual([at(85).deep.done, at(85).deep.left, at(100).deep.left], [15, 15, 0]);
   assert.equal(at(60, 0.25).main.perDay, 10); // On the last day, all that is left.
   assert.deepEqual([Stats.riftProgress(10, null, 0).left, Stats.riftProgress(10, null, 0).main.perDay], [null, null]);
-  assert.deepEqual([0, 100, 101, -1, 4.5, NaN, '7'].map(isTier), [true, true, false, false, false, false, false]);
+  assert.deepEqual([1, 101, 102, 0, 4.5, NaN, '7'].map(isTier), [true, true, false, false, false, false, false]);
   assert.deepEqual([lasting(34 * DAY + 20.6 * 3600000), lasting(5.2 * 3600000), lasting(-1)], ['34d 20h', '5h 12m', '0h 0m']);
 });

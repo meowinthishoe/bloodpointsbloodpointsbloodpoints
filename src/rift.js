@@ -6,7 +6,7 @@ const { WIKI, eventTime } = require('./week');
 const KEEP = 24 * 60 * 60 * 1000;
 const KEEP_NONE = 60 * 60 * 1000; // while no pass is open, or the wiki didn't answer: the next one can be listed any moment
 const TIMEOUT = 15 * 1000;
-const LAST_TIER = 100; // after it there is only one that repeats
+const ENDLESS_TIER = 101; // what the game shows as ∞, after tier 100: it repeats until the pass ends
 
 /** The passes in the wiki's table: [{ id, name, from, until }]. `until` is null while it isn't known. */
 function fromWiki(answer) {
@@ -49,6 +49,7 @@ function createRift({ fetch, cache, now = Date.now }) {
   };
 }
 
-const isTier = (n) => Number.isInteger(n) && n >= 0 && n <= LAST_TIER;
+/** Whether it is a tier as the game shows it: the one you are working on. */
+const isTier = (n) => Number.isInteger(n) && n >= 1 && n <= ENDLESS_TIER;
 
-module.exports = { LAST_TIER, createRift, fromWiki, isTier, openAt };
+module.exports = { ENDLESS_TIER, createRift, fromWiki, isTier, openAt };

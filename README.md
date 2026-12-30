@@ -89,8 +89,11 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 
 ## Rift Pass
 
-Turn on **Track my Rift Pass** in **Settings**, and type the tier you are on, or press **+** each time you get one.
+Turn on **Track my Rift Pass** in **Settings**, and type the tier that the game shows in the ring at the top left of the Rift Pass screen. Press **+** each time you get one.
 
+To have it read instead, also turn on **Read my Rift Pass tier off the game**. Then open the Rift Pass in the game and stay there for a few seconds. This needs scoreboard reading, works in any language, and only looks at the Dead by Daylight window. You can still type it.
+
+- The game shows the tier you are working on, so at tier 36 you have 35. After tier 100 it shows ∞, and you have them all.
 - The main pass is tier 1 to 70, and the deep pass 71 to 100. For both you see how many tiers are left, and how many a day that is until the pass ends.
 - Which pass is open and when it ends comes from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/), which the app asks once a day while this is on. Nothing about you is sent. The wiki only gives the day, so the app counts to 11 AM in New York, when a pass usually ends.
 - When a new pass starts, your tier starts over.

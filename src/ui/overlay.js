@@ -41,7 +41,7 @@ function draw({ lines, today, session, balance, rift, goals, last, note, corner,
   $('rows').replaceChildren(...[
     shows('session') && row('This session', session ? `${games(session.matches)}, ${full(session.total)}` : 'No games yet'),
     shows('perHour') && row('BP per hour', session ? full(session.perHour) : '–'),
-    shows('rift') && rift && row(rift.tier === null ? 'Rift Pass' : `Rift tier ${rift.tier}`, rift.left || ''),
+    shows('rift') && rift && row(rift.tier === null ? 'Rift Pass' : `Rift tier ${rift.tier > 100 ? '∞' : rift.tier}`, rift.left || ''),
     shows('balance') && balance !== null && row('Balance', full(balance)),
     !only && note && row('Note on', note),
   ].filter(Boolean));

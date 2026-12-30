@@ -1,7 +1,8 @@
 # Changelog
 
 ## 1.31.0
-- You can track your Rift Pass. Turn on "Track my Rift Pass" in Settings and type the tier you are on. It shows how far you are in the main pass (tier 70) and the deep pass (tier 100), and how many tiers a day you need for each.
+- You can track your Rift Pass. Turn on "Track my Rift Pass" in Settings and type the tier that the game shows. It shows how far you are in the main pass (tier 70) and the deep pass (tier 100), and how many tiers a day you need for each.
+- Or let the app read it: turn on "Read my Rift Pass tier off the game", and open the Rift Pass in the game for a few seconds. It works in any language, and knows the ∞ after tier 100.
 - It counts down to the end of the pass. The dates come from the Dead by Daylight Wiki, so the next pass shows up by itself, and your tier starts over with it.
 - The small window on top of the game can show your tier and the time left too. Tick "Rift Pass" under that setting.
 

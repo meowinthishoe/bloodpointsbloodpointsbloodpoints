@@ -165,8 +165,7 @@ button.tile:focus-visible { outline-offset: -3px; }
 #rift-tier-box { display: flex; align-items: center; gap: 6px; }
 #rift-tier-box label { margin-right: 4px; white-space: nowrap; }
 #rift-tier-box button { width: 36px; padding: 0; font-size: 18px; }
-#rift-tier { width: 64px; text-align: center; font-weight: 600; appearance: textfield; }
-#rift-tier::-webkit-inner-spin-button { display: none; }
+#rift-tier { width: 64px; text-align: center; font-weight: 600; }
 .rift-part { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-variant-numeric: tabular-nums; }
 .rift-part .progress { grid-column: 1 / -1; }
 .goal .progress, .goal > :last-child { grid-column: 1 / -1; }

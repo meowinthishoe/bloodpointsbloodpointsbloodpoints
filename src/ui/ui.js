@@ -278,6 +278,8 @@ function renderGoals() {
     el('span', {}, t.challenge.text))));
 }
 
+const ENDLESS_TIER = Stats.DEEP_PASS + 1; // The game shows ∞.
+const tierText = (tier) => (tier === ENDLESS_TIER ? '∞' : tier ?? '');
 /** One part of the Rift Pass: its bar, and what is still to do for it. */
 function riftPart(node, name, part) {
   const fill = el('i', { className: part && !part.left ? 'full' : '' });
@@ -304,20 +306,21 @@ function renderRift() {
   $('rift-left').title = until ? 'The wiki only gives the day. The app counts to 11 AM in New York, when a pass usually ends.' : '';
   $('rift-left').textContent = until ? `Ends in ${left} (${date(until, { month: 'long', day: 'numeric' })})`
     : !isKnown ? 'Its last day could not be loaded from the wiki' : pass && !isOver ? 'Its last day is not known yet' : 'The next pass is not listed yet';
-  if (document.activeElement !== $('rift-tier')) $('rift-tier').value = progress ? mine.tier : '';
-  $('rift-less').disabled = !progress || mine.tier <= 0;
-  $('rift-more').disabled = Boolean(progress) && mine.tier >= Stats.DEEP_PASS;
+  if (document.activeElement !== $('rift-tier')) $('rift-tier').value = tierText(progress && mine.tier);
+  $('rift-less').disabled = !progress || mine.tier <= 1;
+  $('rift-more').disabled = Boolean(progress) && mine.tier >= ENDLESS_TIER;
   riftPart($('rift-main'), `Main pass, tier ${Stats.MAIN_PASS}`, progress?.main);
   riftPart($('rift-deep'), `Deep pass, tier ${Stats.DEEP_PASS}`, progress?.deep);
-  $('rift-text').textContent = progress ? `${mine.by === 'screen' ? 'Read from the game' : 'Entered'} ${when(mine.time)}` : 'Type the tier you are on.';
+  $('rift-text').textContent = progress ? `${mine.by === 'screen' ? 'Read from the game' : 'Entered'} ${when(mine.time)}` : 'Type the tier that the game shows on the Rift Pass screen. If it shows ∞, type 101.';
 }
 function saveTier(tier) {
-  if (Number.isInteger(tier) && tier >= 0 && tier <= Stats.DEEP_PASS) tracker.setRiftTier(tier);
-  else $('rift-tier').value = state.rift.mine?.tier ?? '';
+  if (Number.isInteger(tier) && tier >= 1 && tier <= ENDLESS_TIER) tracker.setRiftTier(tier);
+  else tier = state.rift.mine?.tier;
+  $('rift-tier').value = tierText(tier);
 }
-$('rift-tier').addEventListener('change', () => saveTier($('rift-tier').value === '' ? NaN : Number($('rift-tier').value)));
+$('rift-tier').addEventListener('change', () => saveTier($('rift-tier').value.trim() === '∞' ? ENDLESS_TIER : Number($('rift-tier').value)));
 $('rift-less').addEventListener('click', () => saveTier(state.rift.mine.tier - 1));
-$('rift-more').addEventListener('click', () => saveTier((state.rift.mine?.tier ?? 0) + 1));
+$('rift-more').addEventListener('click', () => saveTier((state.rift.mine?.tier ?? 1) + 1));
 
 /** A backup with more games than the app, as after a lost or damaged history. */
 function behindNote() {
