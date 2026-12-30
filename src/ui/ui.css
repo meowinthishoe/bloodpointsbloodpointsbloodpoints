@@ -160,6 +160,15 @@ button.tile:focus-visible { outline-offset: -3px; }
 #goals { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 12px; }
 .goal { display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 6px 12px; padding: 11px 20px 10px; text-align: left; background: var(--surface); border-color: var(--line); border-radius: 10px; font-variant-numeric: tabular-nums; }
 .progress { display: block; height: 8px; overflow: hidden; background: #35424c; border-radius: 4px; }
+#rift { margin: 12px 0 0; }
+#rift-body { display: grid; grid-template-columns: auto 1fr 1fr; align-items: center; gap: 12px 28px; margin: 10px 0 8px; }
+#rift-tier-box { display: flex; align-items: center; gap: 6px; }
+#rift-tier-box label { margin-right: 4px; white-space: nowrap; }
+#rift-tier-box button { width: 36px; padding: 0; font-size: 18px; }
+#rift-tier { width: 64px; text-align: center; font-weight: 600; appearance: textfield; }
+#rift-tier::-webkit-inner-spin-button { display: none; }
+.rift-part { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-variant-numeric: tabular-nums; }
+.rift-part .progress { grid-column: 1 / -1; }
 .goal .progress, .goal > :last-child { grid-column: 1 / -1; }
 .goal strong { white-space: nowrap; }
 .goal .plan { display: block; }
@@ -553,6 +562,8 @@ input[role="switch"]:checked::before { background: var(--night); transform: tran
   .players td, .players th { padding-left: 8px; padding-right: 8px; }
 }
 @media (max-width: 960px) {
+  #rift-body { grid-template-columns: 1fr 1fr; }
+  #rift-tier-box { grid-column: 1 / -1; }
   .wrap { padding: 0 20px; }
   header { padding-left: 20px; }
   footer { flex-wrap: wrap; padding: 5px 20px; gap: 4px 16px; }

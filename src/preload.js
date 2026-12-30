@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('tracker', {
   setNote: (id, text) => ipcRenderer.invoke('set-note', id, text),
   removeGame: (id) => ipcRenderer.invoke('remove-game', id),
   setGoals: (goals) => ipcRenderer.invoke('set-goals', goals),
+  setRiftTier: (tier) => ipcRenderer.invoke('set-rift-tier', tier),
   restoreBackup: () => ipcRenderer.invoke('restore-backup'),
   chooseBackupFolder: () => ipcRenderer.invoke('choose-backup-folder'),
   openBackupFolder: () => ipcRenderer.invoke('open-backup-folder'),

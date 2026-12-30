@@ -6,8 +6,8 @@ const path = require('node:path');
 const { BrowserWindow, screen } = require('electron');
 
 const CORNERS = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
-// What it can show, in this order. The balance and BP per hour are off until you turn them on.
-const LINES = ['today', 'session', 'perHour', 'goals', 'balance', 'last'];
+// What it can show, in this order. The Rift Pass, the balance and BP per hour are off until you turn them on.
+const LINES = ['today', 'session', 'perHour', 'goals', 'rift', 'balance', 'last'];
 const DEFAULT_LINES = ['today', 'session', 'goals', 'last'];
 const SIZE = { width: 270, height: 360 };
 const MARGIN = 20;

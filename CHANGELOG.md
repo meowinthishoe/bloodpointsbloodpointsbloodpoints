@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.31.0
+- You can track your Rift Pass. Turn on "Track my Rift Pass" in Settings and type the tier you are on. It shows how far you are in the main pass (tier 70) and the deep pass (tier 100), and how many tiers a day you need for each.
+- It counts down to the end of the pass. The dates come from the Dead by Daylight Wiki, so the next pass shows up by itself, and your tier starts over with it.
+- The small window on top of the game can show your tier and the time left too. Tick "Rift Pass" under that setting.
+
 ## 1.30.0
 - You can track up to 10 accounts. Turn on "Track more than one account" in Settings and press "Add account" to sign in to the next one. It is off by default, and what you have now stays as your first account.
 - Each account has a nickname, its own sign-in to the stats site, and its own games, statistics, balance, goals and backups. The app syncs all of them, one after the other.

@@ -3,7 +3,7 @@
 const ACTIONS = {
   'use-build': 'Took a random build', 'save-build': 'Saved a build', 'remove-build': 'Removed a build',
   'take-challenge': 'Took a challenge', 'drop-challenge': 'Dropped a challenge',
-  'note-session': 'Noted a session', 'set-note': 'Noted a game', 'remove-game': 'Removed a game', 'set-goals': 'Set goals',
+  'note-session': 'Noted a session', 'set-note': 'Noted a game', 'remove-game': 'Removed a game', 'set-goals': 'Set goals', 'set-rift-tier': 'Typed a Rift Pass tier',
   'restore-backup': 'Restore a backup', 'choose-backup-folder': 'Choose a backup folder',
   'recap-copy': 'Copied the recap', 'recap-save': 'Saved the recap', export: 'Exported games',
   sync: 'Pressed sync', 'open-site': 'Opened the stats site',
