@@ -53,6 +53,13 @@ test('the endless tier of a real screen counts as 101, and a tier has to be read
   assert.deepEqual(await reader.read(withTier(46, 16), 61000), { tier: 46, sure: false });
 });
 
+test('the tier of a real screen is read at any size', async () => {
+  const three = picture('rift-3.png');
+  for (const [w, h] of [[2000, 1126], [1920, 1080], [2560, 1440], [3840, 2160], [1600, 900], [1280, 720]]) {
+    assert.equal((await reader.read(shape(three, w, h), 0))?.tier, 3, `at ${w}`);
+  }
+});
+
 test('a number there on any other screen is not a tier', async () => {
   const image = withTier(45);
   for (let y = 345; y < 385; y += 1) image.data.fill(40, (y * 1920 + 90) * 4, (y * 1920 + 260) * 4); // no fragments
