@@ -5,7 +5,11 @@ const { share } = require('./matches');
 // A list that is added here later must start as null: a file without one of
 // these lists counts as damaged.
 const GAMES = { version: 1, historyUrl: null, lastSync: null, siteList: null, gaps: [], matches: [], seenVersion: null, readScreen: true, toldAboutTray: false,
-  sessionSummary: false, sessionBreak: 30, capWarning: true, overlay: false, overlayCorner: 'top-left', overlayLines: null, noteKeyOn: false, noteKey: 'F8', noteText: 'with friends', tellMilestones: true, milestones: null, builds: null, challenges: null, showWeek: true, noteEvents: null, discord: false, discordParts: null, discordLogo: 'game', webhookOn: false, prestigeOn: false, prestigeName: true, prestigeLevel: true, sendReports: false, ownBuilds: null, oldPerkNames: false, autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null } }; // once: { amount, since, had, by }, `had` is what you had at the start. `sessionBreak` is in minutes. noteEvents is null until you choose: then it goes with showWeek
+  sessionSummary: false, sessionBreak: 30, capWarning: true, overlay: false, overlayCorner: 'top-left', overlayLines: null, noteKeyOn: false, noteKey: 'F8', noteText: 'with friends', tellMilestones: true, milestones: null, builds: null, challenges: null, showWeek: true, noteEvents: null, discord: false, discordParts: null, discordLogo: 'game', webhookOn: false, prestigeOn: false, prestigeName: true, prestigeLevel: true, sendReports: false, ownBuilds: null, oldPerkNames: false, autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null },
+  accountsOn: false, accounts: null, account: 1, lastAccount: 1 }; // accounts: [{ id, name }], null while there is only one, and `account` is the one you play on. once: { amount, since, had, by }, `had` is what you had at the start. `sessionBreak` is in minutes. noteEvents is null until you choose: then it goes with showWeek
+// What an account beside the first one has of its own, as accounts.js uses it. The rest of GAMES are settings, which
+// are shared. `told` is as in WEBHOOK, which has it for the first account.
+const ACCOUNT = { version: 1, historyUrl: null, lastSync: null, siteList: null, gaps: [], matches: [], milestones: null, builds: null, challenges: null, goals: GAMES.goals, told: null };
 // Apart from the games, because it changes every few seconds while you spend.
 const BALANCES = { version: 1, balances: [] };
 
@@ -73,4 +77,4 @@ function createStore(file, empty = GAMES) {
   };
 }
 
-module.exports = { createStore, BALANCES, SITE_STATS, SPARE_TEXTS, WEBHOOK, WIKI };
+module.exports = { createStore, ACCOUNT, BALANCES, SITE_STATS, SPARE_TEXTS, WEBHOOK, WIKI };

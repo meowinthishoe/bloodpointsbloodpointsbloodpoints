@@ -36,6 +36,19 @@ You can also add a single game by pasting or choosing a full-screen screenshot o
 
 To remove a game that was read from the scoreboard or pasted, open it and press **Remove this game**. Games from the stats site can't be removed, because the next sync would bring them back. Restoring an older backup brings a removed game back too.
 
+## More than one account
+
+Turn on **Track more than one account** in **Settings**, then press **Add account** and sign in to the stats site with your other Behaviour account. You can have up to 10. This is off by default.
+
+- Each account has a nickname, its own sign-in, and its own games, statistics, balance, goals, challenges and random builds. The other settings, and **Your builds**, are shared.
+- Pick the account you play on at the top of the window, or by right-clicking the icon next to the clock. The window, the small window on top of the game and your Discord profile show that account.
+- The app syncs every account when it starts, every hour, and when you press **Sync now**, one after the other.
+- The app can't see which account the game is signed in to, so what it reads from your screen goes to the one you picked. When the stats site lists that game for another account, with the same score, it moves there. A balance doesn't move.
+- An account that turns out to be signed in as one you already track saves nothing. Sign out in its stats window, and sign in with the other account.
+- Games that you already synced from two accounts into one before this stay together, because the app can't tell them apart.
+- With this on, posts about a session to Discord have the nickname in their title.
+- **Remove** signs an account out and forgets its games, after saving them in a file in the backup folder. The first account can't be removed. Turning the option off keeps the others for when you turn it on again.
+
 ## Stats
 
 The **Stats** tab shows your escape rate, kill rate and other totals for all time and the last 30 days, with a list of characters and perks.
@@ -133,12 +146,13 @@ Games you already have aren't counted twice, and syncing later fills in the deta
 
 ## Your data
 
-The app loads character, perk and map pictures from the stats site's picture server. Your matches are stored only on your computer, in `%APPDATA%\bloodpoint-tracker\matches.json`. Your balance is kept beside them in `balances.json`, and the stats site's statistics in `statistics.json`. The app never sees your password; you type it into the official site.
+The app loads character, perk and map pictures from the stats site's picture server. Your matches are stored only on your computer, in `%APPDATA%\bloodpoint-tracker\matches.json`. Your balance is kept beside them in `balances.json`, and the stats site's statistics in `statistics.json`. The app never sees your password; you type it into the official site. Accounts you add have the same files in `%APPDATA%\bloodpoint-tracker\accounts`, in a folder with their number.
 
 The stats site forgets older games, so your computer has the only full copy. That is why the app backs it up by itself:
 
 - It saves one file per day you play to `Documents\Bloodpoint Tracker`, and updates that day's file every hour if something changed.
 - It keeps the last 10, and one per month for a year. It never touches other files in that folder.
+- An account you added has its own folder in there, such as `Account 2`.
 - Choose the folder in **Settings**. A folder that OneDrive, Google Drive or Dropbox syncs also protects you against a broken disk; the app itself never uploads anything.
 - If the newest backup has more games than the app, for example after reinstalling Windows, the app offers to restore it, and makes no new backups until you do.
 
