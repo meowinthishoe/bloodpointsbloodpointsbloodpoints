@@ -68,6 +68,7 @@ header {
 header button { -webkit-app-region: no-drag; }
 .logo { width: 26px; height: 26px; fill: var(--blood); }
 .logo .bars { fill: var(--bar); }
+#account { flex: 0 1 auto; min-width: 90px; max-width: 200px; margin-left: 6px; text-overflow: ellipsis; -webkit-app-region: no-drag; }
 #sync-text { flex: 1; min-width: 0; margin-left: 10px; color: var(--muted); font-size: 14px; line-height: 1.3; }
 #sync-text span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sync-text span:first-child:not(:last-child) { color: var(--ink); }
@@ -438,11 +439,18 @@ dialog label { display: flex; align-items: center; justify-content: space-betwee
 dialog label input { width: 230px; }
 
 .setting { gap: 28px; margin-top: 0; padding: 16px 0; cursor: pointer; }
-.setting + .setting, #overlay-info + .setting, #discord-info + .setting, #webhook-info + .setting, #prestige-info + .setting, #note-key-info + .setting { border-top: 1px solid #2c3841; }
+.setting + .setting, #accounts-info + .setting, #overlay-info + .setting, #discord-info + .setting, #webhook-info + .setting, #prestige-info + .setting, #note-key-info + .setting { border-top: 1px solid #2c3841; }
 .setting span { color: #b3c0c8; }
 .setting select { flex: none; }
 .setting strong { display: block; color: var(--ink); font-size: 16px; font-weight: 600; }
-#overlay-info, #discord-info, #webhook-info, #prestige-info { padding: 0 0 14px; }
+#overlay-info, #discord-info, #webhook-info, #prestige-info, #accounts-info { padding: 0 0 14px; }
+#account-list { margin: 0; padding: 0; list-style: none; }
+#account-list li { display: flex; align-items: center; gap: 12px; padding: 7px 0; }
+#account-list input { flex: none; width: 170px; }
+#account-list span { flex: 1; min-width: 0; color: #b3c0c8; font-size: 14px; overflow-wrap: anywhere; }
+#account-list .error { margin: 0; color: var(--killer-hi); }
+#accounts-info .actions { align-items: center; margin-top: 8px; }
+#accounts-info > p:last-child { margin-top: 12px; font-size: 14px; }
 #overlay-info label, #discord-info label, #webhook-info label, #prestige-info label { justify-content: flex-start; margin: 0; }
 .parts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin: 14px 0 0; padding: 0; border: 0; }
 .parts legend { margin-bottom: 8px; padding: 0; }

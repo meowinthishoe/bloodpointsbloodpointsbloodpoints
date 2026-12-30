@@ -269,9 +269,10 @@ const endOf = (m) => m.time + (m.me.seconds || 0) * 1000;
 /**
  * Pairs games read off the screen with the same games from the stats site. The
  * site's version is kept and remembers the reading in `screen`, so neither can
- * be paired twice. A game the site doesn't have yet stays as it was read.
+ * be paired twice. A game the site doesn't have yet stays as it was read. With
+ * `exact` only the same score will do.
  */
-function pairScreenGames(matches) {
+function pairScreenGames(matches, exact = false) {
   const fromSite = matches.filter((m) => m.source !== 'screen');
   const newest = Math.max(0, ...fromSite.map((m) => m.time));
   const paired = new Map();
@@ -286,7 +287,7 @@ function pairScreenGames(matches) {
       || near.find((m) => s.time - endOf(m) < 3 * 60000)
       // The site already lists a later game, so it must list this one too.
       || (newest > s.time ? near[0] : null);
-    if (!same) continue;
+    if (!same || (exact && (!score || siteScore(same) !== score))) continue;
     drop.add(s);
     paired.set(same, {
       ...keepNote(same, s),
@@ -296,6 +297,32 @@ function pairScreenGames(matches) {
     });
   }
   return { matches: matches.filter((m) => !drop.has(m)).map((m) => paired.get(m) || m), pairs: drop.size };
+}
+
+/**
+ * Finds games of this account among those another account has off the screen: the
+ * app can't see which account you play on, so they can end up at the wrong one.
+ * Returns both lists as { matches, others }, or null when there are none.
+ */
+function takeScreenGames(matches, others) {
+  const loose = others.filter((m) => m.source === 'screen');
+  if (!loose.length) return null;
+  const found = new Map(pairScreenGames([...matches.filter((m) => m.source !== 'screen'), ...loose], true).matches.map((m) => [m.id, m]));
+  const left = others.filter((m) => m.source !== 'screen' || found.has(m.id));
+  return left.length === others.length ? null : { matches: matches.map((m) => found.get(m.id) || m), others: left };
+}
+
+/**
+ * Whether the stats site listed the games of another account, so one sign-in isn't tracked
+ * twice. `other` is what that one saved. Its newest game at its last sync tells: older ones can
+ * be from the time when both were played with only one account in the app.
+ */
+function isSameAccount(saved, other, listed) {
+  const { newest } = other.siteList || {};
+  const theirs = newest && other.matches.find((m) => m.time === newest && m.source !== 'screen');
+  const it = theirs && listed.find((m) => m.id === theirs.id);
+  if (!it || saved.some((m) => m.id === it.id)) return false;
+  return it.bloodpoints !== null && it.bloodpoints === theirs.bloodpoints && it.me.role === theirs.me.role && it.me.character?.name === theirs.me.character?.name;
 }
 
 /** Saves a game read off the screen, replacing an earlier reading of it. */
@@ -426,4 +453,4 @@ function brief(m) {
   };
 }
 
-module.exports = { LONGEST_NOTE, fromResponse, merge, restore, addScreenGame, setNote, removeGame, noteSession, noteLatest, noteEvents, forgetEvents, share, spaced, brief };
+module.exports = { LONGEST_NOTE, fromResponse, isSameAccount, merge, takeScreenGames, restore, addScreenGame, setNote, removeGame, noteSession, noteLatest, noteEvents, forgetEvents, share, spaced, brief };

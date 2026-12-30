@@ -15,8 +15,8 @@ function webhookOf(text) {
 const whole = new Intl.NumberFormat('en-US');
 const one = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
 
-/** The message about a session, as Stats.sessionDetails gives it, and what you did that day. What isn't known is left out. */
-function sessionMessage({ matches, total, average, perHour, best, escapes, kills, roles, today, end, ms }) {
+/** The message about a session, as Stats.sessionDetails gives it, and what you did that day. What isn't known is left out. `account` is its nickname when you track more than one. */
+function sessionMessage({ matches, total, average, perHour, best, escapes, kills, roles, today, end, ms, account }) {
   const field = (name, value) => value && { name, value, inline: true };
   const number = (n) => (Number.isFinite(n) ? whole.format(Math.round(n)) : null);
   const bestWho = best?.me.character?.name;
@@ -24,7 +24,7 @@ function sessionMessage({ matches, total, average, perHour, best, escapes, kills
     username: 'Bloodpoint Tracker',
     allowed_mentions: { parse: [] },
     embeds: [{
-      title: 'Your Dead by Daylight session',
+      title: `Your Dead by Daylight session${account ? ` on ${account}` : ''}`,
       color: 0xb3122b,
       fields: [
         field('Played for', ms >= 60 * 1000 && lasted(ms)),

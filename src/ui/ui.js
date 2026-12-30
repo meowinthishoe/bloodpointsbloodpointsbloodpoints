@@ -300,8 +300,7 @@ function hiddenGaps() {
   } catch { return []; }
 }
 function hideGap(gap) {
-  const all = state.gaps.map(gapKey);
-  localStorage.hiddenGaps = JSON.stringify([...hiddenGaps().filter((k) => all.includes(k)), gapKey(gap)]);
+  localStorage.hiddenGaps = JSON.stringify([...hiddenGaps(), gapKey(gap)].slice(-200)); // of every account
   renderTiles(Date.now());
 }
 
@@ -1277,7 +1276,19 @@ function renderCapWarning() {
   if ($('cap-warning').textContent !== text) $('cap-warning').replaceChildren(glyph('warn'), text);
 }
 
+let listedAccounts = ''; // what the box with accounts was last made for
+function renderAccounts() {
+  const { accounts, account } = state;
+  $('account').hidden = !accounts || accounts.length < 2;
+  const key = JSON.stringify(accounts);
+  if (accounts && key !== listedAccounts) $('account').replaceChildren(...accounts.map((a) => el('option', { value: String(a.id) }, a.name + (a.signedOut ? ' (signed out)' : ''))));
+  listedAccounts = key;
+  $('account').value = String(account);
+}
+$('account').addEventListener('change', () => tracker.selectAccount(Number($('account').value)));
+
 function renderSync() {
+  renderAccounts();
   renderCapWarning();
   const { status, added, message } = state.sync;
   const last = state.lastSync ? `Last synced ${when(state.lastSync)}` : '';
@@ -2202,6 +2213,46 @@ function nextPostText({ state, at }, pause) {
   if (state === 'waiting') return `Your session posts by itself, ${pause === 60 ? 'an hour' : `${pause} minutes`} after its last game.`;
   return `Your session posts at about ${time(at)}, unless you start another match before then.`;
 }
+/** How an account is doing, in a few words. */
+function accountText({ linked, sync, sameAs, lastSync, games: count }) {
+  const { status, message } = sync;
+  if (sameAs) return `Signed in as "${sameAs}". Sign out there first.`;
+  if (status === 'error') return message;
+  if (status === 'signedout') return 'The stats site signed it out.';
+  if (status === 'unlinked') return 'No game platform linked.';
+  if (status === 'syncing') return 'Syncing…';
+  if (!linked) return 'Not signed in yet.';
+  return `${games(count)}${lastSync ? `, last synced ${when(lastSync)}` : ''}`;
+}
+/** The rows stay the same ones, so you can type a nickname while an account syncs. */
+function renderAccountList({ accountsOn, accounts, accountsFull, mostAccounts, longestName }) {
+  $('accounts-info').hidden = !accountsOn;
+  const rows = new Map([...$('account-list').children].map((li) => [li.dataset.account, li]));
+  for (const a of accounts) {
+    const id = String(a.id);
+    let row = rows.get(id);
+    rows.delete(id);
+    if (!row) {
+      const name = el('input', { maxLength: longestName, autocomplete: 'off', spellcheck: false, onchange: () => tracker.renameAccount(a.id, name.value) });
+      name.setAttribute('aria-label', 'Nickname');
+      row = el('li', {}, name, el('span', {}),
+        el('button', { onclick: () => tracker.signIn(a.id) }, 'Sign in'),
+        a.isMain ? null : el('button', { onclick: async () => { $('account-text').textContent = (await tracker.removeAccount(a.id)) || ''; } }, 'Remove'));
+      row.dataset.account = id;
+      $('account-list').append(row);
+    }
+    const [name, text, signIn] = row.children;
+    if (document.activeElement !== name) name.value = a.name;
+    text.textContent = accountText(a);
+    text.className = ['error', 'signedout', 'unlinked'].includes(a.sync.status) ? 'error' : '';
+    signIn.hidden = a.linked && !['signedout', 'unlinked'].includes(a.sync.status);
+  }
+  for (const row of rows.values()) row.remove();
+  $('account-add').disabled = accountsFull;
+  $('account-most').textContent = accountsFull ? `That is the most: ${mostAccounts} accounts.` : '';
+}
+$('account-add').addEventListener('click', () => tracker.addAccount());
+
 function renderSettings(settings) {
   for (const box of document.querySelectorAll('[data-setting]')) box.checked = settings[box.dataset.setting];
   $('session-break').value = settings.sessionBreak;
@@ -2220,6 +2271,7 @@ function renderSettings(settings) {
   $('note-key').value = settings.noteKey;
   if (document.activeElement !== $('note-text')) $('note-text').value = settings.noteText;
   $('note-key-text').textContent = settings.noteKeyOn && settings.noteKeyFailed ? `Another program uses ${settings.noteKey}. Pick another key.` : '';
+  renderAccountList(settings);
   const { folder, time: last, error, behind } = settings.backup;
   $('backup-info').hidden = !settings.autoBackup;
   $('backup-text').className = error ? 'error' : '';
@@ -2242,6 +2294,7 @@ for (const box of document.querySelectorAll('[data-setting]')) {
 $('show-settings').addEventListener('click', async () => {
   sessionHook.says('');
   prestigeHook.says('');
+  $('account-text').textContent = '';
   renderSettings(await tracker.settings());
   $('settings-dialog').showModal();
   $('settings-dialog').scrollTop = 0; // not where you left it
@@ -2319,7 +2372,7 @@ async function renderStatus() {
   $('report-about').textContent = s.sendsReports ? 'It has what you type, the version of the app and Windows, your screen size, and what you did in the app and it saw in the last 20 minutes. No pictures, names or links.'
     : 'Sending is off. Turn on "Send bug reports" in Settings, or copy the report and pass it on yourself.';
   $('status').replaceChildren(
-    el('section', {}, el('h3', {}, 'Stats site'), ...site.map((t) => el('p', {}, t))),
+    el('section', {}, el('h3', {}, s.account ? `Stats site, ${s.account}` : 'Stats site'), ...site.map((t) => el('p', {}, t))),
     el('section', {}, el('h3', {}, 'Scoreboard reading'), ...screen.map((t) => el('p', {}, t))));
 }
 let statusTimer;
@@ -2366,10 +2419,19 @@ function forgetNames() {
   if (weekOn) loadWeek();
 }
 
+/** Another account is showing, so what was open or being typed about the one before goes. */
+function forgetAccount() {
+  open.clear();
+  drafts.clear();
+  [filter, page] = [null, 0];
+  for (const dialog of document.querySelectorAll('dialog[open]')) if (dialog.id !== 'settings-dialog') dialog.close();
+}
+
 // The games only come along when they changed.
 async function receive({ matches, ...rest }) {
   Stats.setSessionBreak(rest.sessionBreak);
   if (!state && !(matches && rest.balances)) return; // The first full answer is still on its way.
+  if (state && state.account !== rest.account) forgetAccount();
   const old = state;
   // An unchanged object arrives as a new copy each time. Keep the old one, so nothing is redrawn for it.
   for (const k of ['goals', 'behind', 'gaps', 'builds', 'ownBuilds', 'challenges']) if (old && JSON.stringify(old[k]) === JSON.stringify(rest[k])) rest[k] = old[k];

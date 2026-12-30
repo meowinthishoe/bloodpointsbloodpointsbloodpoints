@@ -21,6 +21,7 @@
 <header>
   <svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><path d="M256 40C256 40 104 218 104 324a152 152 0 0 0 304 0C408 218 256 40 256 40Z"/><path class="bars" d="M188 330h32v66h-32zM240 286h32v110h-32zM292 242h32v154h-32z"/></svg>
   <h1>Bloodpoint Tracker</h1>
+  <select id="account" aria-label="Account you play on" title="Account you play on" hidden></select>
   <p id="sync-text" role="status"></p>
   <div class="actions">
     <button id="import" title="Import"><svg aria-hidden="true"><use href="#i-import"/></svg><span>Import</span></button>
@@ -256,6 +257,16 @@
     <span><strong>Start with Windows</strong> The app starts next to the clock, without opening this window.</span>
     <input id="set-startWithWindows" data-setting="startWithWindows" type="checkbox" role="switch">
   </label>
+  <label class="setting">
+    <span><strong>Track more than one account</strong> For your other Dead by Daylight accounts. Each gets a nickname, its own sign-in to the stats site, and its own games, statistics, balance and goals. The other settings are shared. Turn it off to go back to the first account. The others are kept for when you turn it on again.</span>
+    <input data-setting="accountsOn" type="checkbox" role="switch">
+  </label>
+  <div id="accounts-info">
+    <ul id="account-list"></ul>
+    <p id="account-text" class="error" role="alert"></p>
+    <div class="actions"><button id="account-add">Add account</button><span id="account-most" class="dim"></span></div>
+    <p>Pick the account you play on at the top of the window, or by right-clicking the app's icon next to the clock. The app can't see which one it is, and what it reads from your screen goes there. A game that turns out to be from another account moves there when the stats site lists it.</p>
+  </div>
   <label class="setting">
     <span><strong>A session is over after</strong> This long without a game. It counts for the session on your Discord profile, the posts to Discord, the small window on top of the game and "Last session". A match that starts before then still belongs to the session.</span>
     <select id="session-break">

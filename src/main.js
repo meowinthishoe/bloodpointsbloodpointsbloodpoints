@@ -2,7 +2,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, nativeImage, nativeTheme, net, screen, shell, Tray } = require('electron');
-const { addScreenGame, brief, LONGEST_NOTE, forgetEvents, fromResponse, merge, noteEvents, noteLatest, noteSession, removeGame, restore, setNote } = require('./matches');
+const { LONGEST_NAME, MOST: MOST_ACCOUNTS, createAccounts } = require('./accounts');
+const { addScreenGame, brief, LONGEST_NOTE, forgetEvents, fromResponse, isSameAccount, merge, noteEvents, noteLatest, noteSession, removeGame, restore, setNote, takeScreenGames } = require('./matches');
 const { CAP, addBalance, mergeBalances } = require('./balance');
 const { createBackups } = require('./backup');
 const { changesSince, readChangelog } = require('./changelog');
@@ -49,15 +50,10 @@ let win = null; // null while the app only runs next to the clock
 let unload = null;
 let tidying = null;
 let sent = {}; // the saved games and balances the window already has
-let siteWin = null;
-let siteReady = false; // it has shown your match history, so you're done signing in
-let openingSite = null;
-let stopSync = () => {};
-let store;
+let accounts; // those you track
+let store; // the settings, and the games of the account you play on
 let balances; // its own store
 let siteStats; // and this one
-let statsProblem = null; // why there are no new statistics: 'none' when the site has none, else what went wrong
-let readingStats = false; // a sync is waiting for them
 let saysNext = ''; // what Settings said last about the next message
 let telling = false; // sessions that are over get their message
 let updater;
@@ -82,18 +78,39 @@ let quitting = false;
 let reopen = false;
 let installing = false; // the installer runs, and opens the app itself when it is done
 let news = [];
-let running = null;
-let lastTry = 0;
-let toldSignedOut = false;
+let syncingOthers = null; // a promise while the other accounts sync
 let toldUpdate = null;
-let sync = { status: 'idle' };
 let gameOpen = false; // as far as the scoreboard reader knows
 
 const send = (channel, value) => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, value);
 };
-const isLinked = () => Boolean(store.get().historyUrl || store.get().lastSync);
-const backups = createBackups();
+/** The account you play on, with what it is doing now. */
+const active = () => ready(accounts.active());
+/** Every account you track, the active one first. */
+const everyAccount = () => { const now = active(); return [now, ...accounts.all().filter((a) => a !== now).map(ready)]; };
+/** Gives an account that was just loaded what it needs to sync. */
+function ready(a) {
+  if (a.sync) return a;
+  return Object.assign(a, {
+    sync: { status: 'idle' },
+    running: null, // a promise while it syncs
+    stopSync: () => {},
+    lastTry: 0,
+    toldSignedOut: false,
+    siteWin: null,
+    siteReady: false, // its window has shown your match history, so you're done signing in
+    openingSite: null,
+    statsProblem: null, // why there are no new statistics: 'none' when the site has none, else what went wrong
+    readingStats: false, // a sync is waiting for them
+    twin: null, // the other account that is signed in as the same one
+    backups: createBackups(),
+  });
+}
+/** Its nickname, when you track more than one. */
+const nickname = (a) => (accounts.isOn() ? a.name : null);
+const isTracked = (a) => accounts.all().includes(a);
+const isLinked = (a) => Boolean(a.games.get().historyUrl || a.games.get().lastSync);
 let named = {};
 /** What perks are called, by your choice and the wiki's list. The same object until one of those changes. */
 function perkNames() {
@@ -105,12 +122,14 @@ function perkNames() {
 /** What the window shows. The games and balances are left out when the window has them: there can be thousands. */
 const state = () => {
   const { matches, gaps, lastSync, readScreen, goals, capWarning, builds, ownBuilds, challenges, oldPerkNames, sessionBreak } = store.get();
-  const { behind } = backups.state();
+  const a = active();
+  const { behind } = a.backups.state();
   const { stats, history } = siteStats.get();
   const names = perkNames();
   const renamed = names !== sent.names;
   const result = {
-    gaps, lastSync, linked: isLinked(), sync, readingScreen: readScreen, gameOpen, goals, builds: (builds || []).map(names.build), ownBuilds: (ownBuilds || []).map(names.build), challenges: (challenges || []).map(names.challenge), cap: CAP, capWarning, oldPerkNames, sessionBreak, statsProblem, readingStats, siteOpen: siteIsOpen(),
+    gaps, lastSync, linked: isLinked(a), sync: a.sync, readingScreen: readScreen, gameOpen, goals, builds: (builds || []).map(names.build), ownBuilds: (ownBuilds || []).map(names.build), challenges: (challenges || []).map(names.challenge), cap: CAP, capWarning, oldPerkNames, sessionBreak, statsProblem: a.statsProblem, readingStats: a.readingStats, siteOpen: siteIsOpen(a),
+    account: a.id, accounts: accounts.isOn() ? accounts.all().map(ready).map(({ id, name, sync }) => ({ id, name, signedOut: sync.status === 'signedout' })) : null,
     behind: behind && { count: behind.count, time: behind.time },
   };
   if (renamed || matches !== sent.matches) result.matches = matches.map((m) => names.game(brief(m)));
@@ -144,117 +163,142 @@ const overlayData = () => {
     last: last ? { bloodpoints: last.bloodpoints, name: last.me.character?.name || null, role: last.me.role } : null,
   };
 };
-const setSync = (next) => {
-  if (next.status !== sync.status) log.add(`Sync: ${next.status}${next.message ? `, ${next.message}` : ''}`);
-  sync = next;
+const setSync = (a, next) => {
+  if (next.status !== a.sync.status) log.add(`Sync${a.isMain ? '' : ` of account ${a.id}`}: ${next.status}${next.message && !a.twin ? `, ${next.message}` : ''}`);
+  a.sync = next;
   sendState();
+  if (accounts.isOn()) send('settings', settings()); // It says how each of them is doing.
 };
 
+/** Moves games to this account that the scoreboard reader gave to another one, because that was the active one. */
+function claimGames(a) {
+  for (const other of accounts.all()) {
+    const taken = other !== a && takeScreenGames(a.games.get().matches, other.games.get().matches);
+    if (!taken) continue;
+    const gone = other.games.get().matches.filter((m) => !taken.others.includes(m));
+    a.games.update({ matches: taken.matches });
+    other.games.update({ matches: taken.others });
+    // A session that was already told isn't told again for this one.
+    const told = gone.filter((m) => m.time <= toldOf(other)).map((m) => m.time);
+    if (told.length) setTold(a, Math.max(toldOf(a), ...told));
+    log.add(`Moved ${gone.length} from account ${other.id} to account ${a.id}`);
+  }
+}
+
 /** Saves a response from the stats site. Returns true when it was usable. */
-function receive(response, pageUrl, error) {
+function receive(a, response, pageUrl, error) {
   try {
     if (error) throw error;
-    const saved = store.get();
+    const saved = a.games.get();
     const listed = fromResponse(response);
-    lastTry = Date.now();
+    a.lastTry = Date.now();
+    a.twin = accounts.all().find((b) => b !== a && isSameAccount(saved.matches, b.games.get(), listed)) || null;
+    if (a.twin) throw new Error(`"${a.name}" is signed in to the same Behaviour account as "${a.twin.name}", so nothing was saved. Press Match history site, sign out there, and sign in with the other account.`);
     const result = merge(saved.matches, saved.gaps, listed);
-    store.update({
+    a.games.update({
       matches: result.matches,
       gaps: result.gaps,
       lastSync: Date.now(),
       siteList: { count: listed.length, newest: listed.length ? Math.max(...listed.map((m) => m.time)) : null },
       historyUrl: pageUrl || saved.historyUrl,
     });
-    toldSignedOut = false;
-    markNew();
-    checkMilestones();
-    setSync({ status: 'ok', added: result.added });
+    a.toldSignedOut = false;
+    claimGames(a);
+    if (a === active()) markNew();
+    checkMilestones(a);
+    setSync(a, { status: 'ok', added: result.added });
     markEvents();
     return true;
   } catch (e) {
-    setSync({ status: 'error', message: e.message });
+    setSync(a, { status: 'error', message: e.message });
     return false;
   }
 }
 
-const wantStatistics = () => !siteStats.get().complete || Date.now() - (siteStats.get().read || 0) > STATISTICS_EVERY;
+const wantStatistics = (a) => !a.siteStats.get().complete || Date.now() - (a.siteStats.get().read || 0) > STATISTICS_EVERY;
 
 /** Saves the site's statistics. Without a response, `problem` says why. Returns what went wrong, if anything. */
-function receiveStatistics(response, problem) {
+function receiveStatistics(a, response, problem) {
+  if (a.twin) return `this is the same account as "${a.twin.name}"`;
   try {
     if (!response) throw new Error(problem);
     const stats = fromStatistics(response);
-    const { history } = siteStats.get();
+    const { history } = a.siteStats.get();
     // With a game mode missing the totals are too low.
-    siteStats.update({ stats, read: Date.now(), complete: response.complete, history: response.complete ? addToHistory(history, stats, Date.now()) : history });
-    statsProblem = null;
-    checkMilestones();
+    a.siteStats.update({ stats, read: Date.now(), complete: response.complete, history: response.complete ? addToHistory(history, stats, Date.now()) : history });
+    a.statsProblem = null;
+    checkMilestones(a);
   } catch (e) {
     // It answers 404 when it has none, such as in the first day after linking a platform.
-    statsProblem = problem === 'error 404' ? 'none' : e.message;
+    a.statsProblem = problem === 'error 404' ? 'none' : e.message;
   }
   sendState();
-  return statsProblem === 'none' ? 'the site has none for your account yet' : statsProblem;
+  return a.statsProblem === 'none' ? 'the site has none for your account yet' : a.statsProblem;
 }
 
 /**
  * Tells about each milestone once. The first time, and the first time with the
  * site's statistics, it only remembers them, as it does with `quiet`.
  */
-function checkMilestones(quiet = false) {
-  const { matches, milestones, tellMilestones } = store.get();
-  const { stats } = siteStats.get();
+function checkMilestones(a, quiet = false) {
+  const { matches, milestones } = a.games.get();
+  const { stats } = a.siteStats.get();
   const known = quiet || !milestones || (stats && !milestones.site) ? null : milestones.reached;
   const { told, news: reached } = Stats.newMilestones(Stats.milestones(matches, stats), known);
   // What was reached stays reached, also when the numbers go down.
   const all = { ...milestones?.reached };
   for (const [key, n] of Object.entries(told)) all[key] = Math.max(n, all[key] || 0);
   const next = { site: Boolean(stats || milestones?.site), reached: all };
-  if (JSON.stringify(next) !== JSON.stringify(milestones)) store.update({ milestones: next });
-  if (!reached.length || !tellMilestones) return;
+  if (JSON.stringify(next) !== JSON.stringify(milestones)) a.games.update({ milestones: next });
+  if (!reached.length || !store.get().tellMilestones) return;
   const [title, content] = milestoneText(reached);
-  tray?.displayBalloon?.({ title, content });
+  tray?.displayBalloon?.({ title: [nickname(a), title].filter(Boolean).join(', '), content });
 }
 
 /** Adds games pasted or loaded by hand. Returns what to tell the user. */
-function importText(text) {
+function importText(text, a = active()) {
   try {
     const incoming = parseImport(text);
-    const saved = store.get();
+    const saved = a.games.get();
     const { matches, gaps, added } = Array.isArray(incoming)
       ? merge(saved.matches, saved.gaps, incoming)
       : restore(saved.matches, saved.gaps, incoming);
-    store.update({ matches, gaps });
+    a.games.update({ matches, gaps });
     // Days this computer has itself stay as they are.
-    if (Object.keys(incoming.history || {}).length) siteStats.update({ history: { ...incoming.history, ...siteStats.get().history } });
-    checkMilestones(true);
-    if (incoming.balances?.length) balances.update({ balances: mergeBalances(balances.get().balances, incoming.balances) });
-    setSync({ status: 'imported', added });
+    if (Object.keys(incoming.history || {}).length) a.siteStats.update({ history: { ...incoming.history, ...a.siteStats.get().history } });
+    checkMilestones(a, true);
+    if (incoming.balances?.length) a.balances.update({ balances: mergeBalances(a.balances.get().balances, incoming.balances) });
+    setSync(a, { status: 'imported', added });
     markEvents();
-    backUp(); // Also notices that a backup's games are back.
+    backUp(a); // Also notices that a backup's games are back.
     return { ok: true };
   } catch (e) {
     return { ok: false, message: e.message };
   }
 }
 
-const allData = () => ({ ...store.get(), ...balances.get(), history: siteStats.get().history });
+const allData = (a) => ({ ...a.games.get(), ...a.balances.get(), history: a.siteStats.get().history });
 const backupFolder = () => store.get().backupFolder || path.join(app.getPath('documents'), 'Bloodpoint Tracker');
+/** Each account beside the first has a folder of its own in there. By its number, because you can change its nickname. */
+const backupFolderOf = (a) => (a.isMain ? backupFolder() : path.join(backupFolder(), `Account ${a.id}`));
 
-async function backUp() {
+async function backUp(...list) {
   if (!store.get().autoBackup) return;
-  const { matches, gaps } = store.get();
-  await backups.run(backupFolder(), { matches, gaps, balances: balances.get().balances, history: siteStats.get().history });
+  for (const a of list.length ? list : everyAccount()) {
+    const { matches, gaps, balances: read, history } = allData(a);
+    await a.backups.run(backupFolderOf(a), { matches, gaps, balances: read, history });
+  }
   sendState();
   send('settings', settings());
 }
 
 /** Brings back the newest automatic backup, when it has more games than the app. */
 async function restoreBackup() {
-  const { behind } = backups.state();
+  const a = active();
+  const { behind } = a.backups.state();
   if (!behind) return { ok: false, message: 'There is no backup to restore.' };
   try {
-    return importText(await fs.promises.readFile(behind.file, 'utf8'));
+    return importText(await fs.promises.readFile(behind.file, 'utf8'), a);
   } catch (e) {
     return { ok: false, message: `The backup could not be opened: ${e.message}` };
   }
@@ -344,16 +388,26 @@ async function markEvents() {
   if (!notesEvents()) return;
   const events = await week.events();
   if (!events || !notesEvents()) return;
-  const { matches } = store.get();
-  const next = noteEvents(matches, events);
-  if (next === matches) return;
-  store.update({ matches: next });
+  for (const a of accounts.all()) {
+    const { matches } = a.games.get();
+    const next = noteEvents(matches, events);
+    if (next !== matches) a.games.update({ matches: next });
+  }
   sendState();
+}
+
+function dropEvents() {
+  for (const a of accounts.all()) {
+    const { matches } = a.games.get();
+    const next = forgetEvents(matches);
+    if (next !== matches) a.games.update({ matches: next });
+  }
 }
 
 /** Turned on, it also goes over the games you already have. Turned off, its notes are taken off. */
 function setNoteEvents(on) {
-  store.update({ noteEvents: on, ...(on ? {} : { matches: forgetEvents(store.get().matches) }) });
+  store.update({ noteEvents: on });
+  if (!on) dropEvents();
   sendState();
   markEvents();
 }
@@ -556,18 +610,18 @@ function setDiscordLogo(logo) {
   send('settings', settings());
 }
 
-/** The message about the games of a session, or null when none of them counts. */
-function messageFor(list) {
+/** The message about the games of a session of an account, or null when none of them counts. */
+function messageFor(a, list) {
   const details = Stats.sessionDetails(list.map(brief));
   if (!details) return null;
   const inside = Stats.inPeriod(details.end, 'day');
-  return sessionMessage({ ...details, today: Stats.summarise(store.get().matches.filter((m) => inside(m.time))) });
+  return sessionMessage({ ...details, account: nickname(a), today: Stats.summarise(a.games.get().matches.filter((m) => inside(m.time))) });
 }
 
 /** Posts your latest session, to see that the link works. Resolves to what went wrong, or null. */
 async function testWebhook() {
   const session = Stats.lastSession(store.get().matches);
-  const message = session && messageFor(session.list);
+  const message = session && messageFor(active(), session.list);
   return message ? webhook.test(message) : 'There are no games to post yet.';
 }
 
@@ -602,7 +656,11 @@ const seenOpen = () => {
   return since === null ? ended() : [...ended(), { since, until: Date.now() }];
 };
 const pausedUntil = () => breakUntil(phase.now(Date.now()), Date.now());
-const sessionsOver = () => Stats.sessionsOver(store.get().matches, { told: webhookStore.get().told ?? 0, seen: seenOpen(), now: pausedUntil() });
+/** When the last session of an account ended that you were told about. */
+const toldOf = (a) => (a.isMain ? webhookStore.get().told : a.games.get().told) ?? 0;
+const setTold = (a, told) => (a.isMain ? webhookStore : a.games).update({ told });
+/** The sessions that are over and not told yet, as { a, list }. A match you're in now only goes on for the active account. */
+const sessionsOver = () => everyAccount().flatMap((a) => Stats.sessionsOver(a.games.get().matches, { told: toldOf(a), seen: seenOpen(), now: a === active() ? pausedUntil() : Date.now() }).map((list) => ({ a, list })));
 
 /** What Settings says about the next message: { state, at }. */
 function nextPost() {
@@ -610,7 +668,7 @@ function nextPost() {
   if (!store.get().readScreen) return { state: 'unread' };
   const session = Stats.lastSession(store.get().matches);
   const at = session && session.end + Stats.sessionBreak();
-  const isNext = session && session.end > (webhookStore.get().told ?? 0) && Stats.wasSeen(session.list, seenOpen());
+  const isNext = session && session.end > toldOf(active()) && Stats.wasSeen(session.list, seenOpen());
   return isNext && at > Date.now() && phase.now(Date.now()).at !== 'match' ? { state: 'over', at } : { state: 'waiting' };
 }
 
@@ -619,6 +677,7 @@ async function onStopped() {
   setParty(1);
   await autoSync();
   stopMarking();
+  await syncOthers();
   backUp();
 }
 
@@ -627,7 +686,7 @@ function startTelling() {
   const { told, sitting } = webhookStore.get();
   if (told !== null) return;
   const waiting = ended()[0] || sitting;
-  webhookStore.update({ told: waiting ? waiting.since : Stats.lastSession(store.get().matches)?.end ?? 0 });
+  webhookStore.update({ told: waiting ? waiting.since : Stats.lastSession(accounts.all()[0].games.get().matches)?.end ?? 0 });
 }
 
 /** Tells what a session was worth once it is over. Runs every few seconds. */
@@ -643,6 +702,8 @@ async function tellSessions() {
   send('settings', settings());
   try {
     await autoSync(); // For the results, and a game the scoreboard missed. With that the session can turn out to go on.
+    // The same for the others, when one of them has a session too, or a game off the screen may be from one of them.
+    if (sessionsOver().some(({ a, list }) => a !== active() || list.some((m) => m.source === 'screen'))) await syncOthers();
     sessionsOver().forEach(tellSession);
   } finally {
     telling = false;
@@ -651,17 +712,17 @@ async function tellSessions() {
 }
 
 /** Says what a session was worth, where you want that. */
-function tellSession(list) {
+function tellSession({ a, list }) {
   const session = Stats.sessionDetails(list.map(brief));
-  const message = session && store.get().webhookOn && messageFor(list);
+  const message = session && store.get().webhookOn && messageFor(a, list);
   if (message) webhook.send(message).then(() => log.add(webhook.problem() ? `Session not posted: ${webhook.problem()}` : 'Posted a session'));
-  webhookStore.update({ told: Math.max(...list.map(Stats.endOf)) });
-  if (session && store.get().sessionSummary) tray.displayBalloon?.({ title: 'Your session', content: sessionText(session) });
+  setTold(a, Math.max(...list.map(Stats.endOf)));
+  if (session && store.get().sessionSummary) tray.displayBalloon?.({ title: `Your session${nickname(a) ? ` on ${a.name}` : ''}`, content: sessionText(session) });
 }
 
 /** Forgets when the game was open once every session of then was told. Only after a sync, which can still bring its games. */
 function forgetEnded() {
-  const { told } = webhookStore.get();
+  const told = Math.min(...everyAccount().map(toldOf));
   const left = ended().filter((s) => s.until > told && Date.now() - s.until < Stats.sessionBreak() + SYNC_EVERY);
   if (left.length !== ended().length) webhookStore.update({ ended: left });
 }
@@ -675,19 +736,23 @@ function setSessionBreak(minutes) {
   send('settings', settings());
 }
 
-/** Saves every game to a file the user picks. `kind` is 'backup' or 'csv'. */
+/** A nickname without what Windows doesn't allow in the name of a file. */
+const inFileName = (name) => name.replace(/[\\/:*?"<>|\p{Cc}]/gu, '_');
+
+/** Saves every game of the active account to a file the user picks. `kind` is 'backup' or 'csv'. */
 async function exportGames(kind) {
   const [ext, name] = kind === 'csv' ? ['csv', 'Spreadsheet'] : ['json', 'Backup'];
+  const a = active(); // Even if you switch while the window for the file is open.
   const today = new Date();
   const stamp = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
   const { canceled, filePath } = await dialog.showSaveDialog(win, {
-    defaultPath: `Bloodpoint Tracker ${stamp}.${ext}`,
+    defaultPath: `Bloodpoint Tracker ${nickname(a) ? `${inFileName(a.name)} ` : ''}${stamp}.${ext}`,
     filters: [{ name, extensions: [ext] }],
   });
   if (canceled || !filePath) return { ok: false };
   try {
-    await fs.promises.writeFile(filePath, kind === 'csv' ? toCsv(store.get().matches, perkNames()) : toBackup(allData()));
-    return { ok: true, count: store.get().matches.length, file: path.basename(filePath) };
+    await fs.promises.writeFile(filePath, kind === 'csv' ? toCsv(a.games.get().matches, perkNames()) : toBackup(allData(a)));
+    return { ok: true, count: a.games.get().matches.length, file: path.basename(filePath) };
   } catch (e) {
     return { ok: false, message: `The file could not be saved: ${e.message}` };
   }
@@ -711,26 +776,26 @@ function addGame({ time, score, killer, bloodpoints }) {
   const saved = store.get().matches;
   const matches = addScreenGame(saved, { time, score, killer, paid: bloodpoints === score ? null : bloodpoints });
   store.update({ matches });
-  setSync({ status: 'imported', added: Math.max(0, matches.length - saved.length) });
+  setSync(active(), { status: 'imported', added: Math.max(0, matches.length - saved.length) });
   markEvents();
   return { ok: true };
 }
 
-const onLinked = (linked) => setSync({ status: linked ? 'idle' : 'unlinked' });
+const onLinked = (a) => (linked) => setSync(a, { status: linked ? 'idle' : 'unlinked' });
 
-function onSignedOut() {
-  setSync({ status: 'signedout' });
-  if (toldSignedOut) return;
-  toldSignedOut = true;
+function onSignedOut(a) {
+  setSync(a, { status: 'signedout' });
+  if (a.toldSignedOut) return;
+  a.toldSignedOut = true;
   tray.displayBalloon?.({
-    title: 'Signed out of the stats site',
+    title: `${nickname(a) ? `${a.name} is signed` : 'Signed'} out of the stats site`,
     content: `Open Bloodpoint Tracker and press Sign in.${store.get().readScreen ? ' Your games are still read from the scoreboard.' : ''}`,
   });
 }
 
 /** What the Status window shows. */
 const status = () => ({
-  sync, lastSync: store.get().lastSync, siteList: store.get().siteList, statsRead: siteStats.get().read, statsProblem,
+  account: nickname(active()), sync: active().sync, lastSync: store.get().lastSync, siteList: store.get().siteList, statsRead: siteStats.get().read, statsProblem: active().statsProblem,
   readScreen: store.get().readScreen, sendsReports: store.get().sendReports, seen: screenReader.seen(), now: Date.now(),
 });
 
@@ -746,6 +811,7 @@ function report(what) {
     `Bloodpoint Tracker ${app.getVersion()}, ${process.platform} ${process.getSystemVersion()}, ${new Date().toLocaleString('en-US')}`,
     `Screen ${size.width} x ${size.height} at ${scaleFactor * 100}%. ${screen.getAllDisplays().length} in all.`,
     `Scoreboard reading ${s.readScreen ? 'on' : 'off'}, prestiges ${s.prestigeOn ? 'on' : 'off'}, link ${webhookStore.get().prestigeWebhook ? 'saved' : 'missing'}, name ${shows.showName ? 'on' : 'off'}, level ${shows.showLevel ? 'on' : 'off'}`,
+    ...(accounts.isOn() ? [`Accounts: ${accounts.all().length}`] : []),
     `Game last seen ${time(game)}${game ? `, ${game.width} x ${game.height}` : ''}`,
     `Bloodweb last seen ${time(bloodweb)}${bloodweb?.looks > 1 ? `, ${bloodweb.looks} looks, ${Math.round(bloodweb.total / (bloodweb.looks - 1))} ms apart, at most ${bloodweb.longest}` : ''}`,
     `Prestige last seen ${time(prestige)}`,
@@ -769,63 +835,65 @@ async function postReport(what) {
   return sendReport({ fetch: (url, options) => net.fetch(url, options), what: String(what), version: app.getVersion(), os, about, log: log.text() });
 }
 
-const siteIsOpen = () => Boolean(siteWin && !siteWin.isDestroyed());
+const siteIsOpen = (a) => Boolean(a.siteWin && !a.siteWin.isDestroyed());
 
-async function openSite() {
-  if (quitting) return undefined;
-  if (siteIsOpen()) {
-    siteWin.show();
-    siteWin.focus();
+async function openSite(a = active()) {
+  if (quitting || !isTracked(a)) return undefined;
+  if (siteIsOpen(a)) {
+    a.siteWin.show();
+    a.siteWin.focus();
     return undefined;
   }
-  openingSite = openingSite || createSiteWindow().finally(() => { openingSite = null; });
-  return openingSite;
+  a.openingSite = a.openingSite || createSiteWindow(a).finally(() => { a.openingSite = null; });
+  return a.openingSite;
 }
 
-async function createSiteWindow() {
-  stopSync();
-  await site.closeAll();
-  if (quitting) return;
-  let first = !store.get().matches.length;
-  siteReady = false;
-  const opened = await site.createWindow(store.get().historyUrl || site.HOME, {
+async function createSiteWindow(a) {
+  a.stopSync();
+  await site.closeAll(a.partition);
+  if (quitting || !isTracked(a)) return;
+  let first = !a.games.get().matches.length;
+  a.siteReady = false;
+  const opened = await site.createWindow(a.games.get().historyUrl || site.HOME, {
     show: true,
-    onLinked,
+    partition: a.partition,
+    name: nickname(a),
+    onLinked: onLinked(a),
     offerImport: true,
-    onStatistics: receiveStatistics,
+    onStatistics: (...args) => receiveStatistics(a, ...args),
     onHistory: (...args) => {
-      if (!receive(...args)) return;
-      siteReady = true;
-      if (first && store.get().matches.length) {
+      if (!receive(a, ...args)) return;
+      a.siteReady = true;
+      if (first && a.games.get().matches.length) {
         first = false;
-        win?.focus(); // Show the first games as soon as they arrive.
+        if (a === active()) win?.focus(); // Show the first games as soon as they arrive.
       }
     },
   });
-  siteWin = opened;
+  a.siteWin = opened;
   sendState();
   opened.on('close', () => {
-    if (siteWin === opened) siteWin = null;
+    if (a.siteWin === opened) a.siteWin = null;
     sendState();
     // The window you use yourself is left alone, so the statistics come afterwards.
-    if (sync.status !== 'signedout' && wantStatistics()) autoSync();
+    if (a.sync.status !== 'signedout' && wantStatistics(a)) autoSync(a);
   });
 }
 
 /**
  * Loads the match history page out of sight and waits for its data. Closes the
- * stats window first, because two windows would clash over the sign-in.
+ * stats window of that account first, because two windows would clash over the sign-in.
  */
-function syncNow() {
-  const { historyUrl, lastSync } = store.get();
-  if (quitting) return undefined;
-  if (openingSite || (siteIsOpen() && !siteReady) || (!historyUrl && !lastSync)) return openSite();
+function syncNow(a = active()) {
+  const { historyUrl } = a.games.get();
+  if (quitting || !isTracked(a)) return undefined;
+  if (a.openingSite || (siteIsOpen(a) && !a.siteReady) || !isLinked(a)) return openSite(a);
   const url = historyUrl || site.HOME;
-  if (running) return running;
-  lastTry = Date.now();
-  siteWin = null;
-  setSync({ status: 'syncing' });
-  running = new Promise((resolve) => {
+  if (a.running) return a.running;
+  a.lastTry = Date.now();
+  a.siteWin = null;
+  setSync(a, { status: 'syncing' });
+  a.running = new Promise((resolve) => {
     let hidden = null;
     let finished = false;
     let synced = false; // only the statistics are still to come
@@ -834,39 +902,40 @@ function syncNow() {
       finished = true;
       clearTimeout(timer);
       if (hidden) site.close(hidden);
-      running = null;
-      if (readingStats) {
-        readingStats = false;
+      a.running = null;
+      if (a.readingStats) {
+        a.readingStats = false;
         sendState();
       }
-      stopSync = () => {};
+      a.stopSync = () => {};
       resolve();
     };
-    stopSync = () => {
-      if (!synced) setSync({ status: 'idle' });
+    a.stopSync = () => {
+      if (!synced) setSync(a, { status: 'idle' });
       finish();
     };
     let timer = setTimeout(() => {
-      if (sync.status !== 'unlinked') setSync({ status: 'error', message: 'The stats site sent no match history. Open it and check that you are signed in.' });
+      if (a.sync.status !== 'unlinked') setSync(a, { status: 'error', message: 'The stats site sent no match history. Open it and check that you are signed in.' });
       finish();
     }, SYNC_TIMEOUT);
-    site.closeAll().then(() => (finished ? null : site.createWindow(url, {
+    site.closeAll(a.partition).then(() => (finished ? null : site.createWindow(url, {
       show: false,
-      onLinked,
+      partition: a.partition,
+      onLinked: onLinked(a),
       onSignedOut: () => {
         if (finished) return;
-        onSignedOut();
+        onSignedOut(a);
         finish();
       },
-      wantStatistics: wantStatistics(),
+      wantStatistics: wantStatistics(a),
       onHistory: (...args) => {
         if (finished || synced) return;
-        readingStats = wantStatistics();
-        synced = receive(...args);
-        if (synced && readingStats) {
+        a.readingStats = wantStatistics(a);
+        synced = receive(a, ...args);
+        if (synced && a.readingStats) {
           clearTimeout(timer);
           timer = setTimeout(() => {
-            receiveStatistics(null, 'the page sent no statistics');
+            receiveStatistics(a, null, 'the page sent no statistics');
             finish();
           }, STATISTICS_TIMEOUT);
           return;
@@ -876,7 +945,7 @@ function syncNow() {
       },
       onStatistics: (...args) => {
         if (finished) return;
-        receiveStatistics(...args);
+        receiveStatistics(a, ...args);
         if (synced) setImmediate(finish);
       },
     }))).then((w) => {
@@ -884,23 +953,118 @@ function syncNow() {
       if (finished && w) site.close(w);
     }, (e) => {
       if (finished) return;
-      setSync({ status: 'error', message: e.message });
+      setSync(a, { status: 'error', message: e.message });
       finish();
     });
   });
-  return running;
+  return a.running;
 }
 
 /** Syncs unasked, unless you're using the stats window or still signing in. */
-function autoSync() {
-  if (!isLinked() || openingSite || (siteIsOpen() && (!siteReady || siteWin.isFocused()))) return undefined;
-  return syncNow();
+function autoSync(a = active()) {
+  if (!isTracked(a) || !isLinked(a) || a.openingSite || (siteIsOpen(a) && (!a.siteReady || a.siteWin.isFocused()))) return undefined;
+  return syncNow(a);
+}
+
+/** Syncs the accounts beside the active one, one at a time, because each takes a page of its own. */
+function syncOthers() {
+  syncingOthers = syncingOthers || (async () => {
+    for (const a of everyAccount().slice(1)) if (!quitting) await autoSync(a);
+  })().finally(() => { syncingOthers = null; });
+  return syncingOthers;
+}
+
+/** For the Sync now button. */
+async function syncEvery() {
+  await (active().sync.status === 'signedout' ? openSite() : syncNow());
+  await syncOthers();
+}
+
+/** After another account became the active one. */
+function onSwitched() {
+  stopMarking(); // The note was for the session of the other one.
+  setTrayMenu();
+  sendState();
+  send('settings', settings());
+  tellDiscord();
+  const a = active();
+  if (a.sync.status !== 'signedout' && !siteIsOpen(a) && Date.now() - a.lastTry > SYNC_ON_FOCUS) autoSync(a);
+}
+
+function selectAccount(id) {
+  if (accounts.select(id)) onSwitched();
+}
+
+/** Adds an account and opens the stats site to sign in to it. */
+function addAccount() {
+  const a = accounts.add();
+  if (!a) return undefined;
+  onSwitched();
+  return openSite(ready(a));
+}
+
+function renameAccount(id, name) {
+  accounts.rename(id, name);
+  showAccounts();
+}
+
+/** After the list of accounts changed. */
+function showAccounts() {
+  setTrayMenu();
+  sendState();
+  send('settings', settings());
+}
+
+/** Removes an account after asking, with its games saved in a file first. Resolves to what went wrong, or null. */
+async function removeAccount(id) {
+  const a = accounts.all().find((it) => it.id === id && !it.isMain);
+  if (!a) return null;
+  const count = a.games.get().matches.length;
+  const file = path.join(backupFolderOf(a), `Bloodpoint Tracker ${inFileName(a.name)}, removed ${Date.now()}.json`);
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'warning', buttons: ['Remove', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
+    message: `Remove "${a.name}"?`,
+    detail: `The app signs out of this account and forgets its games and statistics.${count ? ` First it saves its ${count === 1 ? 'game' : `${count} games`} in ${path.dirname(file)}, so you can import them again.` : ''}`,
+  });
+  if (response !== 0 || !isTracked(a)) return null;
+  ready(a).stopSync();
+  await site.closeAll(a.partition);
+  if (a.games.get().matches.length) {
+    try {
+      await fs.promises.mkdir(path.dirname(file), { recursive: true });
+      await fs.promises.writeFile(file, toBackup(allData(a)), { flush: true });
+    } catch (e) {
+      return `"${a.name}" was not removed, because its games could not be saved: ${e.message}`;
+    }
+  }
+  const wasActive = a === active();
+  accounts.remove(id);
+  if (wasActive) onSwitched();
+  else showAccounts();
+  await site.forget(a.partition);
+  return null;
+}
+
+/** Turned off, only the first account counts. What the others have is kept for when you turn it on again. */
+function trackAccounts(on) {
+  if (on === accounts.isOn()) return;
+  const others = accounts.all().filter((a) => !a.isMain).map(ready);
+  store.update({ accountsOn: on, account: 1 });
+  for (const a of others) {
+    a.stopSync();
+    site.closeAll(a.partition);
+  }
+  onSwitched();
+  if (!on) return;
+  if (!notesEvents()) dropEvents(); // It may have been turned off while the others didn't count.
+  markEvents();
+  syncOthers();
 }
 
 /** Closes the stats site for good, keeping its sign-in. */
 async function leaveSite() {
   quitting = true;
-  stopSync();
+  accounts.all().forEach((a) => ready(a).stopSync());
   await site.closeAll();
 }
 
@@ -953,6 +1117,7 @@ const SETTINGS = {
     get: () => app.getLoginItemSettings(startsHidden).openAtLogin,
     set: (on) => app.setLoginItemSettings({ ...startsHidden, openAtLogin: on }),
   },
+  accountsOn: { get: () => accounts.isOn(), set: trackAccounts },
   sessionSummary: stored('sessionSummary'),
   capWarning: { ...stored('capWarning'), set: (on) => { store.update({ capWarning: on }); sendState(); } },
   tellMilestones: stored('tellMilestones'),
@@ -985,7 +1150,11 @@ const settings = () => ({
   webhook: { saved: Boolean(webhookStore.get().webhook), problem: webhook.problem(), next: nextPost() }, // The link itself stays here.
   prestigeWebhook: { saved: Boolean(webhookStore.get().prestigeWebhook), problem: prestigeWebhook.problem() },
   noteKey: store.get().noteKey, noteText: store.get().noteText, noteKeyFailed: marker.failed(),
-  backup: { folder: backupFolder(), ...backups.state() },
+  backup: { folder: backupFolder(), ...active().backups.state() },
+  accountsFull: accounts.isFull(), mostAccounts: MOST_ACCOUNTS, longestName: LONGEST_NAME,
+  accounts: accounts.isOn() ? accounts.all().map(ready).map((a) => ({
+    id: a.id, name: a.name, isMain: a.isMain, isActive: a === active(), linked: isLinked(a), sync: a.sync, sameAs: a.sync.status === 'error' && a.twin ? a.twin.name : null, lastSync: a.games.get().lastSync, games: a.games.get().matches.length,
+  })) : [],
 });
 
 /** Changes a setting, and shows what it now really is in both places. */
@@ -1022,7 +1191,10 @@ function setNoteKey(key, text) {
 function setTrayMenu() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open', click: showMain },
-    { label: 'Sync now', click: () => syncNow() },
+    { label: 'Sync now', click: () => syncEvery() },
+    ...(accounts.isOn() ? [{ label: 'Account you play on', submenu: accounts.all().map(({ id, name }) => ({
+      label: name.replaceAll('&', '&&'), type: 'radio', checked: id === active().id, click: () => selectAccount(id),
+    })) }] : []),
     { type: 'separator' },
     ...Object.entries(SETTINGS).filter(([, { label }]) => label).map(([name, { label, get }]) => ({
       label, type: 'checkbox', checked: get(), click: (item) => setSetting(name, item.checked),
@@ -1083,7 +1255,8 @@ function createMain() {
   // Closing keeps the app running next to the clock, so syncing carries on. The
   // window itself is thrown away after a while, which frees most of the memory.
   win.on('focus', () => {
-    if (!siteIsOpen() && sync.status !== 'signedout' && Date.now() - lastTry > SYNC_ON_FOCUS) autoSync();
+    const a = active();
+    if (!siteIsOpen(a) && a.sync.status !== 'signedout' && Date.now() - a.lastTry > SYNC_ON_FOCUS) autoSync(a);
   });
   win.on('blur', tidySoon);
   win.webContents.on('did-finish-load', tidySoon); // It may open behind another window.
@@ -1123,18 +1296,22 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     pictures.serve();
     nativeTheme.themeSource = 'dark';
-    store = createStore(path.join(app.getPath('userData'), 'matches.json'));
-    Stats.setSessionBreak(store.get().sessionBreak);
-    balances = createStore(path.join(app.getPath('userData'), 'balances.json'), BALANCES);
-    siteStats = createStore(path.join(app.getPath('userData'), 'statistics.json'), SITE_STATS);
+    const first = { games: createStore(path.join(app.getPath('userData'), 'matches.json')) };
+    first.balances = createStore(path.join(app.getPath('userData'), 'balances.json'), BALANCES);
+    first.siteStats = createStore(path.join(app.getPath('userData'), 'statistics.json'), SITE_STATS);
     // Until 1.9.3 these were without the game modes, and mostly 0.
-    if (siteStats.get().stats && !siteStats.get().stats.modes) siteStats.update(SITE_STATS);
-    const { stats, complete, history } = siteStats.get();
+    if (first.siteStats.get().stats && !first.siteStats.get().stats.modes) first.siteStats.update(SITE_STATS);
+    const { stats, complete, history } = first.siteStats.get();
     // Versions before 1.11.0 kept only the latest numbers.
     if (stats && complete) {
-      const next = addToHistory(history, stats, siteStats.get().read || Date.now());
-      if (next !== history) siteStats.update({ history: next });
+      const next = addToHistory(history, stats, first.siteStats.get().read || Date.now());
+      if (next !== history) first.siteStats.update({ history: next });
     }
+    accounts = createAccounts({ folder: path.join(app.getPath('userData'), 'accounts'), main: first });
+    store = accounts.games;
+    balances = accounts.balances;
+    siteStats = accounts.siteStats;
+    Stats.setSessionBreak(store.get().sessionBreak);
     const changelog = readChangelog();
     if (!store.isNew) news = changesSince(changelog, store.get().seenVersion, app.getVersion());
     if (store.get().seenVersion !== app.getVersion()) store.update({ seenVersion: app.getVersion() });
@@ -1159,7 +1336,7 @@ if (!app.requestSingleInstanceLock()) {
         const { began } = phase.now(game.time);
         store.update({ matches: addScreenGame(store.get().matches, { ...game, began: began < game.time ? began : null }) });
         markNew();
-        checkMilestones();
+        checkMilestones(active());
         sendState();
         markEvents();
         askResult();
@@ -1237,7 +1414,7 @@ if (!app.requestSingleInstanceLock()) {
     handle('recap-copy', () => recap.copy());
     handle('recap-save', () => recap.save());
     handle('export', (_e, kind) => exportGames(kind));
-    handle('sync', () => (sync.status === 'signedout' ? openSite() : syncNow()));
+    handle('sync', () => syncEvery());
     handle('status', () => status());
     handle('copy-report', (_e, what) => clipboard.writeText(report(String(what).trim())));
     handle('send-report', (_e, what) => postReport(what));
@@ -1255,6 +1432,11 @@ if (!app.requestSingleInstanceLock()) {
     handle('test-prestige', () => testPrestige());
     handle('set-note-key', (_e, key, text) => setNoteKey(key, text));
     handle('open-site', () => openSite());
+    handle('add-account', () => addAccount());
+    handle('select-account', (_e, id) => selectAccount(id));
+    handle('rename-account', (_e, id, name) => renameAccount(id, name));
+    handle('remove-account', (_e, id) => removeAccount(id));
+    handle('sign-in', (_e, id) => { const a = accounts.all().find((it) => it.id === id); return a && openSite(ready(a)); });
     handle('import-text', (_e, text) => importText(text));
     handle('read-screenshot', (_e, bytes) => readScreenshot(bytes));
     handle('add-game', (_e, game) => addGame(game));
@@ -1265,11 +1447,12 @@ if (!app.requestSingleInstanceLock()) {
     handle('update-download', () => updater.download());
     handle('update-install', () => installUpdate());
     createTray();
-    checkMilestones();
+    everyAccount().forEach((a) => checkMilestones(a));
     if (!process.argv.includes('--hidden')) createMain();
     markEvents();
     const hourly = async () => {
       await autoSync();
+      await syncOthers();
       if (!sessionsOver().length) forgetEnded();
       markEvents();
       backUp();

@@ -15,7 +15,6 @@ const HISTORY = /\/player-stats\/match-history\/games\/dbd\/providers\/[^/?]+/;
 const STATISTICS = /\/player-stats\/games\/dbd\/providers\/[^/?]+/;
 const PROFILE = /^https:\/\/account-backend\.bhvr\.com\/players\/me(\?|$)/;
 const TOKEN = /\/sso\/token(\?|$)/;
-const PARTITION = 'persist:dbd-stats';
 
 const userscript = fs.readFileSync(path.join(__dirname, 'vendor', 'dbd-detailed-match-history.user.js'), 'utf8');
 // Runs before the page's own scripts. The userscript needs <html> to exist.
@@ -28,7 +27,8 @@ const injected = `if (location.host === ${JSON.stringify(HOST)}) {
   }).observe(document, { childList: true });
 }`;
 
-const webPreferences = { partition: PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false };
+// Each account has a `partition` of its own, so their sign-ins don't touch each other.
+const webPreferences = (partition) => ({ partition, sandbox: true, contextIsolation: true, nodeIntegration: false });
 
 const PAGES = {
   history: { path: /match-?history/i, text: /^\s*match history\s*$/i },
@@ -118,7 +118,7 @@ const STATISTICS_LIMIT = 3 * 60 * 1000; // and for all of them
  * `offerImport` the page gets a button that does so. onStatistics returns what
  * went wrong with them, if anything.
  */
-async function watch(wc, onHistory, { opens = 0, wantStatistics = false, offerImport = false, onStatistics = () => {}, onLinked = () => {}, onSignedOut = () => {} } = {}) {
+async function watch(wc, partition, onHistory, { opens = 0, wantStatistics = false, offerImport = false, onStatistics = () => {}, onLinked = () => {}, onSignedOut = () => {} } = {}) {
   const allowed = opens;
   let linked = true;
   let last = null;
@@ -251,7 +251,7 @@ async function watch(wc, onHistory, { opens = 0, wantStatistics = false, offerIm
     if (method === 'Network.loadingFinished' || method === 'Network.loadingFailed') asking.delete(p.requestId);
     if ((method === 'Network.loadingFinished' || method === 'Network.loadingFailed') && renewing.delete(p.requestId)) {
       // Once the page has stored it. Otherwise a crash or shutdown loses it.
-      setTimeout(() => flush().catch(() => {}), 300);
+      setTimeout(() => flush(partition).catch(() => {}), 300);
     }
     if (method === 'Network.responseReceived' && p.type !== 'Preflight') {
       const { url, status } = p.response;
@@ -321,14 +321,14 @@ async function watch(wc, onHistory, { opens = 0, wantStatistics = false, offerIm
       await new Promise((r) => { setTimeout(r, 250); });
       quiet = isRenewing() ? 0 : quiet + 1;
     }
-    await flush();
+    await flush(partition);
   };
-  return { settled, isRenewing };
+  return { partition, settled, isRenewing };
 }
 
 /** Writes the site's sign-in to disk now, not whenever Chromium gets to it. */
-async function flush() {
-  const saved = session.fromPartition(PARTITION);
+async function flush(partition) {
+  const saved = session.fromPartition(partition);
   saved.flushStorageData();
   await saved.cookies.flushStore();
 }
@@ -336,10 +336,10 @@ async function flush() {
 // The site renews its sign-in with a key that works once. Closing a window
 // before it stored the next key signs you out, and so do two windows that use
 // the same key. So windows are closed with close(), and closeAll() comes first
-// when opening another one.
+// when opening another one for the same account.
 const open = new Map(); // window -> what watch() returned
 const closing = new Map(); // window -> promise
-const creating = new Set(); // promises of windows on their way
+const creating = new Map(); // promise of a window on its way -> its partition
 
 /** Hides a window at once, and closes it when its sign-in is saved. */
 function close(win) {
@@ -354,9 +354,19 @@ function close(win) {
   return closing.get(win);
 }
 
-async function closeAll() {
-  await Promise.allSettled(creating);
-  await Promise.all([...open.keys()].map(close));
+/** Closes the windows of one account, or without a `partition` all of them. */
+async function closeAll(partition = null) {
+  const isMeant = (its) => partition === null || its === partition;
+  await Promise.allSettled([...creating].filter(([, its]) => isMeant(its)).map(([win]) => win));
+  await Promise.all([...open].filter(([, watched]) => isMeant(watched.partition)).map(([win]) => close(win)));
+}
+
+/** Signs an account out here for good, for when it is removed. */
+async function forget(partition) {
+  await closeAll(partition);
+  const saved = session.fromPartition(partition);
+  await saved.clearStorageData();
+  await saved.clearCache();
 }
 
 function keep(win, watched) {
@@ -366,35 +376,37 @@ function keep(win, watched) {
 }
 
 /** Sign-in providers and links may open more windows; those are watched too. */
-function allowPopups(wc, onHistory) {
+function allowPopups(wc, partition, onHistory) {
   wc.setWindowOpenHandler(({ url }) => (/^(https:|about:blank$)/.test(url) || new URL(url).host === HOST
-    ? { action: 'allow', overrideBrowserWindowOptions: { width: 900, height: 800, autoHideMenuBar: true, webPreferences } }
+    ? { action: 'allow', overrideBrowserWindowOptions: { width: 900, height: 800, autoHideMenuBar: true, webPreferences: webPreferences(partition) } }
     : { action: 'deny' }));
   wc.on('did-create-window', (child) => {
-    allowPopups(child.webContents, onHistory);
+    allowPopups(child.webContents, partition, onHistory);
     child.on('close', (e) => {
       // The sign-in window closes itself when it is done; only a renewal holds it up.
       if (!open.get(child)?.isRenewing()) return;
       e.preventDefault();
       close(child);
     });
-    watch(child.webContents, onHistory).then((watched) => keep(child, watched), () => {}); // It may close straight away.
+    watch(child.webContents, partition, onHistory).then((watched) => keep(child, watched), () => {}); // It may close straight away.
   });
 }
 
-async function create(url, { show, onHistory, onStatistics, wantStatistics, offerImport, onLinked, onSignedOut }) {
-  session.fromPartition(PARTITION).setPermissionRequestHandler((_wc, _permission, done) => done(false));
+/** `name` is that of the account, when the window should say which one it is for. */
+async function create(url, { partition, name = null, show, onHistory, onStatistics, wantStatistics, offerImport, onLinked, onSignedOut }) {
+  session.fromPartition(partition).setPermissionRequestHandler((_wc, _permission, done) => done(false));
   const win = new BrowserWindow({
     width: 1280, height: 860, show, autoHideMenuBar: true, backgroundColor: '#191919',
-    title: 'Dead by Daylight stats', webPreferences,
+    title: `Dead by Daylight stats${name ? ` for ${name}` : ''}`, webPreferences: webPreferences(partition),
   });
+  if (name) win.on('page-title-updated', (e) => e.preventDefault());
   const wc = win.webContents;
   if (!show) wc.setAudioMuted(true);
-  allowPopups(wc, onHistory);
+  allowPopups(wc, partition, onHistory);
   // A new window only starts listening once it has a page. Without the blank
   // one first, the match history can arrive before anything is watching.
   await wc.loadURL('about:blank');
-  keep(win, await watch(wc, onHistory, { opens: 3, wantStatistics, offerImport, onStatistics, onLinked, onSignedOut }));
+  keep(win, await watch(wc, partition, onHistory, { opens: 3, wantStatistics, offerImport, onStatistics, onLinked, onSignedOut }));
   win.on('close', (e) => {
     e.preventDefault();
     close(win);
@@ -403,12 +415,12 @@ async function create(url, { show, onHistory, onStatistics, wantStatistics, offe
   return win;
 }
 
-function createWindow(...args) {
-  const win = create(...args);
-  creating.add(win);
+function createWindow(url, options) {
+  const win = create(url, options);
+  creating.set(win, options.partition);
   const done = () => creating.delete(win);
   win.then(done, done);
   return win;
 }
 
-module.exports = { HOME, createWindow, close, closeAll };
+module.exports = { HOME, createWindow, close, closeAll, forget };

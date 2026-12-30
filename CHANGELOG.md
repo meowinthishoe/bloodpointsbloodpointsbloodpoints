@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.30.0
+- You can track up to 10 accounts. Turn on "Track more than one account" in Settings and press "Add account" to sign in to the next one. It is off by default, and what you have now stays as your first account.
+- Each account has a nickname, its own sign-in to the stats site, and its own games, statistics, balance, goals and backups. The app syncs all of them, one after the other.
+- Pick the account you play on at the top of the window, or by right-clicking the app's icon. Games read from the scoreboard go to that one. When the stats site shows that a game was from another account, it moves there by itself.
+
 ## 1.29.0
 - Every game with bloodpoints now has a BP per hour. The first game after a break showed "–"; it now shows an estimate with a "~", such as "~1,600,000": how long the game took plus your usual wait as survivor or killer. Insights still uses only games where the time is known.
 - Games read from the scoreboard now have a BP per hour too, before the stats site has them.

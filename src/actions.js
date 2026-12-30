@@ -12,6 +12,7 @@ const ACTIONS = {
   'set-session-break': 'Changed when a session is over', 'set-note-key': 'Changed the note hotkey',
   'set-webhook': 'Changed the link for sessions', 'test-webhook': 'Tested the post of a session',
   'set-prestige-webhook': 'Changed the link for prestiges', 'test-prestige': 'Tested the post of a prestige',
+  'add-account': 'Added an account', 'select-account': 'Switched to another account', 'rename-account': 'Renamed an account', 'remove-account': 'Removed an account',
   'import-text': 'Imported text', 'read-screenshot': 'Read a screenshot', 'add-game': 'Added a game',
   'update-check': 'Checked for updates', 'update-download': 'Downloaded an update', 'update-install': 'Installed an update',
 };
