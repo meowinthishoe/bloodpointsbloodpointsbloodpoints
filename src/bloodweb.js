@@ -47,13 +47,13 @@ const white = (r, g, b) => Math.min(r, g, b) > 215;
 const black = (r, g, b) => Math.max(r, g, b) < 16;
 const grey = (r, g, b) => Math.min(r, g, b) > 105;
 
-/** The white shapes in a region: [{ x, y, w, h, pixels }], with x and y inside it. */
-function shapes(image, r) {
+/** The shapes in a region, white ones unless `isInk` says otherwise: [{ x, y, w, h, pixels }], with x and y inside it. */
+function shapes(image, r, isInk = white) {
   const todo = new Uint8Array(r.w * r.h);
   for (let y = 0; y < r.h; y += 1) {
     for (let x = 0; x < r.w; x += 1) {
       const i = ((r.y + y) * image.width + r.x + x) * 4;
-      if (white(image.data[i + 2], image.data[i + 1], image.data[i])) todo[y * r.w + x] = 1;
+      if (isInk(image.data[i + 2], image.data[i + 1], image.data[i])) todo[y * r.w + x] = 1;
     }
   }
   const found = [];
@@ -111,9 +111,9 @@ function crestNumber(image) {
 }
 
 /** The same for a number around `middle` in the region `r`. `k` is how large everything is, where 1 is the big crest at 1080 lines. */
-function numberAt(image, r, middle, k) {
+function numberAt(image, r, middle, k, isInk) {
   const near = (a, b, most) => Math.abs(a - b) <= most * k;
-  const digits = shapes(image, r).filter((s) => s.h >= 48 * k && s.h <= 100 * k && s.w <= s.h * 1.1 && s.w >= s.h * 0.25
+  const digits = shapes(image, r, isInk).filter((s) => s.h >= 48 * k && s.h <= 100 * k && s.w <= s.h * 1.1 && s.w >= s.h * 0.25
     && near(r.y + s.y + s.h / 2, middle.y, 14)).sort((a, b) => a.x - b.x);
   if (!digits.length || digits.length > 3) return undefined;
   const [first, last] = [digits[0], digits.at(-1)];
@@ -125,13 +125,13 @@ function numberAt(image, r, middle, k) {
 }
 
 const BIG = 64; // how high the digits on the big crest are
-/** The number on a small crest, or null. On a wider screen a window is in the middle. */
-function smallNumber(image, { x, y, h }, inWindow = false) {
+/** The number on a small crest, or null. On a wider screen a window is in the middle. `isInk` is as in shapes. */
+function smallNumber(image, { x, y, h }, { inWindow = false, isInk } = {}) {
   const lines = image.height / 1080;
   const aside = inWindow ? (image.width - image.height * (16 / 9)) / 2 : 0;
   const k = h / BIG;
   const box = region(image, { x: x - (CREST.w / 2) * k, y: y - (CREST.h / 2) * k, w: CREST.w * k, h: CREST.h * k });
-  return numberAt(image, { ...box, x: box.x + Math.round(aside) }, { x: x * lines + aside, y: y * lines }, k * lines) ?? null;
+  return numberAt(image, { ...box, x: box.x + Math.round(aside) }, { x: x * lines + aside, y: y * lines }, k * lines, isInk) ?? null;
 }
 
 /** Whether the line under the character's name ends in a 1 on its own, in any language. */
@@ -207,7 +207,7 @@ function readBloodweb(image) {
  * beside the character's name. Numbers that don't show or are unclear are null.
  */
 function readLevels(image) {
-  if (isSpending(image)) return { spending: { from: smallNumber(image, SMALL.from, true), to: smallNumber(image, SMALL.to, true) }, unlocked: false, now: null };
+  if (isSpending(image)) return { spending: { from: smallNumber(image, SMALL.from, { inWindow: true }), to: smallNumber(image, SMALL.to, { inWindow: true }) }, unlocked: false, now: null };
   if (isUnlocked(image)) return { spending: null, unlocked: true, now: null };
   return { spending: null, unlocked: false, now: isOpen(image) ? smallNumber(image, SMALL.header) : null };
 }
@@ -312,4 +312,4 @@ function createMissed(onMissed) {
   };
 }
 
-module.exports = { createMissed, createPrestiges, createPurchase, createVisit, isSpending, readBloodweb, readLevels };
+module.exports = { createMissed, createPrestiges, createPurchase, createVisit, isSpending, readBloodweb, readLevels, shapes, smallNumber };

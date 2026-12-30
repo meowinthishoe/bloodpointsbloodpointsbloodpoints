@@ -104,4 +104,4 @@ function createWeek({ fetch, cache, now = Date.now }) {
   };
 }
 
-module.exports = { createWeek, fromSite, fromWiki, onNow, withKnown };
+module.exports = { WIKI, createWeek, eventTime, fromSite, fromWiki, onNow, withKnown };

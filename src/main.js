@@ -18,7 +18,8 @@ const pictures = require('./pictures');
 const { mapPicture } = require('./mapName');
 const { DEFAULT_PARTS, LOGOS, PARTIES, PARTS, RESULT_PARTS, activityOf, breakUntil, createPhase } = require('./presence');
 const { createRecap } = require('./recap');
-const { milestoneText, sessionText } = require('./session');
+const { createRift, isTier } = require('./rift');
+const { lasting, milestoneText, sessionText } = require('./session');
 const Stats = require('./stats');
 const { addToHistory, fromStatistics } = require('./siteStats');
 const { createSpareTexts } = require('./spareTexts');
@@ -60,6 +61,7 @@ let updater;
 let screenReader;
 let overlay;
 let week; // what is on in the game
+let rift; // which Rift Pass is open
 let wikiCache; // what the wiki told, as its own store
 let discord;
 let discordSays = ''; // for the Settings window
@@ -130,6 +132,7 @@ const state = () => {
   const result = {
     gaps, lastSync, linked: isLinked(a), sync: a.sync, readingScreen: readScreen, gameOpen, goals, builds: (builds || []).map(names.build), ownBuilds: (ownBuilds || []).map(names.build), challenges: (challenges || []).map(names.challenge), cap: CAP, capWarning, oldPerkNames, sessionBreak, statsProblem: a.statsProblem, readingStats: a.readingStats, siteOpen: siteIsOpen(a),
     account: a.id, accounts: accounts.isOn() ? accounts.all().map(ready).map(({ id, name, sync }) => ({ id, name, signedOut: sync.status === 'signedout' })) : null,
+    rift: riftNow(a),
     behind: behind && { count: behind.count, time: behind.time },
   };
   if (renamed || matches !== sent.matches) result.matches = matches.map((m) => names.game(brief(m)));
@@ -153,16 +156,46 @@ const overlayData = () => {
   const [last] = matches;
   const session = sessionNow();
   const read = balances.get().balances.at(-1);
+  const pass = riftNow(active());
   return {
     lines: overlayLines(),
     session: session && { matches: session.matches, total: session.total, perHour: session.perHour },
     balance: read ? read.value : null,
     note: marked?.text || null,
+    rift: pass && (pass.mine || pass.pass?.until) ? { tier: pass.mine?.tier ?? null, left: pass.pass?.until ? lasting(pass.pass.until - Date.now()) : null } : null,
     today: Stats.summarise(matches.filter((m) => inside(m.time))),
     goals: Stats.goalProgress(matches, goals, Date.now()),
     last: last ? { bloodpoints: last.bloodpoints, name: last.me.character?.name || null, role: last.me.role } : null,
   };
 };
+/** The Rift Pass that is open and how far this account is, or null while you don't track it. */
+function riftNow(a) {
+  if (!store.get().showRift || !rift) return null;
+  const { pass, since, isKnown } = rift.current();
+  const { rift: mine } = a.games.get();
+  return { pass: pass && { name: pass.name, until: pass.until }, isKnown, mine: mine && mine.time >= since ? mine : null };
+}
+
+function setRiftTier(tier, by = 'hand') {
+  if (!isTier(tier)) return;
+  store.update({ rift: { tier, time: Date.now(), by } });
+  sendState();
+}
+
+/** The Rift Pass screen showed this tier. It shows it for as long as you are there, so only something new is saved. */
+function onRift(tier) {
+  if (riftNow(active())?.mine?.tier === tier) return;
+  log.add('Read a Rift Pass tier off the game');
+  setRiftTier(tier, 'screen');
+}
+
+/** Asks which Rift Pass is open, when that is due. */
+async function checkRift() {
+  if (!store.get().showRift) return;
+  await rift.refresh();
+  sendState();
+}
+
 const setSync = (a, next) => {
   if (next.status !== a.sync.status) log.add(`Sync${a.isMain ? '' : ` of account ${a.id}`}: ${next.status}${next.message && !a.twin ? `, ${next.message}` : ''}`);
   a.sync = next;
@@ -1122,6 +1155,8 @@ const SETTINGS = {
   capWarning: { ...stored('capWarning'), set: (on) => { store.update({ capWarning: on }); sendState(); } },
   tellMilestones: stored('tellMilestones'),
   showWeek: { ...stored('showWeek'), set: (on) => { store.update({ showWeek: on }); if (on) markEvents(); } },
+  showRift: { ...stored('showRift'), set: (on) => { store.update({ showRift: on }); sendState(); checkRift(); } },
+  readRift: stored('readRift'),
   noteEvents: { get: () => notesEvents(), set: setNoteEvents },
   discord: {
     label: 'Show what I play on my Discord profile',
@@ -1344,6 +1379,8 @@ if (!app.requestSingleInstanceLock()) {
       },
       wantsMap: (time) => store.get().discord && discordParts().includes('map') && phase.awaitsMap(time),
       mapNames: () => [...new Set(store.get().matches.map((m) => m.map).filter(Boolean))],
+      wantsRift: () => store.get().showRift && store.get().readRift,
+      onRift,
       onBalance,
       onStopped,
       onSeen: (look) => {
@@ -1375,6 +1412,7 @@ if (!app.requestSingleInstanceLock()) {
     const wiki = createWiki({ ...online, spare });
     const tierList = createTiers(online);
     week = createWeek(online);
+    rift = createRift(online);
     updater = createUpdater(onUpdate);
     const handle = withLog((channel, answer) => ipcMain.handle(channel, answer), (text) => log.add(text));
     handle('state', () => { sent = {}; return state(); });
@@ -1407,6 +1445,7 @@ if (!app.requestSingleInstanceLock()) {
     handle('set-note', (_e, id, text) => noteGame(id, text));
     handle('remove-game', (_e, id) => dropGame(id));
     handle('set-goals', (_e, goals) => setGoals(goals));
+    handle('set-rift-tier', (_e, tier) => setRiftTier(tier));
     handle('restore-backup', () => restoreBackup());
     handle('choose-backup-folder', () => chooseBackupFolder());
     handle('open-backup-folder', () => shell.openPath(backupFolder()));
@@ -1450,7 +1489,9 @@ if (!app.requestSingleInstanceLock()) {
     everyAccount().forEach((a) => checkMilestones(a));
     if (!process.argv.includes('--hidden')) createMain();
     markEvents();
+    checkRift();
     const hourly = async () => {
+      checkRift();
       await autoSync();
       await syncOthers();
       if (!sessionsOver().length) forgetEnded();

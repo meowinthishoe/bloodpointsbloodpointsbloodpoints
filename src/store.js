@@ -6,10 +6,11 @@ const { share } = require('./matches');
 // these lists counts as damaged.
 const GAMES = { version: 1, historyUrl: null, lastSync: null, siteList: null, gaps: [], matches: [], seenVersion: null, readScreen: true, toldAboutTray: false,
   sessionSummary: false, sessionBreak: 30, capWarning: true, overlay: false, overlayCorner: 'top-left', overlayLines: null, noteKeyOn: false, noteKey: 'F8', noteText: 'with friends', tellMilestones: true, milestones: null, builds: null, challenges: null, showWeek: true, noteEvents: null, discord: false, discordParts: null, discordLogo: 'game', webhookOn: false, prestigeOn: false, prestigeName: true, prestigeLevel: true, sendReports: false, ownBuilds: null, oldPerkNames: false, autoBackup: true, backupFolder: null, goals: { day: null, week: null, once: null },
-  accountsOn: false, accounts: null, account: 1, lastAccount: 1 }; // accounts: [{ id, name }], null while there is only one, and `account` is the one you play on. once: { amount, since, had, by }, `had` is what you had at the start. `sessionBreak` is in minutes. noteEvents is null until you choose: then it goes with showWeek
+  showRift: false, readRift: false, rift: null,
+  accountsOn: false, accounts: null, account: 1, lastAccount: 1 }; // accounts: [{ id, name }], null while there is only one, and `account` is the one you play on. rift: { tier, time, by }, the tier of the Rift Pass you are working on (101 for ∞), since when, and 'hand' or 'screen'. once: { amount, since, had, by }, `had` is what you had at the start. `sessionBreak` is in minutes. noteEvents is null until you choose: then it goes with showWeek
 // What an account beside the first one has of its own, as accounts.js uses it. The rest of GAMES are settings, which
 // are shared. `told` is as in WEBHOOK, which has it for the first account.
-const ACCOUNT = { version: 1, historyUrl: null, lastSync: null, siteList: null, gaps: [], matches: [], milestones: null, builds: null, challenges: null, goals: GAMES.goals, told: null };
+const ACCOUNT = { version: 1, historyUrl: null, lastSync: null, siteList: null, gaps: [], matches: [], milestones: null, builds: null, challenges: null, goals: GAMES.goals, rift: null, told: null };
 // Apart from the games, because it changes every few seconds while you spend.
 const BALANCES = { version: 1, balances: [] };
 
@@ -23,7 +24,8 @@ const SITE_STATS = { version: 2, read: null, complete: true, stats: null, histor
 // `gear` is every character, item and add-on, as gearInTable makes it. Null before it was asked for, false when it couldn't be read.
 // `tiers` is the tier list of dbdbuilds.com, as tiers.js makes it: { time, list: [{ name, role, tier }] }.
 // `week` is the shrine and events of dbd.tricky.lol, as week.js makes them: { time, shrine, events, named, extra, keep }.
-const WIKI = { version: 1, texts: {}, perks: null, gear: null, tiers: null, week: null };
+// `rift` is the wiki's list of Rift Passes, as rift.js makes it: { time, passes: [{ id, name, from, until }] }.
+const WIKI = { version: 1, texts: {}, perks: null, gear: null, tiers: null, week: null, rift: null };
 
 // The texts of dbd.tricky.lol by kind, as spareTexts.js makes them: { perk: { time, list: [[name, html]] } }.
 const SPARE_TEXTS = { version: 1, lists: {} };

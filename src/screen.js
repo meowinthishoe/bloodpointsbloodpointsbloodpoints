@@ -6,6 +6,7 @@ const { desktopCapturer, nativeImage, screen } = require('electron');
 const { createMissed, createPrestiges, createPurchase, createVisit, readBloodweb, readLevels } = require('./bloodweb');
 const { createNameReader } = require('./characterName');
 const { createMapReader } = require('./mapName');
+const { createRiftReader } = require('./riftScreen');
 const { createReader } = require('./scoreboard');
 const { createPayout } = require('./payout');
 const { createSitting } = require('./session');
@@ -48,11 +49,13 @@ const toImage = (img) => ({ ...img.getSize(), data: img.toBitmap() });
  * While `wantsMap(time)` a look also has the `map` when its name shows, where
  * `mapNames` gives those you played. While `wantsPrestiges()`, `onPrestige` gets { number, name, file } of each new prestige.
  * Its picture is of the page after it when the crest itself was missed. `note` gets lines for the log.
+ * While `wantsRift()`, `onRift` gets the tier you are on each time the Rift Pass screen shows it.
  * The `name` of the character is only read while `wantsName()`, and is one of those `characterNames` resolves to, or null.
  */
-function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPrestige, keepSitting, isWanted, wantsPrestiges, wantsName, characterNames, wantsMap, mapNames, note = () => {} }) {
+function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPrestige, keepSitting, isWanted, wantsPrestiges, wantsName, characterNames, wantsMap, mapNames, wantsRift, onRift, note = () => {} }) {
   const reader = createReader();
   const maps = createMapReader({ more: mapNames });
+  const riftPass = createRiftReader();
   let open = false; // the game's window was there at the last look
   const seen = {}; // For the Status window: when each thing was last seen since the app started.
   const payout = createPayout(onGame, onBalance);
@@ -110,6 +113,9 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
     if (found.score !== null) seen.score = { time, value: found.score };
     seen.error = null;
     if (found.board) return LOOK_AGAIN;
+    const pass = wantsRift() ? await riftPass.read(image, time).catch(() => null) : null;
+    if (pass?.sure) onRift(pass.tier);
+    else if (pass) return LOOK_AGAIN; // You may not stay there long.
     if (bloodweb && visit.see({ time, open: bloodweb.open, balance: found.balance })) return LOOK_AT_BLOODWEB;
     if (beginning && !map) return LOOK_FOR_MAP;
     return LOOK_AT_GAME;

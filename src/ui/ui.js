@@ -278,6 +278,50 @@ function renderGoals() {
     el('span', {}, t.challenge.text))));
 }
 
+const ENDLESS_TIER = Stats.DEEP_PASS + 1; // The game shows ∞.
+const tierText = (tier) => (tier === ENDLESS_TIER ? '∞' : tier ?? '');
+/** One part of the Rift Pass: its bar, and what is still to do for it. */
+function riftPart(node, name, part) {
+  const fill = el('i', { className: part && !part.left ? 'full' : '' });
+  fill.style.width = `${part ? (part.done / part.of) * 100 : 0}%`;
+  const pace = part?.perDay >= 0.05 ? `, ${tenths(part.perDay)} a day` : '';
+  node.replaceChildren(el('strong', {}, name),
+    el('span', { className: 'dim' }, !part ? '' : part.left ? `${part.left} ${part.left === 1 ? 'tier' : 'tiers'} left${pace}` : 'Done'),
+    el('span', { className: 'progress' }, fill));
+}
+function renderRift() {
+  const { rift } = state;
+  $('rift').hidden = !rift;
+  if (!rift) return;
+  const { pass, isKnown, mine } = rift;
+  const now = Date.now();
+  const isOver = Boolean(pass?.until) && pass.until <= now; // It ended while this showed.
+  const until = isOver ? null : pass?.until ?? null;
+  const progress = mine && !isOver ? Stats.riftProgress(mine.tier, until, now) : null;
+  const some = (n, name) => `${n} ${name}${n === 1 ? '' : 's'}`;
+  const minutes = until ? Math.floor((until - now) / 60000) : 0;
+  const [days, hours] = [Math.floor(minutes / 1440), Math.floor(minutes / 60) % 24];
+  const left = days ? `${some(days, 'day')}, ${some(hours, 'hour')}` : `${some(hours, 'hour')}, ${some(minutes % 60, 'minute')}`;
+  $('rift-title').textContent = pass && !isOver ? `Rift Pass: ${pass.name}` : 'Rift Pass';
+  $('rift-left').title = until ? 'The wiki only gives the day. The app counts to 11 AM in New York, when a pass usually ends.' : '';
+  $('rift-left').textContent = until ? `Ends in ${left} (${date(until, { month: 'long', day: 'numeric' })})`
+    : !isKnown ? 'Its last day could not be loaded from the wiki' : pass && !isOver ? 'Its last day is not known yet' : 'The next pass is not listed yet';
+  if (document.activeElement !== $('rift-tier')) $('rift-tier').value = tierText(progress && mine.tier);
+  $('rift-less').disabled = !progress || mine.tier <= 1;
+  $('rift-more').disabled = Boolean(progress) && mine.tier >= ENDLESS_TIER;
+  riftPart($('rift-main'), `Main pass, tier ${Stats.MAIN_PASS}`, progress?.main);
+  riftPart($('rift-deep'), `Deep pass, tier ${Stats.DEEP_PASS}`, progress?.deep);
+  $('rift-text').textContent = progress ? `${mine.by === 'screen' ? 'Read from the game' : 'Entered'} ${when(mine.time)}` : 'Type the tier that the game shows on the Rift Pass screen. If it shows ∞, type 101.';
+}
+function saveTier(tier) {
+  if (Number.isInteger(tier) && tier >= 1 && tier <= ENDLESS_TIER) tracker.setRiftTier(tier);
+  else tier = state.rift.mine?.tier;
+  $('rift-tier').value = tierText(tier);
+}
+$('rift-tier').addEventListener('change', () => saveTier($('rift-tier').value.trim() === '∞' ? ENDLESS_TIER : Number($('rift-tier').value)));
+$('rift-less').addEventListener('click', () => saveTier(state.rift.mine.tier - 1));
+$('rift-more').addEventListener('click', () => saveTier((state.rift.mine?.tier ?? 1) + 1));
+
 /** A backup with more games than the app, as after a lost or damaged history. */
 function behindNote() {
   const { behind } = state;
@@ -1324,6 +1368,7 @@ function render() {
   $('content').hidden = !any;
   if (!any) return;
   if (pointed) hideTip(); // What it is about may be redrawn.
+  renderRift();
   const focus = document.activeElement?.id;
   const today = Stats.periodKey(Date.now(), 'day');
   if (totals.matches !== state.matches || totals.gaps !== state.gaps) {
@@ -2434,10 +2479,10 @@ async function receive({ matches, ...rest }) {
   if (state && state.account !== rest.account) forgetAccount();
   const old = state;
   // An unchanged object arrives as a new copy each time. Keep the old one, so nothing is redrawn for it.
-  for (const k of ['goals', 'behind', 'gaps', 'builds', 'ownBuilds', 'challenges']) if (old && JSON.stringify(old[k]) === JSON.stringify(rest[k])) rest[k] = old[k];
+  for (const k of ['goals', 'rift', 'behind', 'gaps', 'builds', 'ownBuilds', 'challenges']) if (old && JSON.stringify(old[k]) === JSON.stringify(rest[k])) rest[k] = old[k];
   state = { ...old, ...rest, matches: matches || old.matches };
   if (old && old.oldPerkNames !== state.oldPerkNames) forgetNames();
-  const redraw = ['goals', 'behind', 'gaps', 'balances', 'siteStats', 'statHistory', 'builds', 'ownBuilds', 'challenges', 'statsProblem', 'readingStats', 'siteOpen', 'linked', 'sessionBreak'].some((k) => old?.[k] !== state[k]);
+  const redraw = ['goals', 'rift', 'behind', 'gaps', 'balances', 'siteStats', 'statHistory', 'builds', 'ownBuilds', 'challenges', 'statsProblem', 'readingStats', 'siteOpen', 'linked', 'sessionBreak'].some((k) => old?.[k] !== state[k]);
   if (!matches && !redraw) { renderSync(); return; }
   await Promise.all([...open.keys()].map(load));
   render();
@@ -2457,4 +2502,5 @@ let day = Stats.periodKey(Date.now(), 'day');
 setInterval(() => {
   const now = Stats.periodKey(Date.now(), 'day');
   if (now !== day) { day = now; render(); }
+  else if (state?.rift) renderRift(); // Its time counts down.
 }, 60000);

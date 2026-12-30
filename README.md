@@ -87,6 +87,18 @@ The **Stats** tab shows your escape rate, kill rate and other totals for all tim
 - **Balance** shows the bloodpoints the scoreboard reader sees in the game's menus. It misses what happens while the app is closed.
 - A session is over 30 minutes after its last game. In **Settings** you can make that 15 minutes or an hour, for everything in the app that is about sessions. A match that starts before then still belongs to the session. **Last session** at the top shows the latest one. You can turn on a message about it in **Settings**, which needs scoreboard reading.
 
+## Rift Pass
+
+Turn on **Track my Rift Pass** in **Settings**, and type the tier that the game shows in the ring at the top left of the Rift Pass screen. Press **+** each time you get one.
+
+To have it read instead, also turn on **Read my Rift Pass tier off the game**. Then open the Rift Pass in the game and stay there for a few seconds. This needs scoreboard reading, works in any language, and only looks at the Dead by Daylight window. You can still type it.
+
+- The game shows the tier you are working on, so at tier 36 you have 35. After tier 100 it shows ∞, and you have them all.
+- The main pass is tier 1 to 70, and the deep pass 71 to 100. For both you see how many tiers are left, and how many a day that is until the pass ends.
+- Which pass is open and when it ends comes from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/), which the app asks once a day while this is on. Nothing about you is sent. The wiki only gives the day, so the app counts to 11 AM in New York, when a pass usually ends.
+- When a new pass starts, your tier starts over.
+- With more than one account, each has its own tier.
+
 ## What perks and add-ons do
 
 Point at a perk, item, killer power, add-on or offering to read what it does. The text comes from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/). The app asks for one name at a time, when you point at it, and keeps the answer for a week in `%APPDATA%\bloodpoint-tracker\wiki.json`. When the wiki can't be reached, refuses to answer or has no text, the one of [dbd.tricky.lol](https://dbd.tricky.lol/), a fan site, shows instead. **Random build** gets its lists of perks, characters, items and add-ons there too, and a perk without a picture on the stats site gets the one of the wiki. Long texts are shortened, and quotes are left out.

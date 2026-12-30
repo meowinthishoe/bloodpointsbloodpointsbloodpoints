@@ -676,6 +676,25 @@
     ].filter(Boolean);
   }
 
+  const MAIN_PASS = 70; // tiers; the deep pass is what comes after them
+  const DEEP_PASS = 100;
+  /**
+   * How far you are in the Rift Pass while the game shows `tier`, so with every tier
+   * before that one done: { main, deep, left }. Of each part it gives how many of
+   * its tiers you have, how many there are `of`, how many are `left` to reach its end
+   * from here, and how many that is `perDay`. `left` itself is the time until it
+   * ends. What needs an `until` that isn't known is null.
+   */
+  function riftProgress(tier, until, now) {
+    const left = until === null ? null : Math.max(0, until - now);
+    const have = tier - 1;
+    const part = (from, to) => {
+      const missing = Math.max(0, to - have);
+      return { done: Math.min(to - from, Math.max(0, have - from)), of: to - from, left: missing, perDay: left ? missing / Math.max(1, left / 86400000) : null };
+    };
+    return { main: part(0, MAIN_PASS), deep: part(MAIN_PASS, DEEP_PASS), left };
+  }
+
   /**
    * The goal to save when `amount` is entered. `have` is how many of them you
    * already have, or null when that was left as it was: then a goal that is still
@@ -835,6 +854,6 @@
 
   return {
     NO_OFFERING, BREAK, periodStart, periodKey, inPeriod, summarise, split, groupBy, timeline, fullTimeline, bests, byCharacter,
-    allHours, allPaces, allWaits, waiting, results, insights, isIn, week, buildKey, hasBuild, profile, splitNote, CHALLENGES, AIMS, ownChallenge, challengeProgress, sessionAt, lastSession, sessionNow, sessionDetails, sessionsOver, wasSeen, SESSION_BREAKS, setSessionBreak, sessionBreak, endOf, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, onceGoal, streaks, winStreaks, search, balanceDays, recap,
+    allHours, allPaces, allWaits, waiting, results, insights, isIn, week, buildKey, hasBuild, profile, splitNote, CHALLENGES, AIMS, ownChallenge, challengeProgress, sessionAt, lastSession, sessionNow, sessionDetails, sessionsOver, wasSeen, SESSION_BREAKS, setSessionBreak, sessionBreak, endOf, onThisDay, PRESTIGE_COST, planCost, overview, soFar, lobbies, milestones, newMilestones, recentPace, gamesFor, goalProgress, riftProgress, MAIN_PASS, DEEP_PASS, onceGoal, streaks, winStreaks, search, balanceDays, recap,
   };
 });
