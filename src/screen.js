@@ -14,6 +14,7 @@ const { createSitting } = require('./session');
 const GAME = /^dead\s*by\s*daylight\s*$/i;
 const LOOK_FOR_GAME = 15 * 1000;
 const LOOK_AT_GAME = 3000;
+const LOOK_IN_MENUS = 1000; // while new prestiges are wanted: you can open the bloodweb and buy one within seconds
 const LOOK_AGAIN = 1500; // while the scoreboard is up, to confirm it before it closes
 const LOOK_FOR_MAP = 1500; // while a match may begin: the name of the map shows for a few seconds
 const MAP_AFTER = 10 * 1000; // no match shows its map this soon after the bloodweb, but the crest of a new prestige may come
@@ -81,7 +82,10 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
   let lastRead = 0; // when the numbers on the screen were last read
   let reading = null; // promise, while the numbers are read between looks at the bloodweb
   let mapFrom = 0; // when to look for the name of a map again
+  let inMenus = false; // your balance showed when the numbers were last read, so you aren't in a match
   const mayBegin = (time) => time >= mapFrom && wantsMap(time);
+  /** Whether it is time to read the numbers again. Between that, a look only goes by what is at the bloodweb. */
+  const mustRead = (time) => time - lastRead >= (mayBegin(time) ? LOOK_FOR_MAP : LOOK_AT_GAME);
   const read = async (image) => {
     try {
       return await reader.read(image);
@@ -112,13 +116,14 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
     if (found.board) seen.board = { time };
     if (found.score !== null) seen.score = { time, value: found.score };
     seen.error = null;
+    inMenus = found.balance !== null && !found.board;
     if (found.board) return LOOK_AGAIN;
     const pass = wantsRift() ? await riftPass.read(image, time).catch(() => null) : null;
     if (pass?.sure) onRift(pass.tier);
     else if (pass) return LOOK_AGAIN; // You may not stay there long.
     if (bloodweb && visit.see({ time, open: bloodweb.open, balance: found.balance })) return LOOK_AT_BLOODWEB;
     if (beginning && !map) return LOOK_FOR_MAP;
-    return LOOK_AT_GAME;
+    return inMenus && wantsPrestiges() ? LOOK_IN_MENUS : LOOK_AT_GAME;
   }
 
   let shown = ''; // what the last look at the bloodweb had, as in the log
@@ -192,11 +197,12 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
           describe(bloodweb, levels);
           if (purchase.see({ time, spending: !prestige && levels.spending !== null, prestige })) return LOOK_AFTER_BUYING;
           // Reading text takes long enough to miss the crest, so that goes at its usual pace, and nothing waits for it.
-          if (!reading && !prestige && time - lastRead >= (mayBegin(time) ? LOOK_FOR_MAP : LOOK_AT_GAME)) {
+          if (!reading && !prestige && mustRead(time)) {
             reading = readNumbers(image, time, bloodweb).catch((e) => { if (seen.error !== e.message) note(`Reading failed: ${e.message}`); seen.error = e.message; }).finally(() => { reading = null; });
           }
           return LOOK_AT_BLOODWEB;
         }
+        if (inMenus && !mustRead(time)) return LOOK_IN_MENUS;
       }
       await reading; // so an older picture never comes after this one
       return readNumbers(image, time, bloodweb);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.31.2
+- Prestiges should be missed even less often. In the lobby and the menus, the app now looks at the game every second or so instead of every 3, so it is on time when you go to the bloodweb. Only while posting prestiges is on, and never in a match.
+- A missed prestige is now also noticed when the app didn't see what you got for your levels.
+
 ## 1.31.1
 - Fixed: a prestige could still be missed when its crest was, such as when you open the bloodweb and buy levels right away. The app now also notices it when you open "Spend bloodpoints" again before it had a good look at the page, and when it didn't see you buy the levels.
 - Fixed: the app often couldn't read the prestige beside the character's name, which it needs for that.

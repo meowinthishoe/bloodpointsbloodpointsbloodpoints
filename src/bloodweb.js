@@ -286,17 +286,19 @@ function createPrestiges(onPrestige) {
 }
 
 const RIGHT_AFTER = 10 * 1000; // the page after "BLOODWEB UNLOCKS" is of the same character this soon
+const STILL_BUYING = 30 * 1000; // and what comes after "SPEND BLOODPOINTS" this soon, unless you cancelled
 
 /**
  * Notices a prestige of which the big crest was missed, by what comes after it: the window
  * "BLOODWEB UNLOCKS", and then the page with the new number beside the name, or "SPEND
  * BLOODPOINTS" again, which says what you have. It is a new prestige when that window
- * said so before you bought, or when you are at level 1 after buying levels.
+ * said so before you bought, or when you are at level 1 after buying levels. When "BLOODWEB
+ * UNLOCKS" was not seen either, it goes by what "SPEND BLOODPOINTS" said, if you didn't cancel.
  * Calls `onMissed` with { number, picture }. `forget` is for when the crest was seen after
  * all, with its number.
  */
 function createMissed(onMissed) {
-  let plan = null; // { from, to }: what "SPEND BLOODPOINTS" said last
+  let plan = null; // { from, to, time, cancelled }: what "SPEND BLOODPOINTS" said last, and when it was last there
   let unlockedAt = null; // when you got your things, until it is clear which prestige you have since
   let held = null; // { now, levelOne } beside the name, seen once: the page can still be fading in
   let page = null; // the latest picture of the page since you got your things
@@ -305,6 +307,8 @@ function createMissed(onMissed) {
   const isPlanned = (number) => plan !== null && number > plan.from && number <= plan.to;
   // What you would get can be hidden, or change just before you buy.
   const isNext = (number) => plan !== null && number === plan.from + 1;
+  /** Whether you may have bought it without the window with your things being seen. */
+  const mayHave = (time) => plan !== null && !plan.cancelled && time - plan.time < STILL_BUYING;
   /** You have prestige `number` after getting your things. */
   function settle(number, isNew, picture) {
     const missed = isNew && seen === undefined;
@@ -326,19 +330,29 @@ function createMissed(onMissed) {
         if (from !== null) {
           const isSame = !held || held.now === from; // as on the page before it, else it is someone else
           const reached = held?.levelOne && !plan && time - unlockedAt < RIGHT_AFTER;
-          if (unlockedAt !== null) settle(from, isSame && (isPlanned(from) || isNext(from) || reached), page ?? picture);
+          const isNew = isSame && (isPlanned(from) || isNext(from) || reached);
+          if (unlockedAt !== null || (isSame && isPlanned(from) && mayHave(time))) settle(from, isNew, page ?? picture);
           if (plan?.from !== from) plan = { from, to: from };
+          plan.cancelled = false;
           held = null;
           seen = undefined;
         }
-        if (plan && unlockedAt === null && to !== null) plan.to = Math.max(plan.to, to);
+        if (plan && unlockedAt === null) {
+          plan.time = time;
+          if (to !== null) plan.to = Math.max(plan.to, to);
+        }
         return;
       }
-      if (unlockedAt === null) return;
+      if (unlockedAt === null && !mayHave(time)) return;
       if (open) page = picture;
       if (now === null) return;
       if (held?.now !== now) {
         held = { now, levelOne };
+        return;
+      }
+      if (unlockedAt === null) {
+        if (levelOne && (isPlanned(now) || isNext(now))) settle(now, true, picture);
+        else plan.cancelled = true; // or bought only levels
         return;
       }
       settle(now, isPlanned(now) || (levelOne && (plan ? isNext(now) : time - unlockedAt < RIGHT_AFTER)), picture);
