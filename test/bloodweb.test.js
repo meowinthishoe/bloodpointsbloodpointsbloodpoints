@@ -197,6 +197,19 @@ test('a missed prestige is noticed however little of it was seen', () => {
   buy(10, 11); unlock(); page(10, false); buy(11, 11); // Not enough bloodpoints, and then someone else.
   assert.deepEqual(all(), []);
 
+  buy(12, 13); page(13); page(13); // What you got was not seen.
+  assert.deepEqual(all(), [13]);
+  buy(13, 14); see({}); buy(14, 14); // Nor was the page.
+  assert.deepEqual(all(), [14]);
+  buy(14, 15); page(14, false); page(14, false); page(15); page(15); buy(15, 15); // You cancelled, and then looked at someone else.
+  assert.deepEqual(all(), []);
+  buy(15, 16); page(16, false); page(16, false); // someone else, who isn't at level 1
+  assert.deepEqual(all(), []);
+  buy(16, 17); time += 60000; page(17); page(17); // much later
+  assert.deepEqual(all(), []);
+  buy(17, 18); missed.forget(18); page(18); page(18); buy(18, 18); // The crest was seen.
+  assert.deepEqual(all(), []);
+
   const other = () => { buy(1, 1); unlock(); page(1, false); page(1, false); }; // Nothing is known after this.
   other(); unlock(); page(20); page(20); // "SPEND BLOODPOINTS" was not seen.
   assert.deepEqual(all(), [20]);
