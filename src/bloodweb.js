@@ -46,6 +46,7 @@ const CLEARLY = 0.03; // and how much more from every other digit
 const white = (r, g, b) => Math.min(r, g, b) > 215;
 const black = (r, g, b) => Math.max(r, g, b) < 16;
 const grey = (r, g, b) => Math.min(r, g, b) > 105;
+const soft = (r, g, b) => Math.min(r, g, b) > 170; // white with the edges of small digits, which are blurred
 
 /** The shapes in a region, white ones unless `isInk` says otherwise: [{ x, y, w, h, pixels }], with x and y inside it. */
 function shapes(image, r, isInk = white) {
@@ -179,9 +180,9 @@ function isUnlocked(image) {
   return ok > 0.1 && ok < 0.7 && hasTitle(image) && !isSpending(image) && BY_OK.every((box) => share(image, inWindow(image, box), grey) < 0.03);
 }
 
-/** Whether the page with the bloodweb is open. Only decides how often to look. */
+/** Whether the page with the bloodweb is open, or a window of it. Only decides how often to look. */
 function isOpen(image) {
-  if (isSpending(image)) return true;
+  if (isSpending(image) || isUnlocked(image)) return true;
   const arrow = share(image, region(image, ARROW), white);
   if (arrow > 0.07 && arrow < 0.25 && BY_ARROW.every((box) => share(image, region(image, box), grey) < 0.03)) return true;
   // In a lobby the names of others can be in front of this.
@@ -201,15 +202,21 @@ function readBloodweb(image) {
   return { open: prestige !== null || isOpen(image), prestige };
 }
 
+/** The prestige beside the character's name, or null. */
+const headerNumber = (image) => smallNumber(image, SMALL.header, { isInk: soft }) ?? smallNumber(image, SMALL.header);
+
 /**
- * What tells a prestige apart from its big crest: { spending, unlocked, now }. `spending`
- * is { from, to } while you pick how many levels to buy, else null. `now` is the prestige
- * beside the character's name. Numbers that don't show or are unclear are null.
+ * What tells a prestige apart from its big crest: { spending, unlocked, now, levelOne }.
+ * `spending` is { from, to } while you pick how many levels to buy, else null. `now` is the
+ * prestige beside the character's name, and `levelOne` whether the bloodweb under it is of
+ * level 1. Numbers that don't show or are unclear are null.
  */
 function readLevels(image) {
-  if (isSpending(image)) return { spending: { from: smallNumber(image, SMALL.from, { inWindow: true }), to: smallNumber(image, SMALL.to, { inWindow: true }) }, unlocked: false, now: null };
-  if (isUnlocked(image)) return { spending: null, unlocked: true, now: null };
-  return { spending: null, unlocked: false, now: isOpen(image) ? smallNumber(image, SMALL.header) : null };
+  const nothing = { spending: null, unlocked: false, now: null, levelOne: false };
+  if (isSpending(image)) return { ...nothing, spending: { from: smallNumber(image, SMALL.from, { inWindow: true }), to: smallNumber(image, SMALL.to, { inWindow: true }) } };
+  if (isUnlocked(image)) return { ...nothing, unlocked: true };
+  const now = isOpen(image) ? headerNumber(image) : null;
+  return { ...nothing, now, levelOne: now !== null && isLevelOne(image) };
 }
 
 const STAYS = 30 * 1000;
@@ -278,36 +285,63 @@ function createPrestiges(onPrestige) {
   };
 }
 
+const RIGHT_AFTER = 10 * 1000; // the page after "BLOODWEB UNLOCKS" is of the same character this soon
+
 /**
- * Notices a prestige of which the big crest was missed, after "SPEND BLOODPOINTS": it said
- * which prestige you would get, you got your things, and then that number is beside the
- * name. Calls `onMissed` with { number, picture }, unless `forget` was called because the
- * crest was seen after all.
+ * Notices a prestige of which the big crest was missed, by what comes after it: the window
+ * "BLOODWEB UNLOCKS", and then the page with the new number beside the name, or "SPEND
+ * BLOODPOINTS" again, which says what you have. It is a new prestige when that window
+ * said so before you bought, or when you are at level 1 after buying levels.
+ * Calls `onMissed` with { number, picture }. `forget` is for when the crest was seen after
+ * all, with its number.
  */
 function createMissed(onMissed) {
-  let plan = null; // { from, to, bought }
-  let held = null; // the number beside the name, seen once: the page can still be fading in
-  const forget = () => { plan = null; held = null; };
+  let plan = null; // { from, to }: what "SPEND BLOODPOINTS" said last
+  let unlockedAt = null; // when you got your things, until it is clear which prestige you have since
+  let held = null; // { now, levelOne } beside the name, seen once: the page can still be fading in
+  let page = null; // the latest picture of the page since you got your things
+  let seen; // the number on the crest that was seen since the last "SPEND BLOODPOINTS", null when it was unclear
+
+  const isPlanned = (number) => plan !== null && number > plan.from && number <= plan.to;
+  // What you would get can be hidden, or change just before you buy.
+  const isNext = (number) => plan !== null && number === plan.from + 1;
+  /** You have prestige `number` after getting your things. */
+  function settle(number, isNew, picture) {
+    const missed = isNew && seen === undefined;
+    plan = null; unlockedAt = null; held = null; page = null; seen = undefined;
+    if (missed) onMissed({ number, picture });
+  }
+
   return {
-    forget,
-    see({ spending, unlocked, now, picture }) {
-      if (spending) {
+    forget(number) { plan = null; unlockedAt = null; held = null; page = null; seen = number; },
+    see({ time, open, spending, unlocked, now, levelOne, picture }) {
+      if (unlocked) {
+        unlockedAt = time;
         held = null;
-        if (plan && (plan.bought || (spending.from !== null && spending.from !== plan.from))) plan = null;
-        if (spending.from !== null && !plan) plan = { from: spending.from, to: spending.from, bought: false };
-        if (plan && spending.to !== null) plan.to = Math.max(plan.to, spending.to);
-      } else if (unlocked) {
-        if (plan) plan.bought = true;
-      } else if (plan && now !== null) {
-        if (now !== held) {
-          held = now;
-          return;
-        }
-        const isNew = plan.bought && now > plan.from && now <= plan.to;
-        const done = plan.bought;
-        if (done) forget();
-        if (isNew) onMissed({ number: now, picture });
+        page = null;
+        return;
       }
+      if (spending) {
+        const { from, to } = spending;
+        if (from !== null) {
+          const isSame = !held || held.now === from; // as on the page before it, else it is someone else
+          const reached = held?.levelOne && !plan && time - unlockedAt < RIGHT_AFTER;
+          if (unlockedAt !== null) settle(from, isSame && (isPlanned(from) || isNext(from) || reached), page ?? picture);
+          if (plan?.from !== from) plan = { from, to: from };
+          held = null;
+          seen = undefined;
+        }
+        if (plan && unlockedAt === null && to !== null) plan.to = Math.max(plan.to, to);
+        return;
+      }
+      if (unlockedAt === null) return;
+      if (open) page = picture;
+      if (now === null) return;
+      if (held?.now !== now) {
+        held = { now, levelOne };
+        return;
+      }
+      settle(now, isPlanned(now) || (levelOne && (plan ? isNext(now) : time - unlockedAt < RIGHT_AFTER)), picture);
     },
   };
 }

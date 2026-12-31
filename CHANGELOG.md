@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.31.1
+- Fixed: a prestige could still be missed when its crest was, such as when you open the bloodweb and buy levels right away. The app now also notices it when you open "Spend bloodpoints" again before it had a good look at the page, and when it didn't see you buy the levels.
+- Fixed: the app often couldn't read the prestige beside the character's name, which it needs for that.
+- Bug reports go further back: they no longer fill up with how long each look at the bloodweb took.
+
 ## 1.31.0
 - You can track your Rift Pass. Turn on "Track my Rift Pass" in Settings and type the tier that the game shows. It shows how far you are in the main pass (tier 70) and the deep pass (tier 100), and how many tiers a day you need for each.
 - Or let the app read it: turn on "Read my Rift Pass tier off the game", and open the Rift Pass in the game for a few seconds. It works in any language, and knows the ∞ after tier 100.
