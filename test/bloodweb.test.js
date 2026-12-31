@@ -128,7 +128,7 @@ test('it hurries from when you bought levels until the crest shows', () => {
 });
 
 test('reads which prestige you have and buy, and that you got it', () => {
-  const nothing = { spending: null, unlocked: false, now: null };
+  const nothing = { spending: null, unlocked: false, now: null, levelOne: false };
   for (const [w, h] of [[1920, 1080], [2560, 1440], [3840, 2160]]) {
     assert.deepEqual(readLevels(shape(picture('spend-64-to-65.png'), w, h)), { ...nothing, spending: { from: 64, to: 65 } }, `at ${w}`);
     assert.deepEqual(readLevels(shape(picture('bloodweb-unlocks.png'), w, h)), { ...nothing, unlocked: true }, `at ${w}`);
@@ -140,6 +140,14 @@ test('reads which prestige you have and buy, and that you got it', () => {
   const crest = picture('spend-64-to-65.png');
   for (let y = 0; y < 26; y += 1) for (let x = 0; x < 40; x += 1) page.data.set(crest.at(Math.floor(1064 + (x - 20) * 1.35), Math.floor(655 + (y - 13) * 1.35)), ((y + 58) * 1920 + x + 305) * 4);
   assert.equal(readLevels(page).now, 65);
+  // A real one, of which the digit is not as white.
+  const header = picture('header-9.png');
+  for (let y = 0; y < 60; y += 1) for (let x = 0; x < 320; x += 1) page.data.set(header.at(x, y), ((y + 40) * 1920 + x + 270) * 4);
+  assert.deepEqual(readLevels(page), { ...nothing, now: 9, levelOne: true });
+});
+
+test('it looks often at what you got, also when it was not at the bloodweb before', () => {
+  assert.deepEqual(readBloodweb(shape(picture('bloodweb-unlocks.png'), 1920, 1080)), { open: true, prestige: null });
 });
 
 test('a prestige is noticed after its crest was missed', () => {
@@ -160,10 +168,44 @@ test('a prestige is noticed after its crest was missed', () => {
   assert.deepEqual(all(), []);
   buy(64, 65); unlock(); page(70, 70); // someone else
   assert.deepEqual(all(), []);
-  buy(64, 65); missed.forget(); unlock(); page(65, 65); // The crest was seen.
+  buy(64, 65); missed.forget(65); unlock(); page(65, 65); // The crest was seen.
   assert.deepEqual(all(), []);
   buy(64, 65); unlock(); buy(65, 66); unlock(); page(66, 66); // twice in a row
-  assert.deepEqual(all(), [66]);
+  assert.deepEqual(all(), [65, 66]);
   buy(null, null); unlock(); page(65, 65);
+  assert.deepEqual(all(), []);
+});
+
+test('a missed prestige is noticed however little of it was seen', () => {
+  const got = [];
+  const missed = createMissed(({ number, picture: p }) => got.push([number, p]));
+  let time = 0;
+  const see = (what) => { time += 700; missed.see({ time, open: false, spending: null, unlocked: false, now: null, levelOne: false, picture: time, ...what }); };
+  const buy = (from, to) => see({ open: true, spending: { from, to } });
+  const unlock = () => see({ open: true, unlocked: true });
+  const page = (now, levelOne = true) => see({ open: true, now, levelOne });
+  const all = () => got.splice(0).map(([n]) => n);
+
+  buy(7, 8); unlock(); page(8); buy(8, 8); // You bought more before the second look at the page.
+  assert.deepEqual(got.splice(0), [[8, 2100]]); // with the picture of that page
+  buy(8, 9); missed.forget(9); unlock(); page(9); buy(9, 9); // The next crest was seen.
+  assert.deepEqual(all(), []);
+  buy(9, null); unlock(); buy(null, null); buy(10, 10); // The page was not seen, nor what you would get.
+  assert.deepEqual(all(), [10]);
+  buy(10, 10); unlock(); page(10, false); buy(10, 10); // only levels
+  assert.deepEqual(all(), []);
+  buy(10, 11); unlock(); page(10, false); buy(11, 11); // Not enough bloodpoints, and then someone else.
+  assert.deepEqual(all(), []);
+
+  const other = () => { buy(1, 1); unlock(); page(1, false); page(1, false); }; // Nothing is known after this.
+  other(); unlock(); page(20); page(20); // "SPEND BLOODPOINTS" was not seen.
+  assert.deepEqual(all(), [20]);
+  other(); unlock(); page(20); buy(20, 20);
+  assert.deepEqual(all(), [20]);
+  other(); unlock(); page(20, false); page(20, false); page(21); page(21); // only levels, and then someone else
+  assert.deepEqual(all(), []);
+  other(); missed.forget(null); unlock(); page(20); page(20); // The crest was seen, but unclear.
+  assert.deepEqual(all(), []);
+  other(); unlock(); time += 60000; page(30); page(30); // Much later it can be someone else.
   assert.deepEqual(all(), []);
 });

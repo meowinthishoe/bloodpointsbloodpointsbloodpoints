@@ -21,7 +21,7 @@ const LOOK_AT_BLOODWEB = 300; // the crest of a new prestige shows for little mo
 const LOOK_AFTER_BUYING = 30; // until that crest shows, for a few seconds at most
 const LOOK_AFTER_FAILURE = 100; // when a look at the bloodweb gave no picture: the crest may be showing
 const MOST_TRIES = 20; // such looks in a row
-const SLOW = 700; // ms between two looks at the bloodweb that are worth a note
+const SLOW = 1000; // ms between two looks at the bloodweb that are worth a note: the crest can be missed then. Many take 700.
 const SAME_VISIT = 10 * 1000; // looks at the bloodweb closer together than this belong together
 const MOST_BYTES = 8 * 1024 * 1024; // Discord takes 10 MB
 
@@ -48,7 +48,7 @@ const toImage = (img) => ({ ...img.getSize(), data: img.toBitmap() });
  * `onSeen` what each look at it showed. `keepSitting` is as in createSitting.
  * While `wantsMap(time)` a look also has the `map` when its name shows, where
  * `mapNames` gives those you played. While `wantsPrestiges()`, `onPrestige` gets { number, name, file } of each new prestige.
- * Its picture is of the page after it when the crest itself was missed. `note` gets lines for the log.
+ * Its picture is of what came after it when the crest itself was missed. `note` gets lines for the log.
  * While `wantsRift()`, `onRift` gets the tier you are on each time the Rift Pass screen shows it.
  * The `name` of the character is only read while `wantsName()`, and is one of those `characterNames` resolves to, or null.
  */
@@ -68,12 +68,12 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
     onPrestige({ number, name, file: toFile(picture) });
   };
   const missed = createMissed((found) => {
-    note(`The crest of prestige ${found.number} was missed, but the page shows it`);
+    note(`The crest of prestige ${found.number} was missed, but the game showed it after`);
     seen.prestige = { time: Date.now(), value: found.number };
     passOn(found);
   });
   const prestiges = createPrestiges((found) => {
-    missed.forget();
+    missed.forget(found.number);
     passOn(found);
   });
   const visit = createVisit();
@@ -183,7 +183,7 @@ function createScreenReader({ onGame, onBalance, onStopped, onOpen, onSeen, onPr
         bloodweb = readBloodweb(image);
         const levels = readLevels(image);
         prestiges.see({ time, prestige: bloodweb.prestige, picture: source.thumbnail });
-        if (!bloodweb.prestige) missed.see({ ...levels, picture: source.thumbnail });
+        if (!bloodweb.prestige) missed.see({ ...levels, time, open: bloodweb.open, picture: source.thumbnail });
         if (bloodweb.open) mapFrom = time + MAP_AFTER;
         const { prestige } = bloodweb;
         if (prestige) seen.prestige = { time, value: prestige.number };
