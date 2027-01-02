@@ -98,6 +98,7 @@ To have it read instead, also turn on **Read my Rift Pass tier off the game**. T
 - Which pass is open and when it ends comes from the [Dead by Daylight Wiki](https://deadbydaylight.wiki.gg/), which the app asks once a day while this is on. Nothing about you is sent. The wiki only gives the day, so the app counts to 11 AM in New York, when a pass usually ends.
 - When a new pass starts, your tier starts over.
 - With more than one account, each has its own tier.
+- It also works before the app has any games, and so do goals.
 
 ## What perks and add-ons do
 
