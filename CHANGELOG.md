@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.31.3
+- Fixed: a prestige with an outfit that has a name of its own, such as 2B for Feng Min, was posted without a name. It now says "2B is now Prestige 13". The app knows about 50 of these names, such as Claire Redfield, Alucard and Geralt of Rivia.
+
 ## 1.31.2
 - Prestiges should be missed even less often. In the lobby and the menus, the app now looks at the game every second or so instead of every 3, so it is on time when you go to the bloodweb. Only while posting prestiges is on, and never in a match.
 - A missed prestige is now also noticed when the app didn't see what you got for your levels.
