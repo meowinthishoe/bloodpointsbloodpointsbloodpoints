@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.32.0
+- You can set goals and track your Rift Pass on an account without any games yet, such as one you just added and didn't sign in to. Both are now on the "No games saved yet" screen, which has a button for each.
+
 ## 1.31.3
 - Fixed: a prestige with an outfit that has a name of its own, such as 2B for Feng Min, was posted without a name. It now says "2B is now Prestige 13". The app knows about 50 of these names, such as Claire Redfield, Alucard and Geralt of Rivia.
 

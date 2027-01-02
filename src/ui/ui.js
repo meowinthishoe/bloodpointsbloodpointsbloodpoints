@@ -1366,9 +1366,19 @@ function render() {
   $('empty-notes').replaceChildren(...(any ? [] : [behindNote()].filter(Boolean)));
   $('empty').hidden = any;
   $('content').hidden = !any;
-  if (!any) return;
-  if (pointed) hideTip(); // What it is about may be redrawn.
+  // Goals and the Rift Pass don't need games, so they also show without any. Moved only when needed, because that takes the focus away.
+  const above = $(any ? 'tiles' : 'empty-more');
+  if (above.nextElementSibling !== $('mine')) above.after($('mine'));
   renderRift();
+  if (!any) {
+    renderGoals();
+    totals = {}; // Everything is drawn again once there are games.
+    $('empty-goals').hidden = Object.values(state.goals).some(Boolean);
+    $('empty-rift').hidden = Boolean(state.rift);
+    $('empty-more').hidden = $('empty-goals').hidden && $('empty-rift').hidden;
+    return;
+  }
+  if (pointed) hideTip(); // What it is about may be redrawn.
   const focus = document.activeElement?.id;
   const today = Stats.periodKey(Date.now(), 'day');
   if (totals.matches !== state.matches || totals.gaps !== state.gaps) {
@@ -1482,6 +1492,8 @@ function importDone({ ok, message }) {
 }
 $('import').addEventListener('click', openImport);
 $('empty-import').addEventListener('click', openImport);
+$('empty-goals').addEventListener('click', () => openGoals());
+$('empty-rift').addEventListener('click', () => tracker.setSetting('showRift', true));
 $('import-cancel').addEventListener('click', () => $('import-dialog').close());
 $('import-go').addEventListener('click', async () => importDone(await tracker.importText($('paste').value)));
 $('import-file').addEventListener('click', () => $('file').click());

@@ -43,6 +43,10 @@
         <button id="sign-in" class="primary">Open the stats site</button>
         <button id="empty-import">Import without signing in here</button>
       </div>
+      <div id="empty-more" class="actions">
+        <button id="empty-goals">Set a goal</button>
+        <button id="empty-rift">Track my Rift Pass</button>
+      </div>
       <div id="empty-notes" class="notes"></div>
     </div>
   </section>
@@ -58,19 +62,21 @@
 
     <div class="wrap">
       <section id="tiles" class="tiles" aria-label="Totals"></section>
-      <section id="goals" aria-label="Goals" hidden></section>
-      <section id="rift" class="card" aria-labelledby="rift-title" hidden>
-        <div class="chart-head">
-          <h2 id="rift-title"></h2>
-          <span id="rift-left" class="dim"></span>
-        </div>
-        <div id="rift-body">
-          <div id="rift-tier-box"><label for="rift-tier">Your tier</label><button id="rift-less" title="One tier less" aria-label="One tier less">−</button><input id="rift-tier" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="–"><button id="rift-more" title="One tier more" aria-label="One tier more">+</button></div>
-          <div id="rift-main" class="rift-part"></div>
-          <div id="rift-deep" class="rift-part"></div>
-        </div>
-        <p id="rift-text" class="dim"></p>
-      </section>
+      <div id="mine">
+        <section id="goals" aria-label="Goals" hidden></section>
+        <section id="rift" class="card" aria-labelledby="rift-title" hidden>
+          <div class="chart-head">
+            <h2 id="rift-title"></h2>
+            <span id="rift-left" class="dim"></span>
+          </div>
+          <div id="rift-body">
+            <div id="rift-tier-box"><label for="rift-tier">Your tier</label><button id="rift-less" title="One tier less" aria-label="One tier less">−</button><input id="rift-tier" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="–"><button id="rift-more" title="One tier more" aria-label="One tier more">+</button></div>
+            <div id="rift-main" class="rift-part"></div>
+            <div id="rift-deep" class="rift-part"></div>
+          </div>
+          <p id="rift-text" class="dim"></p>
+        </section>
+      </div>
       <div id="notes" class="notes"></div>
       <section id="this-week" class="card" aria-labelledby="this-week-title" hidden>
         <div class="chart-head">
