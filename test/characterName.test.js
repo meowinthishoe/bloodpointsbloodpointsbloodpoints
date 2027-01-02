@@ -2,7 +2,8 @@
 const { after, test } = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { createNameReader, findName } = require('../src/characterName');
+const { readBloodweb } = require('../src/bloodweb');
+const { createNameReader, findName, OUTFITS } = require('../src/characterName');
 const { decode, shape } = require('./png');
 
 const NAMES = ['Meg Thomas', 'Ada Wong', 'Lee Yun-jin', 'Leon Scott Kennedy', 'Detective David Tapp', 'Ashley J. Williams', 'Élodie Rakoto', 'Thalita Lyra', 'Renato Lyra', 'Rick Grimes', 'Michonne Grimes',
@@ -31,6 +32,15 @@ test('finds the character when the game writes the name another way', () => {
   assert.equal(who('AESTRI YAZAR'), 'Aestri Yazar & Baermar Uraz');
 });
 
+test('finds outfits with a name of their own', () => {
+  const all = [...NAMES, ...OUTFITS];
+  for (const name of all) assert.equal(findName([name.toUpperCase()], all), name);
+  assert.equal(findName(['28', '2B', '28'], all), '2B'); // as small letters can read
+  assert.equal(findName(['2B', '', 'Z'], all), null);
+  assert.equal(findName(['2B OR NOT'], all), null);
+  assert.equal(findName(['2B'], NAMES), null);
+});
+
 test('says nothing when it can be anyone', () => {
   assert.equal(findName(['LYRA'], NAMES), null);
   assert.equal(findName(['', '\\ |', '..'], NAMES), null);
@@ -44,4 +54,13 @@ test('reads the name off real screens, one with blood over its first letters', a
     for (const [w, h] of [[1920, 1080], [2560, 1440], [1280, 720]]) assert.equal(await reader.read(shape(screen, w, h)), 'Vee Boonyasak', `${n} at ${w}`);
   }
   assert.equal(await reader.read(shape(decode(path.join(__dirname, 'fixtures', 'prestige-54.png')), 1920, 1080)), null); // The name isn't in this one.
+});
+
+test('reads the name of an outfit off a real screen', async () => {
+  const screen = decode(path.join(__dirname, 'fixtures', 'prestige-13-2b.png'));
+  for (const [w, h] of [[1920, 1080], [2560, 1440], [1280, 720]]) {
+    const image = shape(screen, w, h);
+    assert.equal(await reader.read(image), '2B', `at ${w}`);
+    assert.deepEqual(readBloodweb(image).prestige, { number: 13 }, `at ${w}`);
+  }
 });

@@ -14,6 +14,24 @@ const LIKE = 0.62; // how much of what is left has to be right, on average over 
 const CLEARLY = 0.04; // and how much more than for anyone else
 const LOST = 0.02; // what each letter that is left out takes off
 
+// Legendary outfits that are someone else: the game shows these names instead of the
+// character's own. The stats site and the wiki's list of characters don't have them.
+const OUTFITS = [
+  'Robin Buckley', 'Jonathan Byers', 'Eddie Munson', 'Henry Creel', // Stranger Things
+  'Lisa Garland', 'Cybil Bennett', 'James Sunderland', 'Maria', 'Hinako Shimizu', // Silent Hill
+  'Claire Redfield', 'Chris Redfield', 'Sheva Alomar', 'Carlos Oliveira', 'Hunk', 'William Birkin', // Resident Evil
+  'Daryl Dixon', 'Glenn Rhee', 'Maggie Rhee', // The Walking Dead
+  'Alucard', 'Soma Cruz', 'Richter Belmont', // Castlevania
+  'Rain Carradine', 'William Hudson', 'Xenomorph Queen', // Alien
+  'Saga Anderson', 'Rose Marigold', // Alan Wake
+  'Geralt of Rivia', 'The Leshen', // The Witcher
+  'Tomie', 'Miss Fuchi', // Junji Ito
+  'Facemelter Eddie', 'Pharaoh Eddie', 'Samurai Eddie', 'Stranger Eddie', // Iron Maiden
+  '2B', 'A2', // NieR
+  'Tubarão', 'Chatterer', 'Frumious Jabberwock', 'Rize Kamishiro', 'Glitchtrap', 'Yellow Rabbit', 'The Good Gal',
+  'Attack Titan', 'Baba Yaga', 'The Minotaur', 'The Krampus', 'Nightmare Serpent', 'Forest Guide',
+];
+
 const wordsOf = (name) => name.split(/[\s"“”&]+/).map(plain).filter(Boolean);
 
 /** How the game may write a name: Leon Scott Kennedy is "Leon S. Kennedy" there, Detective David Tapp "Detective Tapp". */
@@ -50,8 +68,18 @@ function isSame(a, b) {
   return one.at(-1) === two.at(-1) && one[0] !== 'THE' && one.slice(0, -1).some((w) => two.slice(0, -1).some((v) => v.slice(0, 3) === w.slice(0, 3)));
 }
 
+/** A name of one or two letters, such as 2B. Its B can read as an 8. */
+const shortKey = (text) => plain(text).replace(/8/g, 'B');
+
+/** The one of `names` that is too short to guess at, when most of the texts are just that. Else null. */
+function findShort(texts, names) {
+  return names.find((name) => plain(name).length < LEAST && texts.filter((t) => shortKey(t) === shortKey(name)).length > texts.length / 2) ?? null;
+}
+
 /** The one of `names` that fits these texts best, each a try to read the same name. Null when none does, or two do equally. */
 function findName(texts, names) {
+  const short = findShort(texts, names);
+  if (short) return short;
   const reads = texts.map(plain).filter((t) => t.length >= LEAST);
   if (!reads.length) return null;
   const all = names.map((name) => ({ name, fits: reads.reduce((sum, read) => sum + fit(read, name), 0) / reads.length })).sort((a, b) => b.fits - a.fits);
@@ -61,7 +89,7 @@ function findName(texts, names) {
   return next && best.fits - next.fits < CLEARLY ? null : best.name;
 }
 
-/** `names` resolves to every name that can be there. */
+/** `names` resolves to the name of every character. Those of outfits can be there too. */
 function createNameReader({ names }) {
   const text = createTextReader({ tessedit_pageseg_mode: '7', user_defined_dpi: '300' });
   return {
@@ -69,10 +97,10 @@ function createNameReader({ names }) {
     async read(image) {
       const texts = [];
       for (const contrast of CONTRASTS) texts.push(await text.recognize(toPgm(image, region(image, NAME), contrast, LETTERS)));
-      return findName(texts, [...new Set(await names())]);
+      return findName(texts, [...new Set([...await names(), ...OUTFITS])]);
     },
     stop: text.stop,
   };
 }
 
-module.exports = { createNameReader, findName };
+module.exports = { createNameReader, findName, OUTFITS };
